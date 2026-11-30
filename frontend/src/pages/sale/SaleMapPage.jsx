@@ -6,8 +6,8 @@ import saleApi from '@/api/saleApi'
 import dezonApi from '@/api/dezonApi'
 import { Kpi, PageState } from '@/components/ui'
 import Explorer from '@/components/explore/Explorer'
-import { cardProps, siteTip } from '@/utils/siteTip'
-import { gmapUrl, isStale } from '@/utils/format'
+import { cardProps, siteGmap, siteTip } from '@/utils/siteTip'
+import { isStale } from '@/utils/format'
 
 export default function SaleMapPage() {
   const [sp, setSp] = useSearchParams()
@@ -57,7 +57,7 @@ export default function SaleMapPage() {
       pop={(p) =>
         siteTip(p, { staleDays: stale, prov: name[p.province] }) +
         `<div class="site-pop-actions"><a href="/sale/projects/${p.id}" data-to="/sale/projects/${p.id}">Xem dự án</a>` +
-        `<a href="${gmapUrl(p.lat, p.lng)}" target="_blank" rel="noreferrer">Google Maps</a></div>`
+        `<a href="${siteGmap(p)}" target="_blank" rel="noreferrer">Google Maps</a></div>`
       }
       card={(p) => cardProps(p, { to: `/sale/projects/${p.id}`, prov: name[p.province], staleDays: stale })}
       footer={

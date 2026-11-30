@@ -47,12 +47,19 @@ export function siteTip(p, { staleDays = 30, prov = '', status = '', ctvLink = f
     row('Tỉnh', prov) +
     row('Nhà thầu', p.contractor) +
     row('Giai đoạn', p.stage) +
+    (p.approx ? '<div class="site-tip-approx">Vị trí gần đúng, tra từ địa chỉ</div>' : '') +
     (ctvLink && p.ctv_id && p.ctv_name
       ? `<div class="site-tip-row"><span>CTV</span><a class="site-tip-ctv" href="/ctvs/${p.ctv_id}" data-to="/ctvs/${p.ctv_id}">${esc(p.ctv_name)}</a></div>`
       : row('CTV', p.ctv_name)) +
     `<div class="site-tip-when ${stale ? 'stale' : ''}">${stale ? '<b>Cần cập nhật công trình</b> · ' : ''}chụp lần cuối ${esc(vnDate(last))}</div>` +
     `</div></div>`
   )
+}
+
+/** Link Google Maps của công trình: theo toạ độ; vị trí gần đúng thì tìm theo chữ địa chỉ. */
+export function siteGmap(p) {
+  if (p.approx && p.address) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}`
+  return gmapUrl(p.lat, p.lng)
 }
 
 /** Link Google Maps của khách (chỉ khách đã có vị trí trên bản đồ): theo toạ độ; khách chỉ có khu vực (ghim ở trung tâm tỉnh)

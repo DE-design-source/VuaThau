@@ -9,9 +9,9 @@ import useCfg from '@/hooks/useCfg'
 import mapApi from '@/api/mapApi'
 import dezonApi from '@/api/dezonApi'
 import Explorer from '@/components/explore/Explorer'
-import { cardProps, gmapBtn, siteTip } from '@/utils/siteTip'
+import { cardProps, gmapBtn, siteGmap, siteTip } from '@/utils/siteTip'
 import { Button, DateRange, Kpi, PageState, Pill, Select } from '@/components/ui'
-import { gmapUrl, isStale, vnDate } from '@/utils/format'
+import { isStale, vnDate } from '@/utils/format'
 
 const LIVE_MS = 15000 // thời gian thực: tự tải lại mỗi 15 giây
 
@@ -154,7 +154,7 @@ export default function MapPage() {
       pop={(p) =>
         siteTip(p, { staleDays: days, prov: name[p.province], status: statuses[p.status]?.label, ctvLink: true }) +
         `<div class="site-pop-actions"><a href="/houses/${p.id}" data-to="/houses/${p.id}">Mở hồ sơ</a>` +
-        `${gmapBtn(gmapUrl(p.lat, p.lng))}</div>`
+        `${gmapBtn(siteGmap(p))}</div>`
       }
       card={(p) => cardProps(p, { to: `/houses/${p.id}`, prov: name[p.province], staleDays: days, fresh })}
       footer={

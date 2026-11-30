@@ -109,9 +109,16 @@ const wardCheckM = 4000
 // locate: thử từng câu tìm (địa chỉ cụ thể trước, phường / xã sau); chỉ nhận điểm nằm đúng tỉnh ghi trong tiêu đề.
 // Có cả điểm địa chỉ và điểm phường / xã mà 2 điểm cách nhau quá wardCheckM: dùng điểm phường (OSM hay nhầm đường cùng tên).
 func (s *DezonSync) locate(ctx context.Context, title string) repository.DezonGeo {
+	return locatePlace(ctx, s.geo, title)
+}
+
+// locatePlace: như locate, dùng chung với vị trí bản đồ của hồ sơ (map_pos.go).
+func locatePlace(ctx context.Context, gc interface {
+	Search(ctx context.Context, q string) ([]geo.Place, error)
+}, title string) repository.DezonGeo {
 	want := province.FromAddress(normAddr(title))
 	find := func(q DezonQuery) *repository.DezonGeo {
-		places, err := s.geo.Search(ctx, q.Text)
+		places, err := gc.Search(ctx, q.Text)
 		if err != nil {
 			return nil
 		}

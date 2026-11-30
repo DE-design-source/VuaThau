@@ -5,8 +5,8 @@ import usePage from '@/hooks/usePage'
 import publicApi from '@/api/publicApi'
 import { Kpi, PageState } from '@/components/ui'
 import Explorer from '@/components/explore/Explorer'
-import { cardProps, siteTip } from '@/utils/siteTip'
-import { gmapUrl, isStale } from '@/utils/format'
+import { cardProps, siteGmap, siteTip } from '@/utils/siteTip'
+import { isStale } from '@/utils/format'
 
 export default function PublicMapPage() {
   const [sp, setSp] = useSearchParams()
@@ -42,7 +42,7 @@ export default function PublicMapPage() {
       ]}
       pop={(p) =>
         siteTip(p, { staleDays: stale, prov: name[p.province] }) +
-        `<div class="site-pop-actions"><a href="/ban-do/${p.id}" data-to="/ban-do/${p.id}">Xem chi tiết</a><a href="${gmapUrl(p.lat, p.lng)}" target="_blank" rel="noreferrer">Google Maps</a></div>`
+        `<div class="site-pop-actions"><a href="/ban-do/${p.id}" data-to="/ban-do/${p.id}">Xem chi tiết</a><a href="${siteGmap(p)}" target="_blank" rel="noreferrer">Google Maps</a></div>`
       }
       card={(p) => ({ ...cardProps(p, { to: `/ban-do/${p.id}`, prov: name[p.province], staleDays: stale }), img: p.cover_url })}
       ageColors

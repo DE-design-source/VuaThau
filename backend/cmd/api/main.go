@@ -150,6 +150,7 @@ func run() error {
 		log.Printf("Chấm ảnh đại diện bằng %s", cfg.CoverModel)
 		go houseSvc.RunCoverScan(maskCtx, ai.NewCoverRater(cfg.AIEnabled, cfg.CoverModel, cfg.AIWorkspace)) // AI chấm ảnh đại diện (ảnh cũ + ảnh Messenger)
 	}
+	go houseSvc.RunMapPos(maskCtx) // vị trí bản đồ cho hồ sơ chưa có toạ độ
 	houseSvc.StartInboxSync(cfg.InboxSyncEvery)
 	houseSvc.StartCustomerSync(15 * time.Minute)
 	userSvc.StartLarkCTVSync(15 * time.Minute)

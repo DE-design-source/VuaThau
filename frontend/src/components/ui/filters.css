@@ -522,3 +522,8 @@
 .ex-panel .sel {
   margin-top: 8px;
 }
+
+/* ghim vị trí gần đúng (tra từ địa chỉ) */
+.site-tip-approx {
+  color: var(--tone-wait);
+}

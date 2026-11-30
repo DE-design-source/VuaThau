@@ -24,6 +24,7 @@ type SalePoint struct {
 	Contractor string    `json:"contractor"`
 	Stage      string    `json:"stage"`
 	Province   string    `json:"province"`
+	Approx     bool      `json:"approx"` // vị trí gần đúng (tra từ địa chỉ)
 	CTVID      int64     `json:"-"`
 	CTVName    string    `json:"ctv_name"` // chỉ tên CTV (sale lọc theo CTV); không SĐT, tiền, ngân hàng
 	At         time.Time `json:"at"`
@@ -108,9 +109,10 @@ const saleContractorKey = `COALESCE(NULLIF(regexp_replace(h.contractor_phone, '\
 
 func (r *houseRepository) SalePoints(ctx context.Context, f SaleFilter) ([]SalePoint, error) {
 	where, args := f.where()
-	rows, err := r.db.Query(ctx, `SELECT h.id, h.lat, h.lng, h.address, h.contractor_name, h.stage, COALESCE(h.province, ''),
+	rows, err := r.db.Query(ctx, `SELECT h.id, COALESCE(h.lat, h.map_lat), COALESCE(h.lng, h.map_lng), h.address, h.contractor_name, h.stage,
+		COALESCE(h.province, ''), (h.lat IS NULL AND h.map_src <> 'anh'),
 		h.ctv_id, COALESCE(u.name, ''), COALESCE(h.submitted_at, h.created_at) FROM houses h LEFT JOIN users u ON u.id = h.ctv_id
-		WHERE `+where+` AND h.lat IS NOT NULL AND h.lng IS NOT NULL
+		WHERE `+where+` AND COALESCE(h.lat, h.map_lat) IS NOT NULL AND COALESCE(h.lng, h.map_lng) IS NOT NULL
 		ORDER BY h.id DESC LIMIT 20000`, args...)
 	if err != nil {
 		return nil, err
@@ -119,7 +121,7 @@ func (r *houseRepository) SalePoints(ctx context.Context, f SaleFilter) ([]SaleP
 	out := []SalePoint{}
 	for rows.Next() {
 		var p SalePoint
-		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Address, &p.Contractor, &p.Stage, &p.Province, &p.CTVID, &p.CTVName, &p.At); err != nil {
+		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Address, &p.Contractor, &p.Stage, &p.Province, &p.Approx, &p.CTVID, &p.CTVName, &p.At); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

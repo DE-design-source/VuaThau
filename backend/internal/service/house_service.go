@@ -266,6 +266,8 @@ type HouseService interface {
 	RunPhoneMaskScan(ctx context.Context)
 	// RunCoverScan: AI chấm nền ảnh đại diện (ảnh cũ, ảnh Messenger), chạy tới khi ctx huỷ. Tốn tiền AI: chỉ gọi khi COVER_AI=1
 	RunCoverScan(ctx context.Context, rater ai.CoverRater)
+	RunMapPos(ctx context.Context)
+	ScanMapPos(ctx context.Context) (found, n int, err error)
 	// Wait chờ các việc chạy nền (AI, Drive) xong: dùng khi tắt máy chủ và trong test.
 	Wait()
 }
