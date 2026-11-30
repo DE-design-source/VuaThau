@@ -1965,20 +1965,6 @@ details summary {
   margin: 2px 0 8px;
   font-size: 13px;
 }
-.ex-dates {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 6px;
-  align-items: center;
-  margin-top: 8px;
-}
-.ex-dates .input {
-  width: 100%;
-  min-width: 0;
-  padding-left: 8px;
-  padding-right: 6px;
-  font-size: 13px;
-}
 /* trái: danh sách tối đa 740px (3 thẻ / hàng); phải: bản đồ chiếm phần còn lại */
 .ex-body {
   display: grid;
@@ -3617,25 +3603,6 @@ details.card > summary strong {
 }
 
 /* ---------- Trang Cộng tác viên: ô lọc + cột mới (19/11/2026) ---------- */
-.ctv-filters > .input {
-  flex: 2 1 240px;
-}
-.ctv-sel {
-  flex: 1 1 170px;
-  min-width: 150px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.ctv-sel > span {
-  padding-left: 2px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--color-muted);
-}
-.ctv-filters {
-  align-items: flex-end;
-}
 .nowrap {
   white-space: nowrap;
 }
@@ -4348,50 +4315,6 @@ details.card > summary strong {
   margin: 0;
   font-size: 13px;
 }
-.cus-owner {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  max-width: 220px;
-  padding: 0 28px 0 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  font-size: 12px;
-  cursor: pointer;
-  flex: none;
-}
-.cus-owner::after {
-  content: '';
-  position: absolute;
-  right: 11px;
-  top: 12px;
-  width: 6px;
-  height: 6px;
-  border-right: 2px solid var(--color-muted);
-  border-bottom: 2px solid var(--color-muted);
-  transform: rotate(45deg);
-}
-.cus-owner span {
-  color: var(--color-muted);
-}
-.cus-owner b {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cus-owner.on {
-  background: #eef2fb;
-  border-color: #c9d3ea;
-  color: #0b2a6e;
-}
-.cus-owner select {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
 .cus-av {
   flex: none;
   width: 40px;
@@ -4546,22 +4469,6 @@ details.card > summary strong {
   align-items: center;
   gap: 8px;
   margin: 0 0 10px;
-}
-.ex-filters .cus-owner {
-  flex: 1 1 0;
-  min-width: 128px;
-  max-width: none;
-  height: 34px;
-  box-sizing: border-box;
-}
-.ex-filters .cus-owner::after {
-  top: 13px;
-}
-.ex-filters .cus-owner span {
-  flex: none;
-}
-.ex-filters .cus-owner b {
-  min-width: 0;
 }
 .ex-filters-clear {
   flex: none;
@@ -4771,9 +4678,6 @@ details.card > summary strong {
 .nt-box {
   display: grid;
   gap: 10px;
-}
-.nt-search {
-  width: 100%;
 }
 .nt-count {
   display: flex;

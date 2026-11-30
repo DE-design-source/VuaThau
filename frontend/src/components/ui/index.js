@@ -2,6 +2,9 @@ export { default as Button } from './Button'
 export { default as Input } from './Input'
 export { default as Loader } from './Loader'
 export { default as Icon } from './Icon'
+export { default as Select } from './Select'
+export { default as DateRange } from './DateRange'
+export { default as Filters } from './Filters'
 export { hsId } from '@/utils/format'
 export {
   AuthImage,

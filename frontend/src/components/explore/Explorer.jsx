@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import SiteMap from './SiteMap'
 import SiteCard from './SiteCard'
 import { useNavigate } from 'react-router-dom'
+import { Icon, Select } from '@/components/ui'
 import { ctvTip, cusTip, dezonCard } from '@/utils/siteTip'
 import { distM, distText, hsId, isStale as stale } from '@/utils/format'
 import { CtvList, CustomerList, FilterBar, LayerPanel, Pill } from './layers'
@@ -77,7 +78,8 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
   // Bấm ra ngoài: đóng Bộ lọc
   useEffect(() => {
     if (!open) return
-    const close = (e) => !pop$.current?.contains(e.target) && setOpen(false)
+    // dropdown mở từ trong Bộ lọc vẽ ở ngoài khung này: bấm vào nó không tính là bấm ra ngoài
+    const close = (e) => !pop$.current?.contains(e.target) && !e.target.closest?.('[data-popover]') && setOpen(false)
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [open])
@@ -200,21 +202,10 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
             />
           </label>
           {selects.map((s) => (
-            <label key={s.key} className="ex-seg">
-              <span>{s.label}</span>
-              <select value={s.value} onChange={(e) => s.onChange(e.target.value)} aria-label={s.label}>
-                {s.options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select key={s.key} variant="seg" className="ex-seg" label={s.label} value={s.value} onChange={s.onChange} options={s.options} />
           ))}
-          <button className="ex-go" type="submit" aria-label="Tìm địa chỉ">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z" fill="currentColor" />
-            </svg>
+          <button className="ex-go" type="submit">
+            <Icon name="search" size={18} /> Tìm kiếm
           </button>
         </form>
         {filterPanel && (

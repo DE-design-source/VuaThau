@@ -1,12 +1,12 @@
 // Danh sách dự án cho sale (/sale/projects): địa chỉ, tỉnh, nhà thầu, giai đoạn, ảnh. Không có CTV, không có tiền.
 // ?contractor=<khoá>&cname=<tên>: chỉ dự án của 1 nhà thầu (từ trang Nhà thầu).
-import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
+import useDraft from '@/hooks/useDraft'
 import useCfg from '@/hooks/useCfg'
 import saleApi from '@/api/saleApi'
 import { toast } from '@/services/toast'
-import { Button, Cover, Empty, PageHead, PageState, Pager, Pill } from '@/components/ui'
+import { Cover, Empty, Filters, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
 import { copyGmap, gmapUrl, hsId, vnDate } from '@/utils/format'
 
 export default function SaleProjectsPage() {
@@ -20,7 +20,7 @@ export default function SaleProjectsPage() {
   }
   const { data: d, err, busy, reload } = usePage(() => saleApi.projects(cur), [cur.q, cur.province, cur.contractor, cur.page])
   const cfg = useCfg()
-  const [q, setQ] = useState(cur.q)
+  const [dr, setDr, dirty] = useDraft({ q: cur.q, province: cur.province })
   if (!d) return <PageState err={err} retry={reload} />
   const rows = d.rows || []
   const go = (patch) => {
@@ -31,40 +31,29 @@ export default function SaleProjectsPage() {
   return (
     <section className="stack">
       <PageHead title="Dự án" sub={`${d.found} công trình`} />
-      <form
-        className="card filters"
-        onSubmit={(e) => {
-          e.preventDefault()
-          go({ q })
+      <Filters
+        q={dr.q}
+        onQ={(q) => setDr({ q })}
+        placeholder="Tìm địa chỉ, nhà thầu, SĐT nhà thầu, mã dự án"
+        onSubmit={() => (dirty ? go({ ...dr, q: dr.q.trim() }) : reload())}
+        dirty={dirty}
+        busy={busy}
+        active={[cur.q, cur.province, cur.contractor].filter(Boolean).length}
+        onClear={() => {
+          setDr({ q: '', province: '' })
+          setSp({})
         }}
       >
-        <input className="input" placeholder="Tìm địa chỉ, nhà thầu, SĐT nhà thầu, mã dự án" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input" style={{ flex: '0 1 230px' }} value={cur.province} onChange={(e) => go({ province: e.target.value })} aria-label="Tỉnh, thành">
-          <option value="">Cả nước (34 tỉnh, thành)</option>
-          {[...(cfg?.provinces || [])]
-            .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-            .map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-        </select>
-        <Button type="submit" loading={busy}>
-          Tìm
-        </Button>
-        {(cur.q || cur.province || cur.contractor) && (
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={() => {
-              setQ('')
-              setSp({})
-            }}
-          >
-            Bỏ lọc
-          </Button>
-        )}
-      </form>
+        <Select
+          label="Tỉnh, thành"
+          value={dr.province}
+          onChange={(province) => setDr({ province })}
+          options={[
+            { value: '', label: 'Cả nước' },
+            ...[...(cfg?.provinces || [])].sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((p) => ({ value: p.code, label: p.name })),
+          ]}
+        />
+      </Filters>
       {cur.contractor && (
         <div className="note tone-wait">
           Đang xem dự án của nhà thầu <b>{cur.cname || cur.contractor}</b>.{' '}

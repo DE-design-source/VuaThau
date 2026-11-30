@@ -10,7 +10,7 @@ import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
 import houseApi from '@/api/houseApi'
-import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, StatusBadge, hsId } from '@/components/ui'
+import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId } from '@/components/ui'
 import { toast } from '@/services/toast'
 import { REASONS, aiDiffText, bankParts, copyGmap, gmapUrl, money, parseMoney, vnDate, vnTime } from '@/utils/format'
 
@@ -670,13 +670,13 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
             <label className="hp-cell">
               <span className="cap">Giai đoạn thi công {ai('stage')}</span>
               {editable ? (
-                <select value={f.stage} onChange={set('stage')}>
-                  <option value="">—</option>
-                  {stages.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                  {f.stage && !stages.includes(f.stage) && <option>{f.stage}</option>}
-                </select>
+                <Select
+                  variant="cell"
+                  ariaLabel="Giai đoạn thi công"
+                  value={f.stage || ''}
+                  onChange={(v) => setF({ ...f, stage: v })}
+                  options={[{ value: '', label: 'Chưa chọn' }, ...[...new Set([...stages, f.stage])].filter(Boolean).map((s) => ({ value: s, label: s }))]}
+                />
               ) : (
                 <input value={f.stage || '—'} readOnly />
               )}

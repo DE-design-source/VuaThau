@@ -18,6 +18,8 @@ const P = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   left: 'm14 6-6 6 6 6',
   right: 'm10 6 6 6-6 6',
+  down: 'm6 9.5 6 6 6-6',
+  calendar: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5V8M15.5 3.5V8',
   x: 'M6 6l12 12M18 6 6 18',
   check: 'm5 12.5 4.5 4.5L19 7.5',
   plus: 'M12 5v14M5 12h14',

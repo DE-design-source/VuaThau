@@ -4,10 +4,10 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
+import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
 import contractorApi from '@/api/contractorApi'
-import { Button, PageHead, PageState } from '@/components/ui'
-import { Pill as FPill } from '@/components/explore/layers'
+import { Button, Filters, PageHead, PageState, Select } from '@/components/ui'
 import { facet } from '@/utils/mapLayers'
 import { initials, vnDate } from '@/utils/format'
 
@@ -31,6 +31,7 @@ export default function ContractorListPage() {
   const [act, busy] = useAct(reload)
   const [q, setQ] = useState('')
   const [f, setF] = useState(NO_F)
+  const [dr, setDr, dirty] = useDraft({ q, ...f })
   const [n, setN] = useState(PAGE)
   const nav = useNavigate()
   const all = useMemo(() => d?.rows || [], [d])
@@ -63,7 +64,7 @@ export default function ContractorListPage() {
       (!f.area || areaOf(r).includes(f.area)) &&
       (!fq || fold(`${r.name} ${r.areas} ${r.role}`).includes(fq) || (digits.length >= 4 && (r.phone || '').replace(/\D/g, '').includes(digits))),
   )
-  const any = q || Object.entries(f).some(([k, v]) => v !== NO_F[k])
+  const any = [q, ...Object.values(f)].filter(Boolean).length
   const reg = all.filter((r) => r.registered).length
 
   return (
@@ -81,29 +82,35 @@ export default function ContractorListPage() {
           </a>
         )}
       </PageHead>
+      <Filters
+        className="nt-flt"
+        q={dr.q}
+        onQ={(v) => setDr({ q: v })}
+        placeholder="Tìm tên công ty, người đại diện, SĐT, khu vực"
+        onSubmit={() => {
+          const { q: text, ...rest } = dr
+          setQ(text)
+          setF(rest)
+          setN(PAGE)
+        }}
+        dirty={dirty}
+        active={any}
+        onClear={() => {
+          setDr({ q: '', ...NO_F })
+          setQ('')
+          setF(NO_F)
+          setN(PAGE)
+        }}
+      >
+        <Select label="Vai trò" value={dr.role} options={[{ value: '', label: 'Tất cả' }, ...opts.role]} onChange={(v) => setDr({ role: v })} />
+        <Select label="Khu vực" value={dr.area} options={[{ value: '', label: 'Tất cả' }, ...opts.area]} onChange={(v) => setDr({ area: v })} />
+        <Select label="Kinh nghiệm" value={dr.exp} options={[{ value: '', label: 'Tất cả' }, ...opts.exp]} onChange={(v) => setDr({ exp: v })} />
+        <Select label="Giá trị CT" value={dr.value} options={[{ value: '', label: 'Tất cả' }, ...opts.value]} onChange={(v) => setDr({ value: v })} />
+        <Select label="Trạng thái" value={dr.status} options={[{ value: '', label: 'Tất cả' }, ...opts.status]} onChange={(v) => setDr({ status: v })} />
+      </Filters>
       <div className="card nt-box">
-        <input className="input nt-search" placeholder="Tên công ty, người đại diện, SĐT, khu vực" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="ex-filters nt-filters">
-          <FPill label="Vai trò" value={f.role} options={opts.role} onChange={(v) => setF({ ...f, role: v })} />
-          <FPill label="Khu vực" value={f.area} options={opts.area} onChange={(v) => setF({ ...f, area: v })} />
-          <FPill label="Kinh nghiệm" value={f.exp} options={opts.exp} onChange={(v) => setF({ ...f, exp: v })} />
-          <FPill label="Giá trị CT" value={f.value} options={opts.value} onChange={(v) => setF({ ...f, value: v })} />
-          <FPill label="Trạng thái" value={f.status} options={opts.status} onChange={(v) => setF({ ...f, status: v })} />
-        </div>
         <p className="muted nt-count">
           Hiển thị <b>{Math.min(n, rows.length)}</b> / {rows.length} nhà thầu
-          {any && (
-            <button
-              type="button"
-              className="cus-clear"
-              onClick={() => {
-                setQ('')
-                setF(NO_F)
-              }}
-            >
-              Xoá bộ lọc
-            </button>
-          )}
         </p>
         <div className="table-wrap">
           <table className="table nt-table">

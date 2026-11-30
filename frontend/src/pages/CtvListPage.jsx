@@ -4,11 +4,12 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
+import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import useCfg from '@/hooks/useCfg'
 import ctvApi from '@/api/ctvApi'
-import { Button, Empty, Icon, PageHead, PageState, Pager, Pill } from '@/components/ui'
+import { Button, Empty, Filters, Icon, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
 import { bankParts, money, vnDate } from '@/utils/format'
 
 const APP_URL = 'https://map.vuathau.com.vn/tai-app'
@@ -102,12 +103,12 @@ function AddCtv({ reload, onClose }) {
         <div className="grid-2 tight" style={{ marginTop: 12 }}>
           <label className="field">
             <span>Ngân hàng</span>
-            <select className="input" value={f.bank_name} onChange={set('bank_name')}>
-              <option value="">—</option>
-              {(cfg?.banks || []).map((b) => (
-                <option key={b}>{b}</option>
-              ))}
-            </select>
+            <Select
+              ariaLabel="Ngân hàng"
+              value={f.bank_name}
+              onChange={(v) => setF({ ...f, bank_name: v })}
+              options={[{ value: '', label: 'Chưa chọn' }, ...(cfg?.banks || []).map((b) => ({ value: b, label: b }))]}
+            />
           </label>
           <label className="field">
             <span>Số tài khoản</span>
@@ -137,7 +138,7 @@ export default function CtvListPage() {
   const [sp, setSp] = useSearchParams()
   const cur = { q: sp.get('q') || '', region: sp.get('region') || '', kind: sp.get('kind') || '', bank: sp.get('bank') || '', status: sp.get('status') || '', page: sp.get('page') || '' }
   const { data: d, err, busy, reload } = usePage(() => ctvApi.list(cur), [cur.q, cur.region, cur.kind, cur.bank, cur.status, cur.page])
-  const [q, setQ] = useState(cur.q)
+  const [dr, setDr, dirty] = useDraft({ q: cur.q, region: cur.region, kind: cur.kind, bank: cur.bank, status: cur.status })
   const { role } = useAuth()
   const cfg = useCfg()
   const [adding, setAdding] = useState(false)
@@ -178,42 +179,23 @@ export default function CtvListPage() {
         )}
       </PageHead>
       {adding && <AddCtv reload={reload} onClose={() => setAdding(false)} />}
-      <form
-        className="card filters ctv-filters"
-        onSubmit={(e) => {
-          e.preventDefault()
-          go({ q })
+      <Filters
+        q={dr.q}
+        onQ={(q) => setDr({ q })}
+        placeholder="Tìm tên, SĐT, email, ghi chú"
+        onSubmit={() => (dirty ? go({ ...dr, q: dr.q.trim() }) : reload())}
+        dirty={dirty}
+        busy={busy}
+        active={[cur.q, cur.region, cur.kind, cur.bank, cur.status].filter(Boolean).length}
+        onClear={() => {
+          setDr({ q: '', region: '', kind: '', bank: '', status: '' })
+          setSp({})
         }}
       >
-        <input className="input" placeholder="Tìm tên, SĐT, email, ghi chú" value={q} onChange={(e) => setQ(e.target.value)} />
         {selects.map((x) => (
-          <label key={x.key} className="ctv-sel">
-            <span>{x.label}</span>
-            <select className="input" value={cur[x.key]} onChange={(e) => go({ [x.key]: e.target.value })} aria-label={x.label}>
-              {x.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select key={x.key} label={x.label} value={dr[x.key]} options={x.options} onChange={(v) => setDr({ [x.key]: v })} />
         ))}
-        <Button type="submit" loading={busy}>
-          Tìm
-        </Button>
-        {filtered && (
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={() => {
-              setQ('')
-              setSp({})
-            }}
-          >
-            Bỏ lọc
-          </Button>
-        )}
-      </form>
+      </Filters>
       <div className="card">
         {rows.length ? (
           <div className="table-wrap">

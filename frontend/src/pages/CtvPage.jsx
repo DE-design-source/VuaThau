@@ -9,7 +9,7 @@ import useAuth from '@/hooks/useAuth'
 import useCfg from '@/hooks/useCfg'
 import ctvApi from '@/api/ctvApi'
 import userApi from '@/api/userApi'
-import { Button, HouseTable, Kpi, PageHead, PageState, Pill } from '@/components/ui'
+import { Button, HouseTable, Kpi, PageHead, PageState, Pill, Select } from '@/components/ui'
 import { money, vnDate, vnTime } from '@/utils/format'
 import AdjustBox from './parts/AdjustBox'
 
@@ -173,13 +173,12 @@ function BankEdit({ id, bank, act, busy }) {
     >
       <label className="field">
         <span>Ngân hàng</span>
-        <select className="input" value={f.bank_name} onChange={set('bank_name')}>
-          <option value="">—</option>
-          {f.bank_name && !banks.includes(f.bank_name) && <option>{f.bank_name}</option>}
-          {banks.map((b) => (
-            <option key={b}>{b}</option>
-          ))}
-        </select>
+        <Select
+          ariaLabel="Ngân hàng"
+          value={f.bank_name}
+          onChange={(v) => setF({ ...f, bank_name: v })}
+          options={[{ value: '', label: 'Chưa chọn' }, ...[...new Set([f.bank_name, ...banks])].filter(Boolean).map((b) => ({ value: b, label: b }))]}
+        />
       </label>
       <label className="field">
         <span>Số tài khoản</span>
@@ -262,14 +261,12 @@ function Profile({ id, p, editable, act, busy }) {
         <label className="field">
           <span>Khu vực</span>
           {editable ? (
-            <select className="input" value={f.region} onChange={set('region')}>
-              <option value="">{auto}</option>
-              {provinces.map((x) => (
-                <option key={x.code} value={x.code}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
+            <Select
+              ariaLabel="Khu vực"
+              value={f.region}
+              onChange={(v) => setF({ ...f, region: v })}
+              options={[{ value: '', label: auto }, ...provinces.map((x) => ({ value: x.code, label: x.name }))]}
+            />
           ) : (
             <input className="input" readOnly value={p.region ? name[p.region] || p.region : auto} />
           )}
@@ -278,11 +275,12 @@ function Profile({ id, p, editable, act, busy }) {
         <label className="field">
           <span>Chức năng</span>
           {editable ? (
-            <select className="input" value={f.kind} onChange={set('kind')}>
-              {[...new Set([...kinds, f.kind])].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
+            <Select
+              ariaLabel="Chức năng"
+              value={f.kind}
+              onChange={(v) => setF({ ...f, kind: v })}
+              options={[...new Set([...kinds, f.kind])].map((k) => ({ value: k, label: k }))}
+            />
           ) : (
             <input className="input" readOnly value={p.kind || 'CTV'} />
           )}

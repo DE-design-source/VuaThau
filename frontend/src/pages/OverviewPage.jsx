@@ -1,13 +1,13 @@
 // Mọi hồ sơ (/houses): số liệu theo trạng thái, tìm theo mã / địa chỉ / nhà thầu / CTV, lọc ngày, phân trang.
 // Bộ lọc nằm trên URL (?status=&q=&ctv=&from=&to=&page=), trùng tham số của GET /houses.
-import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
+import useDraft from '@/hooks/useDraft'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
 import houseApi from '@/api/houseApi'
 import { cleanParams } from '@/api/axiosClient'
-import { Button, HouseTable, Kpi, PageHead, PageState, Pager } from '@/components/ui'
+import { DateRange, Filters, HouseTable, Kpi, PageHead, PageState, Pager, Select } from '@/components/ui'
 import { money } from '@/utils/format'
 
 const FILTER_KEYS = ['status', 'q', 'ctv', 'province', 'from', 'to', 'page']
@@ -18,7 +18,7 @@ export default function OverviewPage() {
   const { data: d, err, busy, reload } = usePage(() => houseApi.list(params), [sp.toString()])
   const cfg = useCfg()
   const { role } = useAuth()
-  const [q, setQ] = useState(sp.get('q') || '')
+  const [dr, setDr, dirty] = useDraft({ q: params.q, province: params.province, from: params.from, to: params.to })
 
   if (!d) return <PageState err={err} retry={reload} />
   const f = { ...params, ...(d.filter || {}) }
@@ -41,45 +41,30 @@ export default function OverviewPage() {
         ))}
       </div>
 
-      <form
-        className="card filters"
-        onSubmit={(e) => {
-          e.preventDefault()
-          go({ q, page: 1 })
+      <Filters
+        q={dr.q}
+        onQ={(q) => setDr({ q })}
+        placeholder="Tìm mã hồ sơ, địa chỉ, nhà thầu, tên / SĐT CTV"
+        onSubmit={() => (dirty ? go({ ...dr, q: dr.q.trim(), page: 1 }) : reload())}
+        dirty={dirty}
+        busy={busy}
+        active={[f.q, f.from || f.to, Number(f.ctv), f.status, f.province].filter(Boolean).length}
+        onClear={() => {
+          setDr({ q: '', province: '', from: '', to: '' })
+          setSp({})
         }}
       >
-        <input className="input" placeholder="Tìm mã hồ sơ, địa chỉ, nhà thầu, tên / SĐT CTV" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input" style={{ flex: '0 1 230px' }} value={f.province || ''} onChange={(e) => go({ province: e.target.value, page: 1 })} aria-label="Tỉnh, thành">
-          <option value="">Cả nước (34 tỉnh, thành)</option>
-          {[...(cfg?.provinces || [])]
-            .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-            .map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-        </select>
-        <label className="inline">
-          Từ <input className="input" type="date" value={f.from || ''} onChange={(e) => go({ from: e.target.value, page: 1 })} />
-        </label>
-        <label className="inline">
-          đến <input className="input" type="date" value={f.to || ''} onChange={(e) => go({ to: e.target.value, page: 1 })} />
-        </label>
-        <Button type="submit" loading={busy}>
-          Tìm
-        </Button>
-        {(f.q || f.from || f.to || f.ctv || f.status || f.province) && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setQ('')
-              setSp({})
-            }}
-          >
-            Xoá lọc
-          </Button>
-        )}
-      </form>
+        <Select
+          label="Tỉnh, thành"
+          value={dr.province}
+          onChange={(province) => setDr({ province })}
+          options={[
+            { value: '', label: 'Cả nước' },
+            ...[...(cfg?.provinces || [])].sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((p) => ({ value: p.code, label: p.name })),
+          ]}
+        />
+        <DateRange label="Ngày" from={dr.from} to={dr.to} onChange={setDr} />
+      </Filters>
 
       <div className="chips">
         <button type="button" className={`chip ${!f.status ? 'chip-on' : ''}`} onClick={() => go({ status: '', page: 1 })}>

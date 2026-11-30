@@ -4,9 +4,10 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
+import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
 import adminApi from '@/api/adminApi'
-import { Button, Empty, HouseTable, PageHead, PageState, hsId } from '@/components/ui'
+import { Button, DateRange, Empty, Filters, HouseTable, PageHead, PageState, Select, hsId } from '@/components/ui'
 
 /** Ngày (giờ Việt Nam) dạng YYYY-MM-DD, để so với ô chọn ngày. */
 const vnDay = (s) => (s ? new Date(s).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }) : '')
@@ -23,7 +24,7 @@ export default function QueuePage() {
   const [sel, setSel] = useState(() => new Set())
   const [sp, setSp] = useSearchParams()
   const f = { q: sp.get('q') || '', src: sp.get('src') || '', from: sp.get('from') || '', to: sp.get('to') || '', sort: sp.get('sort') || 'moi' }
-  const [q, setQ] = useState(f.q)
+  const [dr, setDr, dirty] = useDraft({ q: f.q, src: f.src, from: f.from, to: f.to })
   const set = (chg) => {
     const next = { ...f, ...chg }
     if (next.sort === 'moi') delete next.sort
@@ -57,6 +58,7 @@ export default function QueuePage() {
     })
   const allOn = rows.length > 0 && rows.every((r) => sel.has(r.id))
   const filtered = f.q || f.src || f.from || f.to
+  const NO_F = { q: '', src: '', from: '', to: '' }
 
   const approve = async () => {
     if (!window.confirm(`Duyệt ${sel.size} hồ sơ đã chọn?`)) return
@@ -80,42 +82,41 @@ export default function QueuePage() {
       </PageHead>
 
       {all.length > 0 && (
-        <form
-          className="card filters"
-          onSubmit={(e) => {
-            e.preventDefault()
-            set({ q: q.trim() })
+        <Filters
+          q={dr.q}
+          onQ={(q) => setDr({ q })}
+          placeholder="Tìm mã hồ sơ, địa chỉ, nhà thầu, tên CTV"
+          onSubmit={() => (dirty ? set({ ...dr, q: dr.q.trim() }) : reload())}
+          dirty={dirty}
+          active={[f.q, f.src, f.from || f.to].filter(Boolean).length}
+          onClear={() => {
+            setDr(NO_F)
+            set(NO_F)
           }}
         >
-          <input className="input" placeholder="Tìm mã hồ sơ, địa chỉ, nhà thầu, tên CTV" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select className="input" style={{ flex: '0 1 170px' }} value={f.src} onChange={(e) => set({ src: e.target.value })} aria-label="Nguồn hồ sơ">
-            <option value="">Mọi nguồn</option>
-            <option value="app">App CTV</option>
-            <option value="inbox">Messenger</option>
-          </select>
-          <label className="inline">
-            Tạo từ <input className="input" type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} />
-          </label>
-          <label className="inline">
-            đến <input className="input" type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} />
-          </label>
-          <select className="input" style={{ flex: '0 1 190px' }} value={f.sort} onChange={(e) => set({ sort: e.target.value })} aria-label="Sắp xếp">
-            <option value="moi">Ngày tạo: mới nhất trước</option>
-            <option value="cu">Ngày tạo: cũ nhất trước</option>
-          </select>
-          <Button type="submit">Tìm</Button>
-          {filtered && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setQ('')
-                set({ q: '', src: '', from: '', to: '' })
-              }}
-            >
-              Xoá lọc
-            </Button>
-          )}
-        </form>
+          <Select
+            label="Nguồn hồ sơ"
+            value={dr.src}
+            onChange={(src) => setDr({ src })}
+            options={[
+              { value: '', label: 'Mọi nguồn' },
+              { value: 'app', label: 'App CTV' },
+              { value: 'inbox', label: 'Messenger' },
+            ]}
+          />
+          <DateRange label="Ngày tạo" from={dr.from} to={dr.to} onChange={setDr} />
+          {/* sắp xếp: đổi là xếp lại ngay, không cần bấm Tìm kiếm */}
+          <Select
+            label="Sắp xếp"
+            className="sel-sort"
+            value={f.sort}
+            onChange={(sort) => set({ ...dr, q: dr.q.trim(), sort })}
+            options={[
+              { value: 'moi', label: 'Mới nhất trước' },
+              { value: 'cu', label: 'Cũ nhất trước' },
+            ]}
+          />
+        </Filters>
       )}
 
       {all.length ? (

@@ -5,6 +5,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import L from 'leaflet'
 import mapApi from '@/api/mapApi'
+import { Icon, Select } from '@/components/ui'
 import { isStale } from '@/utils/format'
 
 const RADII = [500, 1000, 2000, 5000]
@@ -109,7 +110,7 @@ export default function MapSearch({ getMap, points, staleDays, handle, onPlace }
             aria-label="Tìm địa điểm"
           />
           <button className="btn btn-primary" type="submit" disabled={busy || q.trim().length < 3}>
-            {busy ? '…' : 'Tìm'}
+            <Icon name="search" size={16} /> {busy ? 'Đang tìm…' : 'Tìm kiếm'}
           </button>
           {(place || res) && (
             <button className="btn btn-ghost" type="button" aria-label="Xoá tìm kiếm" onClick={clear}>
@@ -156,13 +157,7 @@ export default function MapSearch({ getMap, points, staleDays, handle, onPlace }
             <div className="map-search-name">{place.name}</div>
             <div className="map-search-count">
               Trong bán kính{' '}
-              <select className="input input-sm" value={radius} onChange={(e) => setRadius(Number(e.target.value))} aria-label="Bán kính">
-                {RADII.map((r) => (
-                  <option key={r} value={r}>
-                    {km(r)}
-                  </option>
-                ))}
-              </select>
+              <Select size="sm" ariaLabel="Bán kính" value={radius} onChange={setRadius} options={RADII.map((r) => ({ value: r, label: km(r) }))} />
               : <b>{count}</b> công trình
               {stale > 0 && (
                 <>

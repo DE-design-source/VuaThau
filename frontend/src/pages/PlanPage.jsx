@@ -274,7 +274,7 @@ export default function PlanPage() {
         <form className="qh-search" onSubmit={search}>
           <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm địa chỉ, số nhà, đường, phường…" aria-label="Tìm địa chỉ" />
           <button className="btn btn-primary" type="submit" disabled={busy || q.trim().length < 3}>
-            {busy ? '…' : 'Tìm'}
+            <Icon name="search" size={16} /> {busy ? 'Đang tìm…' : 'Tìm kiếm'}
           </button>
         </form>
         <label className="qh-opacity">

@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import reportApi from '@/api/reportApi'
 import { toast } from '@/services/toast'
-import { Button, Empty, Kpi, PageHead, PageState } from '@/components/ui'
+import { Button, DateRange, Empty, Kpi, PageHead, PageState } from '@/components/ui'
 import { money } from '@/utils/format'
 import { saveBlob } from '@/utils/download'
 
@@ -42,12 +42,7 @@ export default function ReportPage() {
       </PageHead>
 
       <div className="card filters">
-        <label className="inline">
-          Từ <input className="input" type="date" value={d.from || ''} onChange={(e) => go({ from: e.target.value })} />
-        </label>
-        <label className="inline">
-          đến <input className="input" type="date" value={d.to || ''} onChange={(e) => go({ to: e.target.value })} />
-        </label>
+        <DateRange label="Thời gian" className="rp-date" from={d.from || ''} to={d.to || ''} onChange={go} clearable={false} />
         <div className="chips">
           {Object.entries(GROUP).map(([k, label]) => (
             <button key={k} type="button" className={`chip ${group === k ? 'chip-on' : ''}`} onClick={() => go({ group: k })}>

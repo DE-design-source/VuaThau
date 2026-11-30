@@ -3,6 +3,7 @@
 //   Cộng tác viên (bộ icon 23/11/2026): CTV cam (đặc: tích cực, viền: đã đăng ký) · SALE tím (CTV kinh doanh)
 //   Khách hàng: KH đỏ. Chú thích vẽ đúng ghim trên bản đồ (pins.js).
 import { useState } from 'react'
+import { Select } from '@/components/ui'
 import { initials } from '@/utils/format'
 import { cusGmap } from '@/utils/siteTip'
 import { CUS_SORTS, LAYER_META, NO_CUS_FILTER, facet, RATING_LABEL, ctvKey, ctvStatusLabel, ctvTypeLabel } from '@/utils/mapLayers'
@@ -132,24 +133,10 @@ export function FilterBar({ any, onClear, children }) {
   )
 }
 
-/** Ô lọc dạng viên thuốc: nhãn + giá trị đang chọn, bấm mở danh sách (select trong suốt phủ lên). */
+/** Ô lọc dạng viên thuốc: nhãn + giá trị đang chọn, bấm mở dropdown; đổi là lọc ngay. */
 /** all: chữ của lựa chọn trống (mặc định "Tất cả"; ô Sắp xếp: thứ tự mặc định) */
 export function Pill({ label, value, options, onChange, all = 'Tất cả' }) {
-  const cur = options.find((o) => o.value === value)
-  return (
-    <label className={`cus-owner ${value ? 'on' : ''}`}>
-      <span>{label}</span>
-      <b>{value ? cur?.label?.replace(/ \(\d+\)$/, '') || value : all}</b>
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-        <option value="">{all}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
+  return <Select variant="pill" label={label} value={value} onChange={onChange} options={[{ value: '', label: all }, ...options]} />
 }
 
 /** Danh sách khách hàng (tab Khách hàng, lấy từ Dezon Pro) + hàng ô lọc. onPick(k): bay tới ghim khách. */

@@ -10,7 +10,7 @@ import mapApi from '@/api/mapApi'
 import dezonApi from '@/api/dezonApi'
 import Explorer from '@/components/explore/Explorer'
 import { cardProps, gmapBtn, siteTip } from '@/utils/siteTip'
-import { Button, Kpi, PageState, Pill } from '@/components/ui'
+import { Button, DateRange, Kpi, PageState, Pill, Select } from '@/components/ui'
 import { gmapUrl, isStale, vnDate } from '@/utils/format'
 
 const LIVE_MS = 15000 // thời gian thực: tự tải lại mỗi 15 giây
@@ -71,16 +71,7 @@ export default function MapPage() {
   const days = d.dup_days
 
   const sel = (label, value, onChange, options) => (
-    <label className="field">
-      <span>{label}</span>
-      <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select label={label} value={value} onChange={onChange} options={options} />
   )
   const filterPanel = (
     <div className="ex-panel">
@@ -115,21 +106,15 @@ export default function MapPage() {
       </div>
       <div>
         <b>Lọc theo lịch sử</b>
-        <div className="ex-dates">
-          <input className="input" type="date" value={cur.from} max={cur.to || undefined} onChange={(e) => set({ from: e.target.value })} aria-label="Từ ngày" />
-          <span className="muted">→</span>
-          <input
-            className="input"
-            type="date"
-            value={cur.to}
-            min={cur.from || undefined}
-            onChange={(e) => {
-              if (e.target.value) setLive(false) // xem quá khứ: tắt thời gian thực
-              set({ to: e.target.value })
-            }}
-            aria-label="Đến ngày"
-          />
-        </div>
+        <DateRange
+          label="Khoảng ngày"
+          from={cur.from}
+          to={cur.to}
+          onChange={(v) => {
+            if (v.to) setLive(false) // xem quá khứ: tắt thời gian thực
+            set(v)
+          }}
+        />
       </div>
       {Object.values(cur).some(Boolean) && (
         <Button variant="ghost" type="button" onClick={() => setSp({})}>

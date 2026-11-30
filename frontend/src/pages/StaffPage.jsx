@@ -5,7 +5,7 @@ import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import adminApi from '@/api/adminApi'
 import userApi from '@/api/userApi'
-import { Button, PageHead, PageState, Pill } from '@/components/ui'
+import { Button, PageHead, PageState, Pill, Select } from '@/components/ui'
 import { ROLE_LABEL } from '@/utils/format'
 
 const EMPTY = { login: '', name: '', role: 'ketoan', password: '' }
@@ -100,11 +100,16 @@ export default function StaffPage() {
           </label>
           <label className="field">
             <span>Vai trò</span>
-            <select className="input" value={f.role} onChange={set('role')}>
-              <option value="ketoan">Kế toán</option>
-              <option value="admin">Admin</option>
-              <option value="sale">Sale (chỉ xem bản đồ, dự án, nhà thầu)</option>
-            </select>
+            <Select
+              ariaLabel="Vai trò"
+              value={f.role}
+              onChange={(v) => setF({ ...f, role: v })}
+              options={[
+                { value: 'ketoan', label: 'Kế toán' },
+                { value: 'admin', label: 'Admin' },
+                { value: 'sale', label: 'Sale: chỉ xem bản đồ, dự án, nhà thầu' },
+              ]}
+            />
           </label>
           <label className="field">
             <span>Mật khẩu (từ 8 ký tự)</span>

@@ -4,8 +4,9 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
+import useDraft from '@/hooks/useDraft'
 import saleApi from '@/api/saleApi'
-import { Button, Empty, PageHead, PageState } from '@/components/ui'
+import { Empty, Filters, PageHead, PageState } from '@/components/ui'
 import { vnDate, vnTime } from '@/utils/format'
 
 const fold = (s) =>
@@ -37,37 +38,26 @@ export default function ContractorsPage() {
 function SystemView({ sp, setSp }) {
   const cur = sp.get('q') || ''
   const { data: d, err, busy, reload } = usePage(() => saleApi.contractors({ q: cur }), [cur])
-  const [q, setQ] = useState(cur)
+  const [dr, setDr, dirty] = useDraft({ q: cur })
   if (!d) return <PageState err={err} retry={reload} />
   const rows = d.rows || []
 
   return (
     <>
       <PageHead title="Nhà thầu" sub={`${rows.length} nhà thầu, lấy từ bảng hiệu / bạt che tại công trình`} />
-      <form
-        className="card filters"
-        onSubmit={(e) => {
-          e.preventDefault()
-          setSp(q ? { q } : {})
+      <Filters
+        q={dr.q}
+        onQ={(q) => setDr({ q })}
+        placeholder="Tìm tên, SĐT nhà thầu, địa chỉ công trình"
+        onSubmit={() => (dirty ? setSp(dr.q.trim() ? { q: dr.q.trim() } : {}) : reload())}
+        dirty={dirty}
+        busy={busy}
+        active={cur ? 1 : 0}
+        onClear={() => {
+          setDr({ q: '' })
+          setSp({})
         }}
-      >
-        <input className="input" placeholder="Tìm tên, SĐT nhà thầu, địa chỉ công trình" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button type="submit" loading={busy}>
-          Tìm
-        </Button>
-        {cur && (
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={() => {
-              setQ('')
-              setSp({})
-            }}
-          >
-            Bỏ lọc
-          </Button>
-        )}
-      </form>
+      />
       {rows.length ? (
         <div className="card table-wrap">
           <table className="table">
@@ -117,6 +107,7 @@ function SystemView({ sp, setSp }) {
 function DezonView() {
   const { data: d, err, reload } = usePage(() => saleApi.dezonContractors(), [])
   const [q, setQ] = useState('')
+  const [dr, setDr, dirty] = useDraft({ q })
   const [tag, setTag] = useState('')
   const all = useMemo(() => d?.rows || [], [d])
   const tags = useMemo(() => [...new Set(all.flatMap((c) => c.tags || []))], [all])
@@ -145,9 +136,19 @@ function DezonView() {
           </>
         }
       />
-      <div className="card filters">
-        <input className="input" placeholder="Tìm tên nhà thầu, tỉnh thành, loại công trình" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
+      <Filters
+        q={dr.q}
+        onQ={(v) => setDr({ q: v })}
+        placeholder="Tìm tên nhà thầu, tỉnh thành, loại công trình"
+        onSubmit={() => setQ(dr.q)}
+        dirty={dirty}
+        active={q || tag ? [q, tag].filter(Boolean).length : 0}
+        onClear={() => {
+          setDr({ q: '' })
+          setQ('')
+          setTag('')
+        }}
+      />
       <div className="chips">
         <button type="button" className={`chip ${!tag ? 'chip-on' : ''}`} onClick={() => setTag('')}>
           Tất cả <b>{all.length}</b>
