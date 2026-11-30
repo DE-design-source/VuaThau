@@ -527,3 +527,39 @@
 .site-tip-approx {
   color: var(--tone-wait);
 }
+
+/* ---------- Đối chiếu Messenger ---------- */
+.mp-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mp-list li {
+  padding: 10px 0;
+  border-top: 1px solid var(--color-border);
+}
+.mp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mp-list p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mp-imgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mp-imgs img,
+.mp-imgs .img-ph {
+  width: 140px;
+  height: 180px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+}

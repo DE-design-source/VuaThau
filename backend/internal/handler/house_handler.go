@@ -618,6 +618,29 @@ func (h *HouseHandler) InboxStatus(w http.ResponseWriter, r *http.Request) {
 	ok(w, res)
 }
 
+// MessengerPaid handles GET /api/v1/accounting/messenger?from=YYYY-MM-DD: tin Messenger có thể báo đã trả tiền (chỉ đọc).
+func (h *HouseHandler) MessengerPaid(w http.ResponseWriter, r *http.Request) {
+	res, err := h.svc.MessengerPaid(r.Context(), r.URL.Query().Get("from"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, res)
+}
+
+// MessengerPaidImage handles GET /api/v1/accounting/messenger/image?key=: ảnh nhân viên gửi trong danh sách trên.
+func (h *HouseHandler) MessengerPaidImage(w http.ResponseWriter, r *http.Request) {
+	b, err := h.svc.MessengerPaidImage(r.Context(), r.URL.Query().Get("key"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", http.DetectContentType(b))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	_, _ = w.Write(b)
+}
+
 // InboxSync handles POST /api/v1/admin/inbox/sync: đồng bộ hồ sơ Messenger ngay.
 func (h *HouseHandler) InboxSync(w http.ResponseWriter, r *http.Request) {
 	res, err := h.svc.SyncInbox(r.Context())

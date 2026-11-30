@@ -75,6 +75,23 @@ type PhotoSource interface {
 	PhotoMessages(ctx context.Context, since, afterAt time.Time, afterID string, limit int) ([]PhotoMessage, error)
 }
 
+// PaymentMessage: 1 tin có thể báo đã trả tiền CTV (chỉ để người đối chiếu).
+type PaymentMessage struct {
+	ID      string
+	ConvID  string
+	SentAt  time.Time
+	Agent   bool // nhân viên gửi (false: CTV gửi)
+	Text    string
+	Contact Contact
+	Images  []Image // chỉ ảnh nhân viên gửi (có thể là biên lai)
+}
+
+// PaymentSource: nguồn liệt kê được tin về trả tiền (chỉ API UniInbox có). Chỉ đọc.
+type PaymentSource interface {
+	// PaymentMessages: tin gửi từ since, tăng dần theo (sent_at, id), sau mốc (afterAt, afterID), tối đa limit.
+	PaymentMessages(ctx context.Context, since, afterAt time.Time, afterID string, limit int) ([]PaymentMessage, error)
+}
+
 // ContactInfo: toàn bộ thông tin 1 người gửi bên dezon-inbox (khung "Thông tin khách").
 type ContactInfo struct {
 	Name      string            `json:"name"`

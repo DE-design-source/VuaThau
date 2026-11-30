@@ -210,6 +210,8 @@ func New(d Deps) http.Handler {
 	// Kế toán
 	mux.Handle("GET /api/v1/accounting", role(p.Accounting, ketoan))
 	mux.Handle("GET /api/v1/accounting/export", role(p.Export, ketoan))
+	mux.Handle("GET /api/v1/accounting/messenger", role(h.MessengerPaid, admin, ketoan))
+	mux.Handle("GET /api/v1/accounting/messenger/image", role(h.MessengerPaidImage, admin, ketoan))
 	mux.Handle("POST /api/v1/accounting/pay", role(p.PayMany, ketoan))
 	mux.Handle("GET /api/v1/payouts/{ctv_id}", role(p.Payout, ketoan))
 	mux.Handle("POST /api/v1/payouts/{ctv_id}", role(p.Pay, ketoan))
