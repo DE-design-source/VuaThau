@@ -124,13 +124,13 @@ func TestContractors(t *testing.T) {
 		t.Fatalf("công trình không có: %d", r.Status)
 	}
 
-	// quy tắc xếp ảnh (trang Cấu hình): mặc định ảnh bảng hiệu lên đầu; sai mã: 400; kế toán không sửa được
+	// quy tắc xếp ảnh (trang Cấu hình): mặc định ảnh đẹp nhất làm ảnh đại diện; sai mã: 400; kế toán không sửa được
 	var rules struct {
 		PhotoOrder string `json:"photo_order"`
 	}
 	r = e.do(t, http.MethodGet, "/api/v1/settings/ai-rules", admin.AccessToken, nil)
 	_ = json.Unmarshal(r.Body.Data, &rules)
-	if rules.PhotoOrder != "sign_first" {
+	if rules.PhotoOrder != "cover_first" {
 		t.Fatalf("quy tắc xếp ảnh mặc định: %q", rules.PhotoOrder)
 	}
 	if r := e.do(t, http.MethodPut, "/api/v1/settings/photo-order", admin.AccessToken, map[string]string{"order": "xx"}); r.Status != http.StatusBadRequest {
