@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log"
 	"time"
 
@@ -76,6 +77,9 @@ func (s *houseService) runCoverScan(ctx context.Context, rater ai.CoverRater) {
 				skip = append(skip, hid)
 			}
 			wait = 2 * time.Minute // AI hết hạn mức / mất mạng: không gọi dồn
+			if errors.Is(err, ai.ErrCoverMissing) {
+				wait = time.Second // lỗi riêng hồ sơ này: không bắt cả hàng đợi chờ
+			}
 		case n == 0:
 			wait = time.Minute
 		}

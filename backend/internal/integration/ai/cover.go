@@ -16,6 +16,9 @@ type CoverRater interface {
 	RateCovers(ctx context.Context, images [][]byte) ([]int, error)
 }
 
+// ErrCoverMissing: AI trả thiếu điểm vài ảnh (lỗi riêng của lượt này, không phải AI hỏng).
+var ErrCoverMissing = errors.New("AI chấm ảnh thiếu điểm")
+
 // coverGuide: tiêu chí chấm ảnh đại diện, dùng chung cho lượt đọc ảnh (prompt) và lượt chấm riêng (RateCovers).
 const coverGuide = `điểm 0..10 ảnh này hợp làm ẢNH ĐẠI DIỆN công trình đến đâu.
     Cao (8-10): thấy TỔNG THỂ công trình trong bối cảnh xung quanh: cả căn nhà / mặt tiền nhìn từ ngoài đường, đủ các tầng, rõ nét, đủ sáng, đúng chiều; nhìn là biết công trình đang xây. Bảng hiệu nhỏ treo trên công trình không sao.
@@ -50,7 +53,12 @@ func (c *claudeReader) RateCovers(ctx context.Context, images [][]byte) ([]int, 
 	if len(images) == 0 {
 		return nil, nil
 	}
-	content := append(imageBlocks("Ảnh công trình:", images), anthropic.NewBetaTextBlock("Chấm điểm từng ảnh theo hướng dẫn."))
+	// ghi số trước từng ảnh: model nhỏ hay đếm sót khi có nhiều ảnh (30/11/2026: 11/12)
+	content := []anthropic.BetaContentBlockParamUnion{}
+	for i, b := range images {
+		content = append(content, imageBlocks(fmt.Sprintf("Ảnh index %d:", i), [][]byte{b})...)
+	}
+	content = append(content, anthropic.NewBetaTextBlock(fmt.Sprintf("Chấm đủ %d ảnh, index 0 đến %d, theo hướng dẫn.", len(images), len(images)-1)))
 	params := anthropic.BetaMessageNewParams{
 		Model:     c.model,
 		MaxTokens: 8000,
@@ -106,7 +114,7 @@ func parseCovers(text string, n int) ([]int, error) {
 		}
 	}
 	if len(seen) != n {
-		return nil, fmt.Errorf("AI chấm ảnh thiếu điểm: %d/%d ảnh", len(seen), n)
+		return nil, fmt.Errorf("%w: %d/%d ảnh", ErrCoverMissing, len(seen), n)
 	}
 	return got, nil
 }

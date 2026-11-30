@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -11,7 +12,7 @@ func TestParseCovers(t *testing.T) {
 	if err != nil || !slices.Equal(got, []int{3, 10}) {
 		t.Fatalf("got %v, %v", got, err)
 	}
-	if _, err := parseCovers(`{"scores":[{"index":0,"cover":3}]}`, 2); err == nil {
+	if _, err := parseCovers(`{"scores":[{"index":0,"cover":3}]}`, 2); !errors.Is(err, ErrCoverMissing) {
 		t.Fatal("thiếu điểm 1 ảnh phải báo lỗi")
 	}
 }
