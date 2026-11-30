@@ -95,7 +95,7 @@ export default function CtvPage() {
 
       <div className="card stack">
         <h2>Hồ sơ ({d.rows?.length || 0})</h2>
-        <HouseTable rows={d.rows || []} showCtv={false} />
+        <HouseTable rows={d.rows || []} showCtv={false} pay={role === 'ketoan'} />
       </div>
     </section>
   )

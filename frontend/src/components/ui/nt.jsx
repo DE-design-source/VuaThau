@@ -239,7 +239,8 @@ export function Lightbox({ ps, at, setAt, checks = true }) {
 }
 
 /** Bảng hồ sơ dùng ở nhiều trang. */
-export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle }) {
+/** pay: hiện link Thanh toán ở hồ sơ chờ thanh toán (kế toán). */
+export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle, pay }) {
   if (!rows.length) return <Empty title="Không có hồ sơ nào" />
   return (
     <div className="table-wrap">
@@ -295,6 +296,11 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                 <td className="mono">{r.photos_total != null ? `${r.photos_valid ?? 0}/${r.photos_total}` : '—'}</td>
                 <td>
                   <StatusBadge status={r.status} />
+                  {pay && r.status === 'da_duyet' && (
+                    <Link to={`/payouts/${r.ctv_id}`} className="btn btn-secondary" style={{ marginTop: 6, width: 'fit-content' }}>
+                      Thanh toán
+                    </Link>
+                  )}
                 </td>
                 <td className="num mono">{r.amount ? `${r.amount.toLocaleString('vi-VN')}đ` : '—'}</td>
                 <td className="muted mono">{vnDate(r.created_at)}</td>

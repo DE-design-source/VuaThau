@@ -1,4 +1,5 @@
 // Thanh toán 1 CTV (/payouts/:ctvId): mọi hồ sơ đã duyệt + thưởng/trừ chưa trả, nội dung chuyển khoản, xác nhận đã trả.
+// CTV chưa đủ số hồ sơ tối thiểu: trả ngoại lệ, bắt buộc ghi lý do (lưu vào lịch sử phiếu chi).
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -16,15 +17,18 @@ export default function PayPage() {
   const [act, busy] = useAct(reload)
   const cfg = useCfg()
   const [ref, setRef] = useState('')
+  const [reason, setReason] = useState('')
   if (!d) return <PageState err={err} retry={reload} />
   const { user: ctv, bank = {}, rows = [], adjustments: adjs = [] } = d
-  const enough = rows.length >= (cfg?.pay_min ?? 5) && d.total > 0
+  const min = cfg?.pay_min ?? 5
+  const payable = rows.length > 0 && d.total > 0
+  const early = rows.length < min // chưa đủ hồ sơ: trả ngoại lệ
   const copy = (t) => navigator.clipboard?.writeText(String(t)).then(() => toast(`Đã chép: ${t}`), () => {})
 
   const pay = () => {
-    if (!window.confirm(`Xác nhận ĐÃ chuyển ${money(d.total)} cho ${ctv.name}?`)) return
+    if (!window.confirm(`Xác nhận ĐÃ chuyển ${money(d.total)} cho ${ctv.name}?${early ? `\nTrả ngoại lệ: mới ${rows.length}/${min} hồ sơ.` : ''}`)) return
     // gửi kèm đúng danh sách đang thấy: máy chủ từ chối nếu dữ liệu vừa đổi, tránh trả nhầm
-    act('pay', () => accountingApi.pay(id, { house_ids: rows.map((r) => r.id), adjustment_ids: adjs.map((a) => a.id), ref }), {
+    act('pay', () => accountingApi.pay(id, { house_ids: rows.map((r) => r.id), adjustment_ids: adjs.map((a) => a.id), ref, exception: early, reason: reason.trim() }), {
       go: (data) => (data.batch_id ? `/batches/${data.batch_id}` : '/accounting'),
     })
   }
@@ -70,10 +74,26 @@ export default function PayPage() {
             </dd>
           </dl>
           <input className="input" placeholder="Mã giao dịch ngân hàng (nên ghi để đối soát)" value={ref} onChange={(e) => setRef(e.target.value)} />
-          <Button onClick={pay} disabled={!enough} loading={busy === 'pay'}>
+          {payable && early && (
+            <>
+              <p className="text-warn">
+                CTV mới có {rows.length}/{min} hồ sơ đã duyệt. Vẫn trả được, nhưng cần ghi lý do (lưu vào lịch sử phiếu chi).
+              </p>
+              <input
+                className="input"
+                placeholder="Lý do trả ngoại lệ (bắt buộc)"
+                aria-label="Lý do trả ngoại lệ"
+                maxLength={300}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </>
+          )}
+          <Button onClick={pay} disabled={!payable || (early && !reason.trim())} loading={busy === 'pay'}>
             Đã chuyển khoản {money(d.total)}
+            {payable && early ? ' (ngoại lệ)' : ''}
           </Button>
-          {!enough && <p className="muted">Cần ít nhất {cfg?.pay_min ?? 5} hồ sơ đã duyệt và tổng tiền lớn hơn 0đ.</p>}
+          {!payable && <p className="muted">Chưa trả được: cần có hồ sơ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
         </div>
         <AdjustBox ctvId={ctv.id} adjs={adjs} act={act} busy={busy} />
       </div>

@@ -14,9 +14,9 @@ const accountingApi = {
   /** { user, bank, rows, adjustments, total, memo } */
   payout: (ctvId) => axiosClient.get(`/payouts/${ctvId}`),
 
-  /** { house_ids, adjustment_ids, ref } -> { message, batch_id } */
-  pay: (ctvId, { house_ids, adjustment_ids, ref = '' }) =>
-    axiosClient.post(`/payouts/${ctvId}`, { house_ids, adjustment_ids, ref }),
+  /** { house_ids, adjustment_ids, ref, exception, reason } -> { message, batch_id }. exception: CTV chưa đủ hồ sơ (bắt buộc reason) */
+  pay: (ctvId, { house_ids, adjustment_ids, ref = '', exception = false, reason = '' }) =>
+    axiosClient.post(`/payouts/${ctvId}`, { house_ids, adjustment_ids, ref, exception, reason }),
 
   /** { rows: [Batch], total_paid } */
   batches: () => axiosClient.get('/batches'),

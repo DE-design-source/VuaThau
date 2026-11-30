@@ -268,6 +268,15 @@ function House({ id, d, reload }) {
               </div>
             )}
             {!admin && <StatusBadge status={h.status} />}
+            {role === 'ketoan' && h.status === 'da_duyet' && (
+              <Link
+                className="btn btn-primary"
+                to={`/payouts/${h.ctv_id}`}
+                title="Sang trang trả tiền: trả gộp mọi hồ sơ chờ thanh toán của CTV này"
+              >
+                Thanh toán cho CTV này
+              </Link>
+            )}
           </div>
 
           <InfoForm id={id} h={h} act={act} busy={busy} stages={stages} aiTag={d.ai_fields || []} editable={admin && h.status !== 'da_chi'} />

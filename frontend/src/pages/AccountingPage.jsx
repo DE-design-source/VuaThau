@@ -72,7 +72,7 @@ export default function AccountingPage() {
                 Đã chuyển khoản {picked.length || ''} CTV · {money(sum)}
               </Button>
             </div>
-            <p className="muted">Mẹo: tải Excel, chuyển khoản hàng loạt trên ngân hàng, rồi chọn đúng các CTV đó và bấm xác nhận. Muốn trả từng người: bấm tên CTV.</p>
+            <p className="muted">Mẹo: tải Excel, chuyển khoản hàng loạt trên ngân hàng, rồi chọn đúng các CTV đó và bấm xác nhận. Muốn trả từng người: bấm Thanh toán ở cuối dòng.</p>
           </>
         ) : (
           <Empty title="Chưa có CTV nào đủ điều kiện" text="Khi admin duyệt đủ hồ sơ cho 1 CTV, người đó sẽ hiện ở đây." />
@@ -82,14 +82,15 @@ export default function AccountingPage() {
       {(d.waiting || []).length > 0 && (
         <div className="card stack">
           <h2>Chưa đủ hồ sơ</h2>
-          <Table rows={d.waiting} />
+          <p className="muted">Cần trả sớm: bấm Trả ngoại lệ và ghi lý do.</p>
+          <Table rows={d.waiting} min={cfg?.pay_min ?? 5} waiting />
         </div>
       )}
     </section>
   )
 }
 
-function Table({ rows, selectable, sel, toggle, all, setAll }) {
+function Table({ rows, selectable, sel, toggle, all, setAll, waiting, min }) {
   return (
     <div className="table-wrap">
       <table className="table">
@@ -104,6 +105,7 @@ function Table({ rows, selectable, sel, toggle, all, setAll }) {
             <th>Tài khoản nhận</th>
             <th className="num">Hồ sơ</th>
             <th className="num">Số tiền</th>
+            <th aria-label="Thao tác" />
           </tr>
         </thead>
         <tbody>
@@ -126,6 +128,16 @@ function Table({ rows, selectable, sel, toggle, all, setAll }) {
                 <td className="num">{r.house_count}</td>
                 <td className="num">
                   <strong>{money(r.total)}</strong>
+                  {waiting && (
+                    <small className="text-warn d-block">
+                      {r.house_count < min ? `còn thiếu ${min - r.house_count} hồ sơ` : 'tổng tiền chưa lớn hơn 0đ'}
+                    </small>
+                  )}
+                </td>
+                <td className="num">
+                  <Link className="btn btn-secondary" to={`/payouts/${r.ctv_id}`}>
+                    {!waiting ? 'Thanh toán' : r.total > 0 ? 'Trả ngoại lệ' : 'Xem'}
+                  </Link>
                 </td>
               </tr>
             )

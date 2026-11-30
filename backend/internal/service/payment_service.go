@@ -49,6 +49,9 @@ type PayInput struct {
 	HouseIDs      []int64 `json:"house_ids"`
 	AdjustmentIDs []int64 `json:"adjustment_ids"`
 	Ref           string  `json:"ref"`
+	// Trả ngoại lệ khi CTV chưa đủ số hồ sơ tối thiểu: bắt buộc ghi lý do (vào lịch sử phiếu chi)
+	Exception bool   `json:"exception"`
+	Reason    string `json:"reason"`
 }
 
 type BatchList struct {
@@ -384,6 +387,12 @@ func (s *paymentService) Pay(ctx context.Context, by *model.User, ctvID int64, i
 	if _, err := s.ctv(ctx, ctvID); err != nil {
 		return "", 0, err
 	}
+	reason := ""
+	if in.Exception {
+		if reason = truncate(in.Reason, 300); reason == "" {
+			return "", 0, fail(ErrInvalidInput, "Chưa ghi nhận: trả ngoại lệ cần ghi lý do.")
+		}
+	}
 	st, err := s.settings.Get(ctx)
 	if err != nil {
 		return "", 0, err
@@ -395,7 +404,7 @@ func (s *paymentService) Pay(ctx context.Context, by *model.User, ctvID int64, i
 		in.AdjustmentIDs = []int64{}
 	}
 	bid, total, err := s.payments.Pay(ctx, repository.PayInput{CTVID: ctvID, By: by.ID, Ref: truncate(in.Ref, 100),
-		PayMin: st.PayMin, HouseIDs: in.HouseIDs, AdjIDs: in.AdjustmentIDs})
+		PayMin: st.PayMin, HouseIDs: in.HouseIDs, AdjIDs: in.AdjustmentIDs, Reason: reason})
 	if err != nil {
 		return "", 0, payError(err)
 	}

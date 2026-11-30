@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useCfg from '@/hooks/useCfg'
+import useAuth from '@/hooks/useAuth'
 import houseApi from '@/api/houseApi'
 import { cleanParams } from '@/api/axiosClient'
 import { Button, HouseTable, Kpi, PageHead, PageState, Pager } from '@/components/ui'
@@ -16,6 +17,7 @@ export default function OverviewPage() {
   const params = Object.fromEntries(FILTER_KEYS.map((k) => [k, sp.get(k) || '']))
   const { data: d, err, busy, reload } = usePage(() => houseApi.list(params), [sp.toString()])
   const cfg = useCfg()
+  const { role } = useAuth()
   const [q, setQ] = useState(sp.get('q') || '')
 
   if (!d) return <PageState err={err} retry={reload} />
@@ -93,7 +95,7 @@ export default function OverviewPage() {
       {d.ctv_name && <p className="muted">Đang xem hồ sơ của CTV: {d.ctv_name}</p>}
       <div className="card">
         <p className="muted">{d.found} hồ sơ</p>
-        <HouseTable rows={d.rows || []} />
+        <HouseTable rows={d.rows || []} pay={role === 'ketoan'} />
         <Pager page={d.page} pages={d.pages} onGo={(p) => go({ page: p })} />
       </div>
     </section>

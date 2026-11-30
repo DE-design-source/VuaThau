@@ -195,7 +195,7 @@ flow: {submitted, approved, returned, rejected}, new_ctvs, total, batches, house
 | GET | `/accounting/export?format=xlsx\|csv&ids=1,2` | File chuyển khoản hàng loạt |
 | POST | `/accounting/pay` | `{ref, items: [{ctv_id, total}]}` → `{message, paid: [batch_id], skipped}` |
 | GET | `/payouts/{ctv_id}` | `{user, bank, rows: [HouseRow], adjustments, total, memo}` |
-| POST | `/payouts/{ctv_id}` | `{house_ids, adjustment_ids, ref}` → `{message, batch_id}` |
+| POST | `/payouts/{ctv_id}` | `{house_ids, adjustment_ids, ref, exception?, reason?}` → `{message, batch_id}`. Chưa đủ số hồ sơ tối thiểu: gửi `exception: true` + `reason` (bắt buộc, lưu vào lịch sử phiếu chi) |
 | PUT | `/batches/{id}` | `{ref}` sửa mã giao dịch → `{message}` |
 | POST | `/batches/{id}/cancel` | `{reason}` → `{message}` |
 | POST | `/batches/{id}/receipt` | multipart `file` → `{message}` |

@@ -29,6 +29,8 @@ type PayInput struct {
 	HouseIDs  []int64
 	AdjIDs    []int64
 	SeenTotal *int64
+	// Reason: lý do trả ngoại lệ khi CTV chưa đủ PayMin hồ sơ (vẫn cần ít nhất 1 hồ sơ). Rỗng = theo PayMin.
+	Reason string
 }
 
 // Period: 1 dòng báo cáo theo ngày / tuần / tháng.
@@ -172,7 +174,8 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 		(in.SeenTotal != nil && *in.SeenTotal != total) {
 		return 0, 0, ErrStale
 	}
-	if len(houses) < in.PayMin {
+	early := len(houses) < in.PayMin
+	if len(houses) == 0 || (early && in.Reason == "") {
 		return 0, 0, ErrNotEnough
 	}
 	if total <= 0 {
@@ -190,6 +193,9 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 		return 0, 0, err
 	}
 	note := pluralNote(len(hids), len(aids), total, in.Ref)
+	if early {
+		note += ", trả ngoại lệ (chưa đủ " + itoa64(int64(in.PayMin)) + " hồ sơ): " + in.Reason
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO house_logs (user_id, action, batch_id, note) VALUES ($1, 'Đã thanh toán', $2, $3)`,
 		in.By, bid, note); err != nil {
 		return 0, 0, err
