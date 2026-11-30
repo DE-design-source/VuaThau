@@ -2291,8 +2291,9 @@ details summary {
   width: 30px;
   height: 40px;
   color: #f5b301;
+  transform: scale(var(--pin, 1));
   transform-origin: 50% 100%;
-  transition: transform 0.12s, color 0.12s;
+  transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1), color 0.12s;
   filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.35));
   cursor: pointer;
 }
@@ -2312,41 +2313,7 @@ details summary {
 .site-pin:hover,
 .site-pin.on {
   color: #0b1f3a;
-  transform: scale(1.2);
-}
-.site-pin-label {
-  display: none;
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  margin-top: 3px;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  padding: 4px 8px;
-  border-radius: 10px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 4px rgb(0 0 0 / 0.2);
-}
-.zoom-near .site-pin-label,
-.site-pin:hover .site-pin-label,
-.site-pin.on .site-pin-label {
-  display: block;
-}
-.site-pin:hover .site-pin-label,
-.site-pin.on .site-pin-label {
-  transform: translateX(-50%) scale(0.85);
-}
-/* phóng xa: ghim nhỏ lại cho đỡ chồng */
-.zoom-far .site-pin {
-  transform: scale(0.72);
-}
-.zoom-far .site-pin:hover,
-.zoom-far .site-pin.on {
-  transform: scale(1);
+  transform: scale(calc(var(--pin, 1) * 1.2));
 }
 /* ghim nhỏ trong chú thích */
 .pin-mark {
@@ -4275,20 +4242,6 @@ details.card > summary strong {
 .ctv-pin svg {
   display: block;
 }
-.ctv-pin:hover,
-.ctv-pin.on {
-  transform: scale(1.25);
-}
-.ctv-pin .site-pin-label {
-  top: calc(100% + 2px);
-}
-.zoom-near .ctv-pin .site-pin-label {
-  display: none;
-}
-.ctv-pin:hover .site-pin-label,
-.ctv-pin.on .site-pin-label {
-  display: block;
-}
 .ctv-tip-type {
   color: #ec4899;
   font-weight: 700;
@@ -4379,14 +4332,6 @@ details.card > summary strong {
 .cus-pin svg {
   display: block;
   font-family: inherit;
-}
-.cus-pin:hover,
-.cus-pin.on {
-  transform: scale(1.2);
-}
-.cus-pin:hover .site-pin-label,
-.cus-pin.on .site-pin-label {
-  display: block;
 }
 
 /* Danh sách CTV: cột địa chỉ (số nhà, tên đường...) */
@@ -4561,35 +4506,26 @@ details.card > summary strong {
   box-shadow: none;
   color: inherit;
   filter: drop-shadow(0 1.5px 2px rgb(0 0 0 / 0.32));
+  transform: scale(var(--pin, 1));
   transform-origin: 50% 100%;
+  transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1);
+}
+.ctv-pin.mk-pin:hover,
+.ctv-pin.mk-pin.on,
+.cus-pin.mk-pin:hover,
+.cus-pin.mk-pin.on {
+  transform: scale(calc(var(--pin, 1) * 1.2));
+}
+/* phóng xa, ghim nhỏ: bỏ chữ trong ghim, chỉ còn chấm màu */
+.pin-dot .mk-pin text {
+  display: none;
 }
 .mk-pin svg {
   display: block;
   font-family: inherit;
 }
 .ctv-pin.mk-pin.approx svg circle {
-  stroke-dasharray: 4 3;
-}
-/* tên hiện cạnh ghim (bên phải, ngang vòng tròn); phóng xa thì chỉ hiện khi rê chuột / đang chọn cho đỡ rối */
-.site-map .mk-pin .site-pin-label {
-  display: block;
-  left: calc(100% + 1px);
-  top: 7px;
-  margin-top: 0;
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 3px 7px;
-  border-radius: 8px;
-  font-size: 11px;
-  transform: none;
-}
-.site-map.zoom-far .mk-pin .site-pin-label {
-  display: none;
-}
-.site-map.zoom-far .mk-pin:hover .site-pin-label,
-.site-map.zoom-far .mk-pin.on .site-pin-label {
-  display: block;
+  opacity: 0.8;
 }
 .cus-av {
   background: #d93025;

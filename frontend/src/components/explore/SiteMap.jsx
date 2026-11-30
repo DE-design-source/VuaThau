@@ -1,7 +1,7 @@
 // Bản đồ công trình (góp ý 19/11): mọi công trình là ghim giọt nước, màu theo việc cần làm:
 // vàng: CTV đã chụp, chưa tới lúc chụp lại; xanh lá: cần chụp (quá hạn); xanh dương: công trình Dezon chưa CTV nào chụp;
-// đỏ: hồ sơ mới xuất hiện (thời gian thực); navy: đang chọn / rê chuột. Mã hồ sơ / nhà thầu hiện dưới ghim khi phóng gần
-// hoặc rê chuột. Ghim hồ sơ có khoá = id, ghim Dezon khoá = "dz" + id (trùng khoá thẻ trong danh sách).
+// đỏ: hồ sơ mới xuất hiện (thời gian thực); navy: đang chọn / rê chuột. Ghim chỉ có hình, KHÔNG có chữ tên / mã bên cạnh
+// (góp ý 30/11/2026): thông tin xem ở thẻ khi rê chuột / bấm; ghim to nhỏ theo mức phóng (pinScale). Ghim hồ sơ có khoá = id, ghim Dezon khoá = "dz" + id (trùng khoá thẻ trong danh sách).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import L from 'leaflet'
@@ -19,8 +19,27 @@ const VN_BOUNDS = [
   [8.3, 102.1],
   [23.4, 109.6],
 ]
-const FAR = 12 // phóng xa hơn cấp này: ghim nhỏ lại
-const NEAR = 15 // phóng gần từ cấp này: hiện giai đoạn dưới ghim
+// Cỡ ghim theo mức phóng: xa thì nhỏ cho đỡ chồng, gần thì to dần. [mức phóng, tỉ lệ], giữa 2 mốc chia đều.
+const SCALES = [
+  [5, 0.42],
+  [8, 0.55],
+  [11, 0.72],
+  [13, 0.88],
+  [15, 1.05],
+  [17, 1.25],
+  [19, 1.45],
+]
+function pinScale(z) {
+  if (z <= SCALES[0][0]) return SCALES[0][1]
+  for (let i = 1; i < SCALES.length; i++) {
+    const [z0, s0] = SCALES[i - 1]
+    const [z1, s1] = SCALES[i]
+    if (z <= z1) return s0 + ((s1 - s0) * (z - z0)) / (z1 - z0)
+  }
+  return SCALES.at(-1)[1]
+}
+const TEXT_FROM = 0.6 // ghim nhỏ hơn cỡ này: chữ CTV / SALE / KH trong ghim không đọc được, chỉ để chấm màu
+const PIN_H = 38 // chiều cao ghim ở tỉ lệ 1 (thẻ mở ngay trên đầu ghim)
 
 // Ghim định vị (vẽ bằng SVG, màu theo class qua currentColor)
 const PIN =
@@ -130,6 +149,7 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
   const pins = useRef(null)
   const dzPins = useRef(null) // lớp công trình Dezon (nằm dưới ghim hồ sơ)
   const marks = useRef(new Map()) // khoá ghim (id công trình, dz.., ctv.., kh..) -> marker
+  const anchor = useRef([0, -PIN_H]) // điểm neo thẻ, mọi ghim dùng chung: đổi theo cỡ ghim
   const st = useRef({ pinned: null }) // thẻ đang được giữ mở (bấm ghim), xem hoverPop
   const areas = useRef(null)
   const fitted = useRef(null)
@@ -202,9 +222,16 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
     pane.style.zIndex = 350
     const zoom = () => {
       pane.style.opacity = m.getZoom() >= 10 ? '0.06' : m.getZoom() >= 8 ? '0.4' : '1' // phóng gần: gần như ẩn lớp tô tỉnh, giữ màu nền
-      el.current?.classList.toggle('zoom-far', m.getZoom() < FAR)
-      el.current?.classList.toggle('zoom-near', m.getZoom() >= NEAR)
+      size(m.getZoom())
     }
+    // cỡ ghim đổi ngay khi bắt đầu phóng (cùng nhịp với bản đồ), điểm neo thẻ đổi theo
+    const size = (z) => {
+      const k = pinScale(z)
+      el.current?.style.setProperty('--pin', k.toFixed(3))
+      el.current?.classList.toggle('pin-dot', k < TEXT_FROM)
+      anchor.current[1] = -Math.round(PIN_H * k)
+    }
+    m.on('zoomanim', (e) => size(e.zoom))
     m.on('zoomend', zoom)
     zoom()
     areas.current = L.layerGroup().addTo(m)
@@ -279,9 +306,9 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
       const cls = ['site-pin', old ? 'old' : isStale(p.last_at || p.at, staleDays) ? 'stale' : '', fresh?.has(p.id) ? 'new' : ''].join(' ')
       const icon = L.divIcon({
         className: 'site-pin-icon',
-        html: `<span class="${cls}" title="${esc(stageLabel(p.stage))}">${PIN}<span class="site-pin-label">${hsId(p.id)}</span></span>`,
+        html: `<span class="${cls}" role="img" aria-label="${hsId(p.id)} ${esc(stageLabel(p.stage))}">${PIN}</span>`,
         iconSize: null,
-        popupAnchor: [0, -38],
+        popupAnchor: anchor.current,
       })
       const mk = L.marker([p.lat, p.lng], { icon, riseOnHover: true, keyboard: false })
       if (pop) {
@@ -314,9 +341,9 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
     for (const p of dezon) {
       const icon = L.divIcon({
         className: 'site-pin-icon',
-        html: `<span class="site-pin dz">${PIN}<span class="site-pin-label">${esc(p.contractor || 'Dezon')}</span></span>`,
+        html: `<span class="site-pin dz" role="img" aria-label="${esc(p.contractor || 'Dezon')}">${PIN}</span>`,
         iconSize: null,
-        popupAnchor: [0, -38],
+        popupAnchor: anchor.current,
       })
       const key = `dz${p.id}`
       const mk = L.marker([p.lat, p.lng], { icon, riseOnHover: true, keyboard: false, zIndexOffset: -500 })
@@ -329,8 +356,8 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
     reopen(marks.current, was)
   }, [dezon, provinces])
 
-  // Cộng tác viên (bộ icon 23/11/2026): ghim tròn chữ CTV cam (đặc: tích cực, viền: đã đăng ký), SALE tím (CTV kinh doanh);
-  // tên hiện cạnh ghim. Nằm trên ghim công trình và khách hàng.
+  // Cộng tác viên (bộ icon 23/11/2026): ghim tròn chữ CTV cam (đặc: tích cực, viền: đã đăng ký), SALE tím (CTV kinh doanh).
+  // Nằm trên ghim công trình và khách hàng.
   useEffect(() => {
     const g = ctvLayer.current
     if (!g) return
@@ -343,9 +370,9 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
       const cls = ['ctv-pin mk-pin', c.type === 'sales' ? 'sales' : '', c.status === 'active' ? 'solid' : '', c.approx ? 'approx' : ''].join(' ')
       const icon = L.divIcon({
         className: 'site-pin-icon',
-        html: `<span class="${cls}" title="${esc(c.name)}">${ctvBadge(c)}<span class="site-pin-label">${esc(c.name)}</span></span>`,
+        html: `<span class="${cls}" role="img" aria-label="${esc(c.name)}">${ctvBadge(c)}</span>`,
         iconSize: null,
-        popupAnchor: [0, -36],
+        popupAnchor: anchor.current,
       })
       const key = `ctv${c.id}`
       const mk = L.marker([c.lat, c.lng], { icon, riseOnHover: true, keyboard: false, zIndexOffset: c.status === 'active' ? 1100 : 1000 })
@@ -358,7 +385,7 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
     reopen(marks.current, was)
   }, [ctvPins, ctvPop])
 
-  // Khách hàng: ghim tròn chữ KH đỏ, tên cạnh ghim (dưới ghim CTV, trên ghim công trình)
+  // Khách hàng: ghim tròn chữ KH đỏ (dưới ghim CTV, trên ghim công trình)
   useEffect(() => {
     const g = cusLayer.current
     if (!g) return
@@ -370,9 +397,9 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
       if (k.lat == null || k.lng == null) continue
       const icon = L.divIcon({
         className: 'site-pin-icon',
-        html: `<span class="cus-pin mk-pin" title="${esc(k.name)}">${cusBadge()}<span class="site-pin-label">${esc(k.name)}</span></span>`,
+        html: `<span class="cus-pin mk-pin" role="img" aria-label="${esc(k.name)}">${cusBadge()}</span>`,
         iconSize: null,
-        popupAnchor: [0, -36],
+        popupAnchor: anchor.current,
       })
       const key = `kh${k.id}`
       const mk = L.marker([k.lat, k.lng], { icon, riseOnHover: true, keyboard: false, zIndexOffset: 500 })

@@ -1,4 +1,4 @@
-// Bộ icon bản đồ (góp ý 23-24/11/2026): ghim tròn có chữ, đuôi nhọn chỉ đúng vị trí, tên hiện cạnh ghim.
+// Bộ icon bản đồ (góp ý 23-24/11/2026): ghim tròn có chữ, đuôi nhọn chỉ đúng vị trí, không có tên bên cạnh.
 //   KH: chữ trắng nền đỏ #D93025 · CTV tích cực: chữ trắng nền cam #E8710A
 //   CTV đăng ký: chữ cam nền trắng viền cam · SALE (CTV kinh doanh): chữ trắng nền tím #C026D3
 // Dùng chung cho ghim trên bản đồ (SiteMap) và chú thích bảng Lớp bản đồ (layers.jsx).
