@@ -48,11 +48,13 @@ func (s *houseService) BackfillProvinces(ctx context.Context) (int, error) {
 	}
 }
 
-// ProvinceSites: 1 tỉnh trên bản đồ và số công trình đã chụp ở đó.
+// ProvinceSites: 1 tỉnh trên bản đồ và số công trình ở đó. Total đếm đúng các điểm hiện trên bản đồ khi chọn tỉnh này
+// (hồ sơ chưa có toạ độ không có trên bản đồ nên không tính; góp ý 30/11/2026: số trong ô lọc phải khớp danh sách).
 type ProvinceSites struct {
 	Code   string   `json:"code"`
 	Name   string   `json:"name"`
 	Merged []string `json:"merged"`
 	Total  int      `json:"total"`
 	Recent int      `json:"recent"`
+	Dezon  int      `json:"dezon"` // công trình dezon.vn hiện thêm trên bản đồ (chưa có CTV chụp)
 }

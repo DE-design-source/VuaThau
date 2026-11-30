@@ -42,23 +42,48 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 	}
 	since := s.now().AddDate(0, 0, -st.DupDays)
 	res := &MapData{DupDays: st.DupDays, Filter: q}
-	// Số theo tỉnh: theo CTV / ngày / trạng thái, chưa lọc tỉnh (để thấy cả nước)
-	counts, err := s.houses.ProvinceSites(ctx, f, since)
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range province.All() {
-		c := counts[p.Code]
-		res.Provinces = append(res.Provinces, ProvinceSites{Code: p.Code, Name: p.Name, Merged: p.Merged, Total: c[0], Recent: c[1]})
-	}
-	if province.ByCode(q.Province) != nil {
-		f.Province = q.Province
-	} else {
+	if province.ByCode(q.Province) == nil {
 		q.Province = ""
 		res.Filter.Province = ""
 	}
-	if res.Points, err = s.houses.MapPoints(ctx, f); err != nil {
+	// Lấy mọi điểm theo ngày / trạng thái, lọc tỉnh và CTV ở đây: số trong ô Tỉnh (theo CTV đang chọn) và ô CTV
+	// (theo tỉnh đang chọn) đếm từ chính các điểm này nên luôn khớp danh sách.
+	f.CTVID = 0
+	all, err := s.houses.MapPoints(ctx, f)
+	if err != nil {
 		return nil, err
+	}
+	type count struct{ total, recent int }
+	byProv, byCTV := map[string]count{}, map[int64]int{}
+	res.Points = []repository.MapPoint{}
+	sites := make([]sitePos, len(all))
+	for i, p := range all {
+		sites[i] = sitePos{p.Lat, p.Lng}
+		inCTV, inProv := q.CTV <= 0 || p.CTVID == q.CTV, q.Province == "" || p.Province == q.Province
+		if inCTV {
+			c := byProv[p.Province]
+			c.total++
+			if p.Status != model.StatusRejected && !p.At.Before(since) {
+				c.recent++
+			}
+			byProv[p.Province] = c
+		}
+		if inProv {
+			byCTV[p.CTVID]++
+		}
+		if inCTV && inProv {
+			res.Points = append(res.Points, p)
+		}
+	}
+	var dz map[string]int
+	if q.CTV <= 0 && q.Status == "" && q.From == "" && q.To == "" { // đang lọc hồ sơ thì bản đồ không hiện Dezon
+		if dz, err = s.dezonByProvince(ctx, sites); err != nil {
+			return nil, err
+		}
+	}
+	for _, p := range province.All() {
+		c := byProv[p.Code]
+		res.Provinces = append(res.Provinces, ProvinceSites{Code: p.Code, Name: p.Name, Merged: p.Merged, Total: c.total, Recent: c.recent, Dezon: dz[p.Code]})
 	}
 	// Màu theo lần chụp gần nhất của công trình; VIP: chụp công trình đầu tiên
 	idx, _, err := s.sites(ctx)
@@ -85,6 +110,9 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 	}
 	if res.CTVs, err = s.houses.SiteCounts(ctx, since); err != nil {
 		return nil, err
+	}
+	for i := range res.CTVs {
+		res.CTVs[i].OnMap = byCTV[res.CTVs[i].ID]
 	}
 	if res.CTVPins, err = s.ctvPins(ctx, st.DupDays); err != nil {
 		return nil, err

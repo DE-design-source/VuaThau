@@ -264,7 +264,7 @@ func TestInboxSync(t *testing.T) {
 		t.Fatalf("map tỉnh: %d tỉnh, %d điểm", len(pm.Provinces), len(pm.Points))
 	}
 	for _, p := range pm.Provinces {
-		if p.Code == "VN79" && (p.Total != 1 || p.Name != "TP. Hồ Chí Minh" || len(p.Merged) != 3) {
+		if p.Code == "VN79" && (p.Total != len(pm.Points) || p.Name != "TP. Hồ Chí Minh" || len(p.Merged) != 3) {
 			t.Fatalf("VN79: %+v", p)
 		}
 	}

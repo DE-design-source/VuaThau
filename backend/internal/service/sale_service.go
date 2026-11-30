@@ -1,8 +1,11 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"math"
+	"slices"
 
 	"vuathau/backend/internal/province"
 	"vuathau/backend/internal/repository"
@@ -49,25 +52,80 @@ func provinceName(code string) string {
 	return ""
 }
 
-func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*SaleMapData, error) {
-	counts, err := s.houses.SaleProvinceCounts(ctx)
+// sameSiteM: công trình Dezon cách hồ sơ CTV dưới chừng này là đã có CTV chụp, bản đồ không hiện riêng
+// (web: SAME_SITE_M trong Explorer.jsx, 2 chỗ phải bằng nhau).
+const sameSiteM = 60
+
+type sitePos struct{ lat, lng float64 }
+
+// dezonByProvince: số công trình dezon.vn hiện thêm trên bản đồ mỗi tỉnh (bỏ công trình đã có CTV chụp).
+func (s *houseService) dezonByProvince(ctx context.Context, sites []sitePos) (map[string]int, error) {
+	out := map[string]int{}
+	if s.dezon == nil {
+		return out, nil
+	}
+	ps, err := s.dezon.Points(ctx, "")
 	if err != nil {
 		return nil, err
 	}
-	res := &SaleMapData{}
-	for _, p := range province.All() {
-		res.Provinces = append(res.Provinces, ProvinceSites{Code: p.Code, Name: p.Name, Merged: p.Merged, Total: counts[p.Code]})
+	for _, p := range ps {
+		if p.Lat == nil || p.Lng == nil || slices.ContainsFunc(sites, func(t sitePos) bool {
+			return math.Abs(t.lat-*p.Lat) < 0.001 && distM(*p.Lat, *p.Lng, t.lat, t.lng) < sameSiteM
+		}) {
+			continue
+		}
+		out[p.Province]++
 	}
+	return out, nil
+}
+
+func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*SaleMapData, error) {
 	if province.ByCode(prov) == nil {
 		prov = ""
 	}
-	res.Province, res.CTV = prov, max(ctv, 0)
-	if res.CTVs, err = s.houses.SaleCTVs(ctx); err != nil {
+	res := &SaleMapData{Province: prov, CTV: max(ctv, 0), Points: []repository.SalePoint{}, CTVs: []repository.SaleCTV{}}
+	// Số trong ô Tỉnh và ô CTV đếm từ chính các điểm trên bản đồ (xem Map)
+	all, err := s.houses.SalePoints(ctx, repository.SaleFilter{})
+	if err != nil {
 		return nil, err
 	}
-	if res.Points, err = s.houses.SalePoints(ctx, repository.SaleFilter{Province: prov, CTVID: res.CTV}); err != nil {
-		return nil, err
+	byProv, byCTV := map[string]int{}, map[int64]*repository.SaleCTV{}
+	sites := make([]sitePos, len(all))
+	for i, p := range all {
+		sites[i] = sitePos{p.Lat, p.Lng}
+		inCTV, inProv := res.CTV == 0 || p.CTVID == res.CTV, prov == "" || p.Province == prov
+		if inCTV {
+			byProv[p.Province]++
+		}
+		if inProv || p.CTVID == res.CTV { // CTV đang chọn luôn có trong ô, kể cả 0 công trình ở tỉnh này
+			c := byCTV[p.CTVID]
+			if c == nil {
+				c = &repository.SaleCTV{ID: p.CTVID, Name: p.CTVName}
+				byCTV[p.CTVID] = c
+			}
+			if inProv {
+				c.Total++
+			}
+		}
+		if inCTV && inProv {
+			res.Points = append(res.Points, p)
+		}
 	}
+	var dz map[string]int
+	if res.CTV == 0 { // lọc theo CTV thì bản đồ không hiện Dezon
+		if dz, err = s.dezonByProvince(ctx, sites); err != nil {
+			return nil, err
+		}
+	}
+	for _, p := range province.All() {
+		res.Provinces = append(res.Provinces, ProvinceSites{Code: p.Code, Name: p.Name, Merged: p.Merged, Total: byProv[p.Code], Dezon: dz[p.Code]})
+	}
+	for _, c := range byCTV {
+		res.CTVs = append(res.CTVs, *c)
+	}
+	slices.SortFunc(res.CTVs, func(a, b repository.SaleCTV) int {
+		return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+	})
 	idx, days, err := s.sites(ctx)
 	if err != nil {
 		return nil, err

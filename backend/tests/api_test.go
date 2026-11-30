@@ -145,7 +145,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 	houseSvc := service.NewHouseService(service.HouseDeps{Houses: houseRepo, Photos: photoRepo, Logs: logRepo, Users: userRepo,
 		Payments: payRepo, Settings: settingsRepo, Files: files, Public: "http://test",
 		Inbox: settings.inbox, Auth: authRepo, Sync: repository.NewSyncRepository(db), AI: settings.ai, OCR: settings.ocr,
-		Customers: repository.NewCustomerRepository(db), Leads: settings.leads})
+		Customers: repository.NewCustomerRepository(db), Leads: settings.leads, Dezon: repository.NewDezonRepository(db)})
 	paySvc := service.NewPaymentService(payRepo, houseRepo, photoRepo, userRepo, logRepo, settingsRepo, files)
 	ntApp := service.NewNTService(repository.NewNTRepository(db), authRepo, files, logRepo, cfg.JWTSecret).WithSites(houseSvc)
 	ntSvc := service.NewContractorService(repository.NewContractorRepository(db), houseRepo, settings.ntLark).WithAccounts(ntApp.EnsureFromLark, ntApp.RevokeFromLark).WithUsers(authRepo)

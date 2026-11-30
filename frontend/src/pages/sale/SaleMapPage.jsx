@@ -43,7 +43,7 @@ export default function SaleMapPage() {
           onChange: (v) => set({ province: v }),
           options: [
             { value: '', label: 'Cả nước' },
-            ...[...provinces].sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((p) => ({ value: p.code, label: `${p.name} (${p.total})` })),
+            ...[...provinces].sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((p) => ({ value: p.code, label: `${p.name} (${p.total + p.dezon})` })),
           ],
         },
         {

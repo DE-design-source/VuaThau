@@ -290,6 +290,7 @@ type houseService struct {
 	sync      repository.SyncRepository // quy tắc duyệt ảnh của admin (khoá ai_rules)
 	rules     aiRulesCache
 	customers repository.CustomerRepository // khách hàng của CTV kinh doanh (nil: tắt)
+	dezon     repository.DezonRepository    // công trình dezon.vn trên bản đồ (nil: tắt)
 	leads     LeadSource                    // nguồn khách hàng (dezon.tech; nil: tắt)
 
 	bg      sync.WaitGroup
@@ -322,6 +323,8 @@ type HouseDeps struct {
 	Inbox inbox.Source
 	Auth  repository.AuthRepository
 	Sync  repository.SyncRepository
+	// Dezon: công trình dezon.vn (đếm số theo tỉnh trên bản đồ; nil: tắt)
+	Dezon repository.DezonRepository
 	// Customers + Leads: khách hàng lấy từ Dezon Pro (Leads nil: tắt)
 	Customers repository.CustomerRepository
 	Leads     LeadSource
@@ -335,7 +338,7 @@ func NewHouseService(d HouseDeps) HouseService {
 	}
 	s := &houseService{houses: d.Houses, photos: d.Photos, logs: d.Logs, users: d.Users, payments: d.Payments,
 		settings: d.Settings, files: d.Files, ai: d.AI, ocr: d.OCR, geo: d.Geo, drive: d.Drive, public: d.Public,
-		aiSem: make(chan struct{}, 4), now: time.Now, mediaKey: newMediaKey(d.MediaKey), sync: d.Sync, customers: d.Customers, leads: d.Leads}
+		aiSem: make(chan struct{}, 4), now: time.Now, mediaKey: newMediaKey(d.MediaKey), sync: d.Sync, customers: d.Customers, leads: d.Leads, dezon: d.Dezon}
 	if d.Inbox != nil {
 		s.inbox = &inboxSync{src: d.Inbox, users: d.Users, auth: d.Auth, state: d.Sync, kick: make(chan struct{}, 1)}
 	}

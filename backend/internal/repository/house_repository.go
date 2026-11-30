@@ -64,6 +64,7 @@ type CTVSites struct {
 	Dups   int        `json:"dups"`   // bị tự từ chối vì chụp trùng
 	Inbox  int        `json:"inbox"`  // gửi qua Messenger
 	Last   *time.Time `json:"last"`
+	OnMap  int        `json:"on_map"` // số điểm trên bản đồ theo bộ lọc tỉnh / ngày / trạng thái (service điền)
 }
 
 type HouseRepository interface {
@@ -74,8 +75,6 @@ type HouseRepository interface {
 
 	// Trang sale (sale_repository.go): không CTV, không tiền.
 	SalePoints(ctx context.Context, f SaleFilter) ([]SalePoint, error)
-	SaleProvinceCounts(ctx context.Context) (map[string]int, error)
-	SaleCTVs(ctx context.Context) ([]SaleCTV, error)
 	SaleProjects(ctx context.Context, f SaleFilter, limit, offset int) ([]SaleProject, int, error)
 	SaleProject(ctx context.Context, id int64) (*SaleProject, error)
 	SaleCanSeeHouse(ctx context.Context, id int64) (bool, error)
@@ -88,7 +87,6 @@ type HouseRepository interface {
 	CountSource(ctx context.Context, source string) (int, error)
 	SetProvince(ctx context.Context, id int64, code string) error
 	NoProvince(ctx context.Context, afterID int64, limit int) ([]GeoRow, error)
-	ProvinceSites(ctx context.Context, f HouseFilter, since time.Time) (map[string][2]int, error)
 	SiteCounts(ctx context.Context, since time.Time) ([]CTVSites, error)
 	CTVPins(ctx context.Context) ([]CTVPinRow, error)
 
@@ -419,28 +417,6 @@ func (r *houseRepository) NoProvince(ctx context.Context, afterID int64, limit i
 		err := row.Scan(&g.ID, &g.Lat, &g.Lng, &g.Address)
 		return g, err
 	})
-}
-
-// ProvinceSites: số công trình mỗi tỉnh (đã gửi duyệt, không tính bị từ chối) + trong hạn chặn trùng.
-func (r *houseRepository) ProvinceSites(ctx context.Context, f HouseFilter, since time.Time) (map[string][2]int, error) {
-	where, args := f.where(false)
-	args = append(args, since)
-	rows, err := r.db.Query(ctx, `SELECT h.province, COUNT(*), COUNT(*) FILTER (WHERE h.submitted_at >= $`+strconv.Itoa(len(args))+`)`+
-		houseFrom+`WHERE `+where+` AND h.province IS NOT NULL AND h.status NOT IN ('nhap', 'tu_choi') GROUP BY h.province`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string][2]int{}
-	for rows.Next() {
-		var code string
-		var n, recent int
-		if err := rows.Scan(&code, &n, &recent); err != nil {
-			return nil, err
-		}
-		out[code] = [2]int{n, recent}
-	}
-	return out, rows.Err()
 }
 
 func (r *houseRepository) CountSource(ctx context.Context, source string) (int, error) {

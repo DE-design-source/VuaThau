@@ -130,11 +130,12 @@ func run() error {
 	// tài khoản nhà thầu trên app; nhà thầu đã xác minh trên form Lark tự có tài khoản (mỗi lượt đồng bộ)
 	ntApp := service.NewNTService(repository.NewNTRepository(db), authRepo, files, logRepo, cfg.JWTSecret).WithGeo(geocoder)
 	ntSvc := service.NewContractorService(repository.NewContractorRepository(db), houseRepo, ntSrc).WithAccounts(ntApp.EnsureFromLark, ntApp.RevokeFromLark).WithUsers(authRepo)
+	dezonRepo := repository.NewDezonRepository(db)
 	houseSvc := service.NewHouseService(service.HouseDeps{
 		Houses: houseRepo, Photos: photoRepo, Logs: logRepo, Users: userRepo, Payments: payRepo, Settings: settingsRepo,
 		Files: files, AI: ai.New(cfg.AIEnabled, cfg.AIModel, cfg.AIWorkspace), Geo: geocoder, OCR: ocr.New(),
 		Drive: drive, Public: cfg.PublicURL, MediaKey: cfg.JWTSecret,
-		Inbox: inboxSrc, Auth: authRepo, Sync: repository.NewSyncRepository(db), Customers: repository.NewCustomerRepository(db), Leads: leads,
+		Inbox: inboxSrc, Auth: authRepo, Sync: repository.NewSyncRepository(db), Customers: repository.NewCustomerRepository(db), Leads: leads, Dezon: dezonRepo,
 	})
 	paySvc := service.NewPaymentService(payRepo, houseRepo, photoRepo, userRepo, logRepo, settingsRepo, files)
 	ntApp.WithSites(houseSvc) // app nhà thầu thấy công trình CTV đã chụp có SĐT của mình
@@ -154,7 +155,6 @@ func run() error {
 	userSvc.StartLarkCTVSync(15 * time.Minute)
 	ntSvc.StartLarkSync(15 * time.Minute)
 	// Công trình nhà thầu mới đăng trên dezon.vn -> lớp ghim Dezon trên bản đồ (tra toạ độ: Google nếu có key)
-	dezonRepo := repository.NewDezonRepository(db)
 	log.Printf("Công trình Dezon: tra toạ độ bằng %s, mỗi 6h", map[bool]string{true: "Google", false: "OpenStreetMap"}[geocoder.Google()])
 	service.NewDezonSync(dezonRepo, geocoder, dezon.ProjectsURL).Start(6 * time.Hour)
 	safe.Go("gán tỉnh", func() { // gán tỉnh mới (34 tỉnh) cho hồ sơ cũ

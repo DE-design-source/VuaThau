@@ -53,6 +53,9 @@ func (s *houseService) PublicMap(ctx context.Context, prov string) (*SaleMapData
 		return nil, err
 	}
 	d.CTVs, d.CTV = []repository.SaleCTV{}, 0
+	for i := range d.Provinces {
+		d.Provinces[i].Dezon = 0 // bản đồ công khai không có lớp Dezon
+	}
 	for i := range d.Points {
 		p := &d.Points[i]
 		p.CTVName = ""

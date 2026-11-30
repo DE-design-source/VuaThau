@@ -77,7 +77,7 @@ export default function MapPage() {
     <div className="ex-panel">
       <div>
         <b>Lọc công trình</b>
-        {sel('Cộng tác viên', cur.ctv, (v) => set({ ctv: v }), [{ value: '', label: 'Tất cả' }, ...ctvs.map((c) => ({ value: String(c.id), label: `${c.name} (${c.total})` }))])}
+        {sel('Cộng tác viên', cur.ctv, (v) => set({ ctv: v }), [{ value: '', label: 'Tất cả' }, ...ctvs.map((c) => ({ value: String(c.id), label: `${c.name} (${c.on_map})` }))])}
         {sel('Trạng thái hồ sơ', cur.status, (v) => set({ status: v }), [
           { value: '', label: 'Tất cả' },
           ...Object.entries(statuses)
@@ -147,7 +147,7 @@ export default function MapPage() {
           onChange: (v) => set({ province: v }),
           options: [
             { value: '', label: 'Cả nước' },
-            ...[...provinces].sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((p) => ({ value: p.code, label: `${p.name} (${p.total})` })),
+            ...[...provinces].sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((p) => ({ value: p.code, label: `${p.name} (${p.total + p.dezon})` })),
           ],
         },
       ]}

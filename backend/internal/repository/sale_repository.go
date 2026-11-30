@@ -24,6 +24,7 @@ type SalePoint struct {
 	Contractor string    `json:"contractor"`
 	Stage      string    `json:"stage"`
 	Province   string    `json:"province"`
+	CTVID      int64     `json:"-"`
 	CTVName    string    `json:"ctv_name"` // chỉ tên CTV (sale lọc theo CTV); không SĐT, tiền, ngân hàng
 	At         time.Time `json:"at"`
 	LastAt     time.Time `json:"last_at"`             // lần chụp gần nhất ở công trình này (service điền)
@@ -108,7 +109,7 @@ const saleContractorKey = `COALESCE(NULLIF(regexp_replace(h.contractor_phone, '\
 func (r *houseRepository) SalePoints(ctx context.Context, f SaleFilter) ([]SalePoint, error) {
 	where, args := f.where()
 	rows, err := r.db.Query(ctx, `SELECT h.id, h.lat, h.lng, h.address, h.contractor_name, h.stage, COALESCE(h.province, ''),
-		COALESCE(u.name, ''), COALESCE(h.submitted_at, h.created_at) FROM houses h LEFT JOIN users u ON u.id = h.ctv_id
+		h.ctv_id, COALESCE(u.name, ''), COALESCE(h.submitted_at, h.created_at) FROM houses h LEFT JOIN users u ON u.id = h.ctv_id
 		WHERE `+where+` AND h.lat IS NOT NULL AND h.lng IS NOT NULL
 		ORDER BY h.id DESC LIMIT 20000`, args...)
 	if err != nil {
@@ -118,30 +119,10 @@ func (r *houseRepository) SalePoints(ctx context.Context, f SaleFilter) ([]SaleP
 	out := []SalePoint{}
 	for rows.Next() {
 		var p SalePoint
-		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Address, &p.Contractor, &p.Stage, &p.Province, &p.CTVName, &p.At); err != nil {
+		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Address, &p.Contractor, &p.Stage, &p.Province, &p.CTVID, &p.CTVName, &p.At); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
-	}
-	return out, rows.Err()
-}
-
-// SaleProvinceCounts: số công trình mỗi tỉnh (mã tỉnh → số).
-func (r *houseRepository) SaleProvinceCounts(ctx context.Context) (map[string]int, error) {
-	rows, err := r.db.Query(ctx, `SELECT h.province, COUNT(*) FROM houses h WHERE `+saleVisible+` AND h.province IS NOT NULL
-		AND h.province <> '' GROUP BY h.province`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]int{}
-	for rows.Next() {
-		var code string
-		var n int
-		if err := rows.Scan(&code, &n); err != nil {
-			return nil, err
-		}
-		out[code] = n
 	}
 	return out, rows.Err()
 }
@@ -249,25 +230,6 @@ func (r *houseRepository) Contractors(ctx context.Context, q string) ([]Contract
 	for rows.Next() {
 		var c Contractor
 		if err := rows.Scan(&c.Key, &c.Name, &c.Phone, &c.Total, &c.Provinces, &c.Last); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
-}
-
-// SaleCTVs: CTV có công trình sale được xem (ô lọc CTV): chỉ id, tên, số công trình.
-func (r *houseRepository) SaleCTVs(ctx context.Context) ([]SaleCTV, error) {
-	rows, err := r.db.Query(ctx, `SELECT u.id, u.name, COUNT(*) FROM houses h JOIN users u ON u.id = h.ctv_id
-		WHERE `+saleVisible+` GROUP BY u.id, u.name ORDER BY 3 DESC, u.name`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []SaleCTV{}
-	for rows.Next() {
-		var c SaleCTV
-		if err := rows.Scan(&c.ID, &c.Name, &c.Total); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
