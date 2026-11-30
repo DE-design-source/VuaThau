@@ -24,8 +24,8 @@ export function stepWheelZoom(m) {
     if (!fresh && now - fired < STEP) return
     fired = now
     const z = m.getZoom() + (dy < 0 ? 1 : -1)
-    if (z < m.getMinZoom() || z > m.getMaxZoom()) return
-    m.setZoomAround(m.mouseEventToContainerPoint(e), z)
+    const to = Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), z)) // mức thu nhỏ hết cỡ có thể lẻ (vừa khít Việt Nam)
+    if (to !== m.getZoom()) m.setZoomAround(m.mouseEventToContainerPoint(e), to)
   }
   box.addEventListener('wheel', onWheel, { passive: false })
   return () => box.removeEventListener('wheel', onWheel)

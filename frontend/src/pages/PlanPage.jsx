@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import L from 'leaflet'
 import { stepWheelZoom } from '@/utils/wheelZoom'
+import { VN_MAP_OPTIONS, lockVietnam } from '@/utils/vnBounds'
 import 'leaflet/dist/leaflet.css'
 import mapApi from '@/api/mapApi'
 import Icon from '@/components/ui/Icon'
@@ -181,7 +182,8 @@ export default function PlanPage() {
     const lat = Number(sp.get('lat'))
     const lng = Number(sp.get('lng'))
     const z = Number(sp.get('z'))
-    const m = L.map(el.current, { zoomControl: false, minZoom: 9, maxZoom: 20 }).setView(lat && lng ? [lat, lng] : HCM, z || 17)
+    const m = L.map(el.current, { zoomControl: false, minZoom: 9, maxZoom: 20, ...VN_MAP_OPTIONS }).setView(lat && lng ? [lat, lng] : HCM, z || 17)
+    lockVietnam(m, 9)
     L.control.zoom({ position: 'topright' }).addTo(m)
     stepWheelZoom(m) // mỗi lần cuộn chuột chỉ 1 mức zoom
     L.tileLayer('/tiles/{z}/{x}/{y}.png', {

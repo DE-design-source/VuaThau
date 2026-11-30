@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import { stepWheelZoom } from '@/utils/wheelZoom'
+import { VN_MAINLAND, VN_MAP_OPTIONS, lockVietnam, onlyVietnamLabels } from '@/utils/vnBounds'
 import 'leaflet/dist/leaflet.css'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { maplibreGL } from '@maplibre/maplibre-gl-leaflet'
@@ -15,10 +16,6 @@ import { esc, hsId, isStale } from '@/utils/format'
 import { ctvBadge, cusBadge } from './pins'
 
 const VN_CENTER = [16.0, 106.2]
-const VN_BOUNDS = [
-  [8.3, 102.1],
-  [23.4, 109.6],
-]
 // Cỡ ghim theo mức phóng: xa thì nhỏ cho đỡ chồng, gần thì to dần. [mức phóng, tỉ lệ], giữa 2 mốc chia đều.
 const SCALES = [
   [5, 0.42],
@@ -173,7 +170,8 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
   }, [])
 
   useEffect(() => {
-    const m = L.map(el.current, { zoomControl: false, minZoom: 5 }).setView(VN_CENTER, 6)
+    const m = L.map(el.current, { zoomControl: false, maxZoom: 19, ...VN_MAP_OPTIONS }).setView(VN_CENTER, 6)
+    lockVietnam(m)
     L.control.zoom({ position: 'topright' }).addTo(m)
     stepWheelZoom(m) // mỗi lần cuộn chuột chỉ 1 mức zoom
     // Nền vector: Vietmap nếu máy chủ có key (pickBasemap), không thì OpenFreeMap tô lại màu (/map-style.json, cùng file với app CTV).
@@ -200,6 +198,18 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
         const layer = maplibreGL({ style: b.style, attribution: `${b.attribution} · Ranh giới: OCHA/HDX` }).addTo(m)
         vec = layer
         const gl = layer.getMaplibreMap()
+        // nền OpenFreeMap: chỉ giữ tên địa danh trong nước (Vietmap đã là bản đồ Việt Nam)
+        if (b.style === OFM.style)
+          gl.once('load', () =>
+            loadProvinces().then((g) => {
+              if (gone || vec !== layer) return
+              try {
+                onlyVietnamLabels(gl, g)
+              } catch {
+                /* kiểu nền khác dự kiến: giữ nguyên nhãn */
+              }
+            }),
+          )
         let ok = false
         // có ô bản đồ vẽ được là nền chạy tốt
         gl.on('data', (e) => e.dataType === 'source' && e.tile && (ok = true))
@@ -325,7 +335,7 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
     if (selected || fitted.current === fitKey) return // đã canh theo tỉnh / đã canh với bộ lọc này (tự tải lại không làm nhảy)
     fitted.current = fitKey
     if (latlngs.length) m.fitBounds(latlngs, { padding: [40, 40], maxZoom: 14 })
-    else m.fitBounds(VN_BOUNDS)
+    else m.fitBounds(VN_MAINLAND)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey, points, fresh?.size])
 
