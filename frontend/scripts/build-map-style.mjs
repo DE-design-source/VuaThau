@@ -48,6 +48,8 @@ for (const l of st.layers) {
     p['text-halo-color'] = C.halo
     p['text-halo-width'] = 1.4
     if (lay['text-field']) lay['text-field'] = ['coalesce', ['get', 'name'], ['get', 'name:latin'], ['get', 'name_en']]
+    if (sl === 'water_name') lay['text-field'] = ['coalesce', ['get', 'name:vi'], ['get', 'name']] // Biển Đông, không ghi tên nước ngoài
+    if (/^label_country/.test(id)) l.filter = ['all', ...l.filter.slice(1), ['==', ['get', 'iso_a2'], 'VN']] // chỉ ghi tên Việt Nam
     // tên đường to dần khi phóng gần, hiện sớm hơn 1 mức (góp ý 24/11/2026: phóng gần không đọc được tên đường)
     if (sl === 'transportation_name') {
       lay['text-size'] = ['interpolate', ['linear'], ['zoom'], 12, 12, 15, 14, 17, 16, 19, 18]
