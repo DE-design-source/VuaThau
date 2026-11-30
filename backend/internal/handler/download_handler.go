@@ -137,13 +137,13 @@ var downloadPage = template.Must(template.New("tai-app").Parse(`<!doctype html>
 <meta property="og:title" content="Vua Thầu Map: app cho cộng tác viên">
 <meta property="og:description" content="Chụp ảnh công trình, nộp hồ sơ nghiệm thu, theo dõi tiền về. Bấm để tải app Android.">
 <meta property="og:url" content="https://{{.Host}}/tai-app">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" href="/favicon.png?v=2">
 <style>
 :root{--navy:#0f1f3d;--amber:#ffb81c;--bg:#f5f5f8;--card:#fff;--text:#1b2233;--muted:#5d6577;--line:#e6e7ee;--warn:#fff4d6;--warnb:#f0c95a}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.top{background:var(--navy);color:#fff;text-align:center;padding:36px 16px 28px}
-.mark{display:inline-block;width:88px;height:88px;border-radius:20px}
+.top{background:linear-gradient(160deg,#003a8c,#002463 55%,#001a4d);color:#fff;text-align:center;padding:36px 16px 28px}
+.mark{display:inline-block;width:240px;height:auto}
 h1{font-size:22px;margin:14px 0 4px}
 .top p{margin:0;color:#c5cbe0}
 main{max-width:460px;margin:-12px auto 32px;padding:0 16px;display:grid;gap:14px}
@@ -155,8 +155,8 @@ main{max-width:460px;margin:-12px auto 32px;padding:0 16px;display:grid;gap:14px
 ol{margin:6px 0 0;padding-left:22px}li{margin:6px 0}
 </style></head><body>
 <header class="top">
-  <img class="mark" src="/app/icons/Icon-192.png" width="88" height="88" alt="Vua Thầu Map">
-  <h1>Vua Thầu Map</h1>
+  <img class="mark" src="/logo-vuathau.png" width="240" height="56" alt="Vua Thầu">
+  <h1>App Vua Thầu Map</h1>
 </header>
 <main>
 {{if and .Zalo (not .IPhone)}}<div class="alert"><b>Zalo không tải được app.</b> Bấm nút bên dưới để mở bằng Chrome. Không được thì bấm <b>⋯</b> góc trên bên phải, chọn <b>Mở bằng trình duyệt</b>.</div>{{end}}

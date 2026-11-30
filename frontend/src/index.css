@@ -194,6 +194,29 @@ a:hover {
   letter-spacing: -0.01em;
 }
 
+/* Logo VUA THẦU | MAP */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.brand img {
+  display: block;
+}
+
+.side-brand .brand b,
+.login-brand .brand b {
+  margin-left: calc(var(--brand-h) * 0.3);
+  padding-left: calc(var(--brand-h) * 0.3);
+  border-left: 1px solid rgb(255 255 255 / 0.35);
+  color: #ffb81c;
+  font-size: calc(var(--brand-h) * 0.42);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.16em;
+}
+
 .side-brand small {
   color: #8ea0bd;
   font-size: 11px;

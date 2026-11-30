@@ -99,10 +99,7 @@ export default function LoginPage() {
     <div className="login">
       <aside className="login-art" aria-hidden="true">
         <div className="login-brand">
-          <Mark size={56} />
-          <span>
-            <b>Vua Thầu Map</b>
-          </span>
+          <Mark height={44} />
         </div>
         <div className="login-pitch">
           <span className="eyebrow">Bản đồ công trình toàn quốc</span>

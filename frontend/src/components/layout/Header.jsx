@@ -8,9 +8,14 @@ import Icon from '@/components/ui/Icon'
 import { ROLE_LABEL, initials } from '@/utils/format'
 import { privacyOn, setPrivacy } from '@/utils/privacy'
 
-/** Logo Vua Thầu Map (dùng chung với app CTV). */
-export function Mark({ size = 28 }) {
-  return <img src="/logo.png" width={size} height={size} alt="" aria-hidden="true" style={{ borderRadius: size * 0.2, display: 'block' }} />
+/** Logo Vua Thầu (chữ trắng + vệt cam, nền trong: chỉ đặt trên nền tối), dùng chung với app CTV. */
+export function Mark({ height = 24 }) {
+  return (
+    <div className="brand" style={{ '--brand-h': `${height}px` }}>
+      <img src="/logo-vuathau.png" width={Math.round((height * 800) / 187)} height={height} alt="Vua Thầu" />
+      <b>MAP</b>
+    </div>
+  )
 }
 
 export default function Header() {
@@ -36,10 +41,7 @@ export default function Header() {
     <>
       <aside className={`side ${open ? 'side-open' : ''}`} aria-label="Điều hướng">
         <Link to="/" className="side-brand" onClick={() => setOpen(false)}>
-          <Mark size={36} />
-          <span>
-            <b>Vua Thầu Map</b>
-          </span>
+          <Mark height={26} />
         </Link>
         <nav className="side-nav" onClick={() => setOpen(false)}>
           {groups.map((g) => (
