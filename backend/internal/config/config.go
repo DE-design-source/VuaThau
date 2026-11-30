@@ -46,6 +46,8 @@ type Config struct {
 	// AI đọc ảnh (Claude). Bật khi có ANTHROPIC_API_KEY hoặc ANTHROPIC_AUTH_TOKEN (SDK tự đọc).
 	AIEnabled   bool
 	AIModel     string
+	CoverAI     bool   // COVER_AI=1: AI chấm nền ảnh đại diện cho ảnh cũ + ảnh Messenger (tốn tiền AI)
+	CoverModel  string // COVER_AI_MODEL: model chấm ảnh đại diện
 	AIWorkspace string // ANTHROPIC_WORKSPACE_ID, chỉ cần với key cá nhân (sk-ant-usr-...)
 
 	// Tra địa chỉ từ GPS: có key Google thì dùng Google Geocoding, không thì OpenStreetMap.
@@ -112,6 +114,8 @@ func Load() (*Config, error) {
 		StaticDir:          getEnv("STATIC_DIR", ""),
 		AIEnabled:          os.Getenv("ANTHROPIC_API_KEY") != "" || os.Getenv("ANTHROPIC_AUTH_TOKEN") != "",
 		AIModel:            getEnv("AI_MODEL", "claude-opus-5-5"),
+		CoverAI:            getEnv("COVER_AI", "") == "1",
+		CoverModel:         getEnv("COVER_AI_MODEL", "claude-haiku-5-5"),
 		AIWorkspace:        getEnv("ANTHROPIC_WORKSPACE_ID", ""),
 		GoogleMapsKey:      getEnv("GOOGLE_MAPS_API_KEY", ""),
 		VietmapKey:         getEnv("VIETMAP_API_KEY", ""),

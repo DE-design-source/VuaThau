@@ -180,7 +180,33 @@ func (r *houseRepository) SaleProjects(ctx context.Context, f SaleFilter, limit,
 		}
 		out = append(out, *p)
 	}
-	return out, total, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	rows.Close()
+	if err := r.setSaleCovers(ctx, out); err != nil {
+		return nil, 0, err
+	}
+	return out, total, nil
+}
+
+// setSaleCovers: ảnh đại diện là ảnh điểm cao nhất của hồ sơ, không phải ảnh gửi đầu tiên.
+func (r *houseRepository) setSaleCovers(ctx context.Context, ps []SaleProject) error {
+	ids := make([]int64, len(ps))
+	for i := range ps {
+		ids[i] = ps[i].ID
+	}
+	covers, err := r.Covers(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range ps {
+		if c, ok := covers[ps[i].ID]; ok {
+			id := c.PhotoID
+			ps[i].CoverID = &id
+		}
+	}
+	return nil
 }
 
 // SaleProject: 1 dự án sale được xem; ErrNotFound nếu không có hoặc không được xem (nháp, bị từ chối).
@@ -189,7 +215,14 @@ func (r *houseRepository) SaleProject(ctx context.Context, id int64) (*SaleProje
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	return p, err
+	if err != nil {
+		return nil, err
+	}
+	one := []SaleProject{*p}
+	if err := r.setSaleCovers(ctx, one); err != nil {
+		return nil, err
+	}
+	return &one[0], nil
 }
 
 // SaleCanSeeHouse: sale được xem ảnh của hồ sơ này không.

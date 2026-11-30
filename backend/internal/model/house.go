@@ -181,6 +181,8 @@ type Photo struct {
 	Masked int `json:"masked"`
 	// CoverScore: AI chấm 0..10 độ hợp làm ảnh đại diện; 0 = chưa chấm (migration 031)
 	CoverScore int `json:"cover_score"`
+	// CoverScored: AI đã chấm (cover_at, migration 032); chưa chấm thì CoverScore = 0 không có nghĩa là ảnh xấu
+	CoverScored bool `json:"-"`
 }
 
 // Log: 1 dòng lịch sử thao tác trên hồ sơ / phiếu chi.

@@ -31,24 +31,32 @@ func (r *houseRepository) SiteDates(ctx context.Context) ([]SiteDate, error) {
 	return out, rows.Err()
 }
 
-// Covers: ảnh đại diện của mỗi hồ sơ (hồ sơ id -> ảnh id): ảnh AI chấm điểm đại diện cao nhất; bằng nhau / chưa chấm thì ảnh đầu.
-func (r *houseRepository) Covers(ctx context.Context, ids []int64) (map[int64]int64, error) {
-	out := map[int64]int64{}
+// Cover: ảnh đại diện của 1 hồ sơ và điểm (model.Photo.CoverRank).
+type Cover struct {
+	PhotoID int64
+	Rank    int
+}
+
+// Covers: ảnh đại diện của mỗi hồ sơ: ảnh điểm cao nhất; bằng nhau thì ảnh gửi trước.
+func (r *houseRepository) Covers(ctx context.Context, ids []int64) (map[int64]Cover, error) {
+	out := map[int64]Cover{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT ON (house_id) house_id, id FROM photos WHERE house_id = ANY($1)
-		ORDER BY house_id, cover_score DESC, id`, ids)
+	rows, err := r.db.Query(ctx, `SELECT `+photoCols+` FROM photos WHERE house_id = ANY($1) ORDER BY id`, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var h, p int64
-		if err := rows.Scan(&h, &p); err != nil {
+		p, err := scanPhoto(rows)
+		if err != nil {
 			return nil, err
 		}
-		out[h] = p
+		rank := p.CoverRank()
+		if c, ok := out[p.HouseID]; !ok || rank > c.Rank {
+			out[p.HouseID] = Cover{PhotoID: p.ID, Rank: rank}
+		}
 	}
 	return out, rows.Err()
 }

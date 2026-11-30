@@ -19,6 +19,7 @@ type SiteInfo struct {
 	LastAt time.Time
 	LastID int64 // hồ sơ chụp gần nhất của công trình (lấy hình đại diện)
 	VIP    bool
+	Near   []int64 // các hồ sơ khác của cùng công trình (trong bán kính)
 }
 
 // siteInfos: mọi hồ sơ có toạ độ → thông tin công trình. Chia lưới ô cỡ bán kính, chỉ so với 9 ô quanh.
@@ -47,6 +48,7 @@ func siteInfos(ds []repository.SiteDate, radiusM float64) map[int64]SiteInfo {
 					if o.ID == d.ID || imaging.Meters(d.Lat, d.Lng, o.Lat, o.Lng) > radiusM {
 						continue
 					}
+					info.Near = append(info.Near, o.ID)
 					if o.At.After(info.LastAt) || (o.At.Equal(info.LastAt) && o.ID > info.LastID) {
 						info.LastAt, info.LastID = o.At, o.ID
 					}
@@ -89,27 +91,31 @@ func (s *houseService) markVIP(ctx context.Context, rows []model.House) error {
 	return nil
 }
 
-// siteCovers: hình đại diện (ảnh đầu của hồ sơ chụp gần nhất) cho công trình chứa mỗi hồ sơ trong ids.
+// siteCovers: hình đại diện cho công trình chứa mỗi hồ sơ trong ids: ảnh tốt nhất của lần chụp gần nhất, lần đó không có
+// ảnh tốt thì lấy ở các lần chụp khác (pickCovers).
 func (s *houseService) siteCovers(ctx context.Context, idx map[int64]SiteInfo, ids []int64) (map[int64]int64, error) {
-	last := make([]int64, 0, len(ids))
+	last := make(map[int64]int64, len(ids))
+	near := make(map[int64][]int64, len(ids))
+	want := map[int64]bool{}
 	for _, id := range ids {
+		last[id] = id
 		if in, ok := idx[id]; ok {
-			last = append(last, in.LastID)
-		} else {
-			last = append(last, id)
+			last[id], near[id] = in.LastID, in.Near
+		}
+		want[id], want[last[id]] = true, true
+		for _, n := range near[id] {
+			want[n] = true
 		}
 	}
-	covers, err := s.houses.Covers(ctx, last)
+	all := make([]int64, 0, len(want))
+	for id := range want {
+		all = append(all, id)
+	}
+	covers, err := s.houses.Covers(ctx, all)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[int64]int64, len(ids))
-	for i, id := range ids {
-		if c, ok := covers[last[i]]; ok {
-			out[id] = c
-		}
-	}
-	return out, nil
+	return pickCovers(ids, last, near, covers), nil
 }
 
 // JournalSet: 1 bộ ảnh (1 hồ sơ) trong nhật ký công trình.

@@ -178,7 +178,9 @@ const ntProjectSelect = `SELECT p.id, p.user_id, p.name, p.address, p.province, 
 	(SELECT m.id FROM nt_media m LEFT JOIN nt_logs l ON l.id = m.log_id WHERE m.project_id = p.id AND m.kind = 'photo'
 		ORDER BY (m.log_id IS NULL) DESC, CASE WHEN m.log_id IS NULL THEN m.id END ASC, l.taken_at DESC, m.id DESC LIMIT 1),
 	p.house_id,
-	(SELECT ph.id FROM photos ph WHERE ph.house_id = p.house_id ORDER BY ph.id LIMIT 1)
+	(SELECT ph.id FROM photos ph WHERE ph.house_id = p.house_id
+		ORDER BY CASE WHEN ph.cover_at IS NOT NULL THEN ph.cover_score * 10 WHEN ph.is_site IS FALSE THEN 0
+			WHEN COALESCE(ph.phone_mask::text, '[]') <> '[]' THEN 25 ELSE 35 END DESC, ph.id LIMIT 1)
 	FROM nt_projects p`
 
 func scanNTProject(row pgx.Row) (*NTProject, error) {

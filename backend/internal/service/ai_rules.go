@@ -105,7 +105,7 @@ const photoOrderKey = "photo_order"
 
 // PhotoOrders: mã -> mô tả (trang Cấu hình hiện theo thứ tự PhotoOrderList).
 var PhotoOrders = map[string]string{
-	"cover_first": "Ảnh đẹp nhất (AI chọn: toàn cảnh, rõ nét, đúng chiều) làm ảnh đại diện, còn lại bảng hiệu trước rồi theo giờ chụp",
+	"cover_first": "Ảnh đẹp nhất (AI chọn: thấy tổng thể công trình, rõ nét; tránh biển báo, ảnh lem nhem) làm ảnh đại diện, còn lại bảng hiệu trước rồi theo giờ chụp",
 	"sign_first":  "Ảnh bảng hiệu (có SĐT nhà thầu) lên đầu, còn lại theo giờ chụp",
 	"time":        "Theo giờ chụp, cũ trước mới sau",
 	"sent":        "Theo thứ tự CTV gửi",
@@ -172,15 +172,4 @@ func sortPhotos(ps []model.Photo, order string) {
 			ps[0] = c
 		}
 	}
-}
-
-// bestCover: vị trí ảnh hợp làm ảnh đại diện nhất (AI chấm cao nhất); chưa chấm / bằng nhau thì ảnh đầu.
-func bestCover(ps []model.Photo) int {
-	b := 0
-	for i, p := range ps {
-		if p.CoverScore > ps[b].CoverScore {
-			b = i
-		}
-	}
-	return b
 }

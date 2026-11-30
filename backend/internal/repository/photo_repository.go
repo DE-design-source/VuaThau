@@ -41,7 +41,11 @@ type PhotoRepository interface {
 	// NoPhoneMask: ảnh chưa quét SĐT (mới nhất trước), kèm SĐT nhà thầu của hồ sơ.
 	NoPhoneMask(ctx context.Context, limit int) ([]MaskTodo, error)
 	// ApplyAI ghi kết quả AI đọc 1 ảnh (giờ in trên ảnh, địa chỉ, có phải công trình, toạ độ nếu còn trống).
-	ApplyAI(ctx context.Context, id int64, aiTime, addr string, isSite bool, lat, lng *float64, cover int) error
+	// cover nil: kết quả AI cũ không có điểm ảnh đại diện, giữ nguyên.
+	ApplyAI(ctx context.Context, id int64, aiTime, addr string, isSite bool, lat, lng *float64, cover *int) error
+	// NoCover: hồ sơ mới nhất (đã gửi, không bị từ chối, AI không đang đọc) còn ảnh chưa chấm điểm đại diện + các ảnh đó.
+	NoCover(ctx context.Context, skip []int64, limit int) (int64, []CoverTodo, error)
+	SetCover(ctx context.Context, id int64, score int) error
 
 	CacheGet(ctx context.Context, shas []string) (map[string]json.RawMessage, error)
 	CachePut(ctx context.Context, sha string, data json.RawMessage) error
@@ -66,12 +70,12 @@ func NewPhotoRepository(db *pgxpool.Pool) PhotoRepository {
 	return &photoRepository{db: db}
 }
 
-const photoCols = `id, house_id, sha256, dhash, exif_time, ai_time, lat, lng, address, is_site, dup_of, mime, phone_mask, text_mask, cover_score`
+const photoCols = `id, house_id, sha256, dhash, exif_time, ai_time, lat, lng, address, is_site, dup_of, mime, phone_mask, text_mask, cover_score, cover_at IS NOT NULL`
 
 func scanPhoto(row pgx.Row) (*model.Photo, error) {
 	var p model.Photo
 	err := row.Scan(&p.ID, &p.HouseID, &p.SHA256, &p.DHash, &p.ExifTime, &p.AITime, &p.Lat, &p.Lng, &p.Address,
-		&p.IsSite, &p.DupOf, &p.Mime, &p.PhoneMask, &p.TextMask, &p.CoverScore)
+		&p.IsSite, &p.DupOf, &p.Mime, &p.PhoneMask, &p.TextMask, &p.CoverScore, &p.CoverScored)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -204,10 +208,48 @@ func (r *photoRepository) Count(ctx context.Context, houseID int64) (int, error)
 	return n, err
 }
 
-func (r *photoRepository) ApplyAI(ctx context.Context, id int64, aiTime, addr string, isSite bool, lat, lng *float64, cover int) error {
-	cover = max(0, min(cover, 10))
+func (r *photoRepository) ApplyAI(ctx context.Context, id int64, aiTime, addr string, isSite bool, lat, lng *float64, cover *int) error {
+	if cover != nil {
+		c := max(0, min(*cover, 10))
+		cover = &c
+	}
 	_, err := r.db.Exec(ctx, `UPDATE photos SET ai_time = $2, address = COALESCE(NULLIF($3, ''), address), is_site = $4,
-		lat = COALESCE(lat, $5), lng = COALESCE(lng, $6), cover_score = $7 WHERE id = $1`, id, aiTime, addr, isSite, lat, lng, cover)
+		lat = COALESCE(lat, $5), lng = COALESCE(lng, $6), cover_score = COALESCE($7::smallint, cover_score),
+		cover_at = CASE WHEN $7::smallint IS NULL THEN cover_at ELSE now() END WHERE id = $1`, id, aiTime, addr, isSite, lat, lng, cover)
+	return err
+}
+
+// CoverTodo: 1 ảnh chưa chấm điểm đại diện.
+type CoverTodo struct {
+	ID     int64
+	SHA256 string
+}
+
+func (r *photoRepository) NoCover(ctx context.Context, skip []int64, limit int) (int64, []CoverTodo, error) {
+	rows, err := r.db.Query(ctx, `SELECT p.house_id, p.id, p.sha256 FROM photos p WHERE p.cover_at IS NULL AND p.house_id = (
+			SELECT h.id FROM houses h WHERE `+saleVisible+` AND h.ai_state <> 'dang_doc' AND NOT (h.id = ANY($1))
+				AND EXISTS (SELECT 1 FROM photos x WHERE x.house_id = h.id AND x.cover_at IS NULL)
+			ORDER BY h.id DESC LIMIT 1)
+		ORDER BY p.id LIMIT $2`, skip, limit)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	var hid int64
+	out := []CoverTodo{}
+	for rows.Next() {
+		var t CoverTodo
+		if err := rows.Scan(&hid, &t.ID, &t.SHA256); err != nil {
+			return 0, nil, err
+		}
+		t.SHA256 = strings.TrimSpace(t.SHA256)
+		out = append(out, t)
+	}
+	return hid, out, rows.Err()
+}
+
+func (r *photoRepository) SetCover(ctx context.Context, id int64, score int) error {
+	_, err := r.db.Exec(ctx, `UPDATE photos SET cover_score = $2, cover_at = now() WHERE id = $1`, id, max(0, min(score, 10)))
 	return err
 }
 

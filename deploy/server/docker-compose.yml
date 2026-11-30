@@ -51,6 +51,8 @@ services:
       STATIC_DIR: /app/web
       PUBLIC_URL: https://map.vuathau.com.vn
       REDIS_ADDR: none      # không dùng Redis (chỉ cho /health)
+      COVER_AI: "1"         # AI chấm nền ảnh đại diện, kể cả ảnh Messenger (chốt 30/11/2026: chỉ lấy điểm ảnh, không đọc giờ / địa chỉ)
+      COVER_AI_MODEL: claude-haiku-5-5
       GOMEMLIMIT: 800MiB    # Go dọn bộ nhớ sớm trước khi chạm mem_limit
     volumes:
       - data:/data

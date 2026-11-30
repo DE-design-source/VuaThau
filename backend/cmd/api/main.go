@@ -145,6 +145,10 @@ func run() error {
 	maskCtx, stopMask := context.WithCancel(context.Background())
 	defer stopMask()
 	go houseSvc.RunPhoneMaskScan(maskCtx) // che SĐT trên ảnh (ảnh cũ + ảnh mới)
+	if cfg.CoverAI {
+		log.Printf("Chấm ảnh đại diện bằng %s", cfg.CoverModel)
+		go houseSvc.RunCoverScan(maskCtx, ai.NewCoverRater(cfg.AIEnabled, cfg.CoverModel, cfg.AIWorkspace)) // AI chấm ảnh đại diện (ảnh cũ + ảnh Messenger)
+	}
 	houseSvc.StartInboxSync(cfg.InboxSyncEvery)
 	houseSvc.StartCustomerSync(15 * time.Minute)
 	userSvc.StartLarkCTVSync(15 * time.Minute)

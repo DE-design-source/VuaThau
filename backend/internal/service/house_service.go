@@ -264,6 +264,8 @@ type HouseService interface {
 	RunDriveSync()
 	// RunPhoneMaskScan: quét nền SĐT trên ảnh để che (chạy tới khi ctx huỷ)
 	RunPhoneMaskScan(ctx context.Context)
+	// RunCoverScan: AI chấm nền ảnh đại diện (ảnh cũ, ảnh Messenger), chạy tới khi ctx huỷ. Tốn tiền AI: chỉ gọi khi COVER_AI=1
+	RunCoverScan(ctx context.Context, rater ai.CoverRater)
 	// Wait chờ các việc chạy nền (AI, Drive) xong: dùng khi tắt máy chủ và trong test.
 	Wait()
 }

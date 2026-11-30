@@ -110,7 +110,8 @@ func TestPhoneMask(t *testing.T) {
 		} `json:"photos"`
 	}
 	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d", *up.HouseID), admin.AccessToken, nil), &d)
-	if len(d.Photos) == 0 || d.Photos[0].Masked != 1 {
+	// ảnh bảng hiệu không được làm ảnh đại diện (đứng đầu), xếp ngay sau
+	if len(d.Photos) < 2 || d.Photos[0].Masked != 0 || d.Photos[1].Masked != 1 {
 		t.Fatalf("số SĐT đã che: %+v", d.Photos)
 	}
 }
