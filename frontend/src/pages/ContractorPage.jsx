@@ -40,7 +40,6 @@ export default function ContractorPage() {
   const inTab = ps.filter((p) => (tab === 'all' ? true : tab === 'done' ? done(p) : !done(p)))
   const rows = step ? inTab.filter((p) => (p.stage || '').trim() === step) : inTab
   const tel = (d.phone || '').replace(/[^\d+]/g, '')
-  const first = ps.find((p) => p.lat != null)
   const tabs = [
     ['all', 'Tất cả', ps.length],
     ['run', 'Đang thi công', ps.length - nDone],
@@ -105,10 +104,11 @@ export default function ContractorPage() {
           </div>
           <div className="nt-hero-side">
             <div className="nt-actions">
-              {first && (
-                <a className="btn btn-secondary" href={gmapUrl(first.lat, first.lng)} target="_blank" rel="noreferrer">
+              {/* bản đồ Vua Thầu, lọc sẵn mọi công trình của nhà thầu này (góp ý 01/12/2026) */}
+              {ps.length > 0 && (
+                <Link className="btn btn-secondary" to={`/map?contractor=${encodeURIComponent(d.key)}`}>
                   <Icon name="map" size={16} /> Xem bản đồ
-                </a>
+                </Link>
               )}
               {tel && (
                 <a className="btn nt-add" href={`tel:${tel}`}>

@@ -28,8 +28,8 @@ export function cardProps(p, { to, prov = '', staleDays = 30, fresh } = {}) {
   }
 }
 
-/** p: điểm trên bản đồ; o: { staleDays, prov (tên tỉnh), status (nhãn trạng thái, chỉ admin), ctvLink (tên CTV bấm mở hồ sơ CTV: admin, kế toán) } */
-export function siteTip(p, { staleDays = 30, prov = '', status = '', ctvLink = false } = {}) {
+/** p: điểm trên bản đồ; o: { staleDays, prov (tên tỉnh), status (nhãn trạng thái, chỉ admin), ctvLink, ntLink (tên CTV / nhà thầu bấm mở trang chi tiết: admin, kế toán) } */
+export function siteTip(p, { staleDays = 30, prov = '', status = '', ctvLink = false, ntLink = false } = {}) {
   const last = p.last_at || p.at
   const stale = isStale(last, staleDays)
   const row = (label, v) => (v ? `<div class="site-tip-row"><span>${label}</span>${esc(v)}</div>` : '')
@@ -45,7 +45,10 @@ export function siteTip(p, { staleDays = 30, prov = '', status = '', ctvLink = f
     `${status ? ` · ${esc(status)}` : ''}</div>` +
     `<b class="site-tip-addr">${esc(p.address || '(chưa có địa chỉ)')}</b>` +
     row('Tỉnh', prov) +
-    row('Nhà thầu', p.contractor) +
+    // nút thay cho link: khoá nhà thầu là SĐT / tên, không để lộ ở thanh trạng thái khi đang ẩn thông tin
+    (ntLink && p.contractor_key
+      ? `<div class="site-tip-row"><span>Nhà thầu</span><button type="button" class="site-tip-ctv" title="Xem chi tiết nhà thầu" data-to="/contractors/${esc(encodeURIComponent(p.contractor_key))}">${esc(p.contractor || 'Xem chi tiết')}</button></div>`
+      : row('Nhà thầu', p.contractor)) +
     row('Giai đoạn', p.stage) +
     (p.approx ? '<div class="site-tip-approx">Vị trí gần đúng, tra từ địa chỉ</div>' : '') +
     (ctvLink && p.ctv_id && p.ctv_name

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import SiteMap from './SiteMap'
 import SiteCard from './SiteCard'
 import { useNavigate } from 'react-router-dom'
+import useFullscreen from '@/hooks/useFullscreen'
 import { Icon, Select } from '@/components/ui'
 import { ctvTip, cusTip, dezonCard } from '@/utils/siteTip'
 import { distM, distText, hsId, isStale as stale } from '@/utils/format'
@@ -43,8 +44,10 @@ function PinMark({ kind = '' }) {
  *   trừ công trình đã có CTV chụp (cách hồ sơ CTV dưới SAME_SITE_M). Truyền [] khi đang lọc theo CTV / trạng thái.
  * ctvPins (admin / kế toán, layout 21/11/2026): có thì thêm tab Công trình | Cộng tác viên, ghim CTV và bảng Lớp bản đồ;
  *   ô tìm lọc ngay danh sách (địa chỉ, công ty, nhà thầu, CTV, SĐT), Enter thì tìm địa điểm trên bản đồ.
+ * noPos: công trình chưa có vị trí (không có ghim, chỉ hiện trong danh sách).
+ * scopes: [{ key, id, label, name, onClear }] đang xem riêng 1 nhà thầu / 1 CTV: mở tab Công trình, bỏ ô lọc cũ để hiện đủ.
  */
-export default function Explorer({ points: allPoints, provinces, staleDays = 30, selects = [], selectedProvince, onProvince, fitKey, pop, card, fresh, filterPanel, filterCount = 0, footer, busy, dezon = NONE, ctvPins, customers, ageColors = false }) {
+export default function Explorer({ points: allPoints, noPos = NONE, scopes = NONE, provinces, staleDays = 30, selects = [], selectedProvince, onProvince, fitKey, pop, card, fresh, filterPanel, filterCount = 0, footer, busy, dezon = NONE, ctvPins, customers, ageColors = false }) {
   const [addr, setAddr] = useState('')
   const layered = Array.isArray(ctvPins)
   const [layers, setLayers] = useLayers()
@@ -55,16 +58,14 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
   // bộ lọc tab Công trình (góp ý 23-24/11/2026): tỉnh thành (ô của thanh tìm), giai đoạn, lần chụp, ngày chụp, CTV
   const [pf, setPf] = useState(NO_P_FILTER)
   // Danh sách tính sẵn (useMemo): rê chuột (đổi active) không vẽ lại ghim, thẻ đang mở trên bản đồ không tự tắt (góp ý 23/11/2026)
-  const points = useMemo(
-    () =>
-      allPoints.filter(
-        (p) =>
-          (!layered || layers[stale(p.last_at || p.at, staleDays) ? 'shoot' : 'pending']) &&
-          pMatch(p, pf, staleDays) &&
-          (!q || fold([p.address, p.contractor, p.ctv_name, p.stage, hsId(p.id)].join(' ')).includes(q)),
-      ),
-    [allPoints, layered, layers, staleDays, pf, q],
-  )
+  const [points, loose] = useMemo(() => {
+    const ok = (p) =>
+      (!layered || layers[stale(p.last_at || p.at, staleDays) ? 'shoot' : 'pending']) &&
+      pMatch(p, pf, staleDays) &&
+      (!q || fold([p.address, p.contractor, p.ctv_name, p.stage, hsId(p.id)].join(' ')).includes(q))
+    return [allPoints.filter(ok), noPos.filter(ok)]
+  }, [allPoints, noPos, layered, layers, staleDays, pf, q])
+  const every = useMemo(() => [...allPoints, ...noPos], [allPoints, noPos]) // lựa chọn của các ô lọc
   const search = useRef(null) // MapSearch: search.current.find(chữ)
   const [active, setActive] = useState(null)
   const [focus, setFocus] = useState(null)
@@ -74,6 +75,24 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
   const [open, setOpen] = useState(false)
   const [near, setNear] = useState(null) // { name, lat, lng, radius }: chỉ công trình quanh vị trí đã tìm
   const pop$ = useRef(null)
+  const [full, setFull] = useFullscreen() // bản đồ toàn màn hình
+  const [fold$, setFold$] = useState(0) // tăng: thu gọn bảng Lớp bản đồ
+  // Vừa mở "Công trình của CTV" / bản đồ của 1 nhà thầu: về tab Công trình, bỏ ô tìm + ô lọc cũ, bật lớp công trình
+  // (không thì lọc cũ / lớp đang tắt làm danh sách trống, góp ý 01/12/2026)
+  const scopeKey = scopes.map((s) => `${s.key}=${s.id}`).join('&')
+  const [seenScope, setSeenScope] = useState('')
+  if (scopeKey !== seenScope) {
+    setSeenScope(scopeKey)
+    if (scopeKey) {
+      setTab('projects')
+      setAddr('')
+      setPf(NO_P_FILTER)
+      setLayers({ pending: true, shoot: true }, { save: false })
+    }
+  }
+  useEffect(() => {
+    if (scopeKey) search.current?.clear() // bỏ lọc quanh vị trí đã tìm
+  }, [scopeKey])
 
   // Bấm ra ngoài: đóng Bộ lọc
   useEffect(() => {
@@ -144,33 +163,34 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
   // 1 danh sách chung: hồ sơ CTV (khoá = id) + Dezon (khoá = "dz" + id), mới nhất trước
   const items = [
     ...points.map((p) => ({ key: p.id, p, at: p.last_at || p.at })),
+    ...loose.map((p) => ({ key: p.id, p, at: p.last_at || p.at, loose: true })),
     ...dz.map((d) => ({ key: `dz${d.id}`, d, p: d, at: d.posted_at })),
   ]
-  const dist = near ? new Map(items.map((it) => [it.key, distM(near.lat, near.lng, it.p.lat, it.p.lng)])) : null
+  const dist = near ? new Map(items.map((it) => [it.key, it.loose ? Infinity : distM(near.lat, near.lng, it.p.lat, it.p.lng)])) : null
   const rows = near
     ? items.filter((it) => dist.get(it.key) <= near.radius).sort((a, b) => dist.get(a.key) - dist.get(b.key))
     : sortProjects(items, pf.sort)
   const provName = Object.fromEntries((provinces || []).map((p) => [p.code, p.name]))
-  const stageOpts = useMemo(() => facet(allPoints, (p) => (p.stage || '').trim(), 'Chưa rõ giai đoạn'), [allPoints])
+  const stageOpts = useMemo(() => facet(every, (p) => (p.stage || '').trim(), 'Chưa rõ giai đoạn'), [every])
   const ctvOpts = useMemo(
     () =>
-      [...new Map(allPoints.filter((p) => p.ctv_id).map((p) => [p.ctv_id, p.ctv_name])).entries()]
-        .map(([id, name]) => ({ value: String(id), label: `${name || 'CTV ' + id} (${allPoints.filter((p) => p.ctv_id === id).length})` }))
+      [...new Map(every.filter((p) => p.ctv_id).map((p) => [p.ctv_id, p.ctv_name])).entries()]
+        .map(([id, name]) => ({ value: String(id), label: `${name || 'CTV ' + id} (${every.filter((p) => p.ctv_id === id).length})` }))
         .sort((a, b) => a.label.localeCompare(b.label, 'vi')),
-    [allPoints],
+    [every],
   )
   // ô Nhà thầu (góp ý 25/11/2026): tên nhà thầu trên bảng hiệu CTV chụp + nhà thầu đăng dezon.vn, nhiều công trình trước
-  const ntOpts = useMemo(() => facet([...allPoints, ...dzAll], ntName, 'Chưa rõ nhà thầu'), [allPoints, dzAll])
+  const ntOpts = useMemo(() => facet([...every, ...dzAll], ntName, 'Chưa rõ nhà thầu'), [every, dzAll])
   // ô Tỉnh thành tab Công trình: dùng chung ô của thanh tìm (lọc ở máy chủ), 2 chỗ luôn khớp nhau
   const provSel = selects.find((s) => s.key === 'province')
   // Lần chụp: như chú thích ghim (vàng / xanh lá)
   const shotOpts = useMemo(() => {
-    const n = allPoints.filter((p) => stale(p.last_at || p.at, staleDays)).length
+    const n = every.filter((p) => stale(p.last_at || p.at, staleDays)).length
     return [
-      { value: 'pending', label: `Chưa tới lúc chụp (${allPoints.length - n})` },
+      { value: 'pending', label: `Chưa tới lúc chụp (${every.length - n})` },
       { value: 'shoot', label: `Cần chụp (${n})` },
     ]
-  }, [allPoints, staleDays])
+  }, [every, staleDays])
   // Tỉnh thành tab CTV: theo địa chỉ CTV / nơi CTV chụp nhiều nhất (ctvProvinces)
   const ctvProvOpts = useMemo(() => {
     const n = new Map()
@@ -189,6 +209,7 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
           className="ex-search"
           onSubmit={(e) => {
             e.preventDefault()
+            setFold$(fold$ + 1)
             search.current?.find(addr)
           }}
         >
@@ -306,6 +327,19 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
             <Pill label="Nhà thầu" value={pf.nt} options={ntOpts} onChange={(v) => setPf({ ...pf, nt: v })} />
             <Pill label="Sắp xếp" value={pf.sort} options={P_SORTS} onChange={(v) => setPf({ ...pf, sort: v })} all="Mới chụp nhất" />
           </FilterBar>
+          {scopes.length > 0 && (
+            <div className="ex-scopes">
+              {scopes.map((s) => (
+                <span key={s.key} className="ex-scope">
+                  {s.label}: <b>{s.name}</b> · {every.length} công trình
+                  <button type="button" onClick={s.onClear} aria-label={`Bỏ lọc ${s.label}`} title="Bỏ lọc">
+                    ✕
+                  </button>
+                </span>
+              ))}
+              {!busy && noPos.length > 0 && <small className="muted">{noPos.length} công trình chưa có vị trí nên không có ghim trên bản đồ.</small>}
+            </div>
+          )}
           <div className="ex-head">
             <h2 className="ex-head-sub">
               {!layered && `${rows.length} công trình `}
@@ -354,9 +388,10 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
                   key={it.key}
                   p={it.p}
                   {...(it.d ? dezonCard(it.d, { prov: provName[it.d.province] }) : card(it.p))}
+                  {...(it.loose ? { area: 'Chưa có vị trí trên bản đồ' } : null)}
                   on={active === it.key}
                   onHover={setActive}
-                  onLocate={() => setFocus({ id: it.key, n: (focus?.n || 0) + 1 })}
+                  onLocate={it.loose ? undefined : () => setFocus({ id: it.key, n: (focus?.n || 0) + 1 })}
                   dist={dist ? distText(dist.get(it.key)) : null}
                 />
               ))}
@@ -375,13 +410,16 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
             </>
           )}
         </section>
-        <aside className="ex-map">
+        <aside className={`ex-map ${full ? 'full' : ''}`}>
           <SiteMap
             points={points}
             provinces={provinces}
             selected={selectedProvince}
             onProvince={onProvince}
             fitKey={fitKey}
+            busy={busy}
+            full={full}
+            onFull={setFull}
             pop={pop}
             staleDays={staleDays}
             active={active}
@@ -396,7 +434,7 @@ export default function Explorer({ points: allPoints, provinces, staleDays = 30,
             ctvPop={ctvTip}
             customers={layered ? cus : undefined}
             cusPop={cusTip}
-            overlay={layered ? <LayerPanel layers={layers} set={setLayers} counts={counts} /> : null}
+            overlay={layered ? <LayerPanel layers={layers} set={setLayers} counts={counts} foldKey={fold$} /> : null}
           />
         </aside>
       </div>

@@ -2208,10 +2208,7 @@ details summary {
 }
 /* kết quả tìm địa điểm nổi trên bản đồ */
 .map-search.headless {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  right: auto;
+  position: static;
   width: auto;
   padding: 0;
   border: 0;
@@ -3845,7 +3842,16 @@ details.card > summary strong {
 .qh-map {
   cursor: crosshair;
 }
-/* thẻ công trình trên bản đồ: tên CTV bấm mở hồ sơ CTV */
+/* thẻ công trình trên bản đồ: tên CTV, nhà thầu bấm mở trang chi tiết */
+button.site-tip-ctv {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .site-tip-ctv {
   color: var(--color-primary);
   font-weight: 600;
@@ -4020,14 +4026,11 @@ details.card > summary strong {
   color: var(--color-muted);
 }
 
-/* bảng Lớp bản đồ: nổi góc trên trái bản đồ (kết quả tìm địa điểm nổi đè lên trên) */
+/* bảng Lớp bản đồ: nổi góc trên trái bản đồ, kết quả tìm địa điểm nằm bên cạnh / bên dưới (xem .map-float) */
 .lp {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 550;
+  flex: none;
   width: 280px;
-  max-height: calc(100% - 24px);
+  max-height: 100%;
   overflow: auto;
   border-radius: 14px;
   background: var(--color-surface, #fff);
@@ -4921,4 +4924,87 @@ details.card > summary strong {
   .pii-text {
     display: none;
   }
+}
+
+/* ---------- Bản đồ: góp ý 01/12/2026 ---------- */
+/* 2 bảng nổi (Lớp bản đồ + kết quả tìm) xếp cạnh nhau, thiếu chỗ thì xuống dòng; chừa cột nút + / − bên phải */
+.map-float {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 56px;
+  max-height: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-y: auto;
+  pointer-events: none;
+  z-index: 600;
+}
+.map-float > * {
+  pointer-events: auto;
+}
+.map-float .map-search-pop {
+  max-width: 100%;
+}
+/* nút toàn màn hình dưới nút + / − */
+.map-full button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: #fff;
+  color: #000;
+  cursor: pointer;
+}
+.map-full button:hover {
+  background: #f4f4f4;
+}
+.map-full .fs-out,
+.map-full .on .fs-in {
+  display: none;
+}
+.map-full .on .fs-out {
+  display: inline;
+}
+.ex-map.full {
+  position: fixed;
+  inset: 0;
+  z-index: 2000; /* trên thanh bên, dưới dropdown (4000) và thông báo (3000) */
+  height: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+html.no-scroll,
+html.no-scroll body {
+  overflow: hidden;
+}
+/* đang xem riêng 1 nhà thầu / 1 CTV */
+.ex-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 12px;
+}
+.ex-scope {
+  padding: 6px 8px 6px 12px;
+  border-radius: 14px;
+  background: var(--tone-wait-bg);
+  font-size: 13px;
+}
+.ex-scope button {
+  border: 0;
+  padding: 2px 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }

@@ -156,10 +156,11 @@ func (h *UserHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	msg(w, m)
 }
 
-// CTVs handles GET /api/v1/ctvs?q=&page=
+// CTVs handles GET /api/v1/ctvs?q=&region=&kind=&bank=&status=&from=&to=&page= (from, to: ngày đăng ký YYYY-MM-DD)
 func (h *UserHandler) CTVs(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := repository.CTVFilter{Q: q.Get("q"), Region: q.Get("region"), Kind: q.Get("kind"), Bank: q.Get("bank"), Status: q.Get("status")}
+	f.From, f.To = service.DayRange(q.Get("from"), q.Get("to"))
 	rows, found, page, err := h.svc.ListCTVs(r.Context(), f, queryInt(r, "page", 1))
 	if err != nil {
 		writeServiceError(w, err)

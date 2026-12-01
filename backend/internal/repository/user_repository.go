@@ -44,9 +44,10 @@ const (
 )
 
 // CTVFilter: bộ lọc danh sách CTV. Region: mã tỉnh, "-" = chưa rõ khu vực. Bank: "co" | "chua".
-// Status: "tich_cuc" | "dang_ky" (xem ActiveHouses).
+// Status: "tich_cuc" | "dang_ky" (xem ActiveHouses). From, To: ngày đăng ký (users.created_at) trong [From, To).
 type CTVFilter struct {
 	Q, Region, Kind, Bank, Status string
+	From, To                      *time.Time
 }
 
 // InboxCTV: CTV có liên kết Messenger và các ô có thể điền từ Messenger.
@@ -228,13 +229,14 @@ func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offse
 		AND ($3 = '' OR c.reg = $3 OR ($3 = '-' AND c.reg = ''))
 		AND ($4 = '' OR c.kind = $4)
 		AND ($5 = '' OR ($5 = 'co') = (c.bank <> ''))
-		AND ($6 = '' OR ($6 = 'tich_cuc') = (c.recent >= ` + fmt.Sprint(ActiveHouses) + `))`
+		AND ($6 = '' OR ($6 = 'tich_cuc') = (c.recent >= ` + fmt.Sprint(ActiveHouses) + `))
+		AND ($7::timestamptz IS NULL OR c.created_at >= $7) AND ($8::timestamptz IS NULL OR c.created_at < $8)`
 	q := f.Q
 	digits := spacesRE.ReplaceAllString(q, "")
 	if digits == "" {
 		digits = q
 	}
-	args := []any{q, digits, f.Region, f.Kind, f.Bank, f.Status}
+	args := []any{q, digits, f.Region, f.Kind, f.Bank, f.Status, f.From, f.To}
 	var found int
 	if err := r.db.QueryRow(ctx, ctvCTE+`SELECT COUNT(*) FROM c WHERE `+where, args...).Scan(&found); err != nil {
 		return nil, 0, err
@@ -250,8 +252,8 @@ func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offse
 		FROM c LEFT JOIN houses h ON h.ctv_id = c.id
 		WHERE `+where+`
 		GROUP BY c.id, c.username, c.name, c.email, c.locked, c.created_at, c.bank, c.reg, c.manual, c.kind, c.note, c.addr, c.recent
-		ORDER BY GREATEST(MAX(h.created_at), c.created_at) DESC, c.id DESC -- hoạt động / đăng ký gần nhất trước (CTV mới từ form Lark lên đầu)
-		LIMIT $7 OFFSET $8`, append(args, limit, offset)...)
+		ORDER BY c.created_at DESC, c.id DESC -- mới đăng ký lên trước (góp ý 01/12/2026)
+		LIMIT $9 OFFSET $10`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}

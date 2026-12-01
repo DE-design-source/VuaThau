@@ -3,7 +3,9 @@ import axiosClient, { cleanParams } from './axiosClient'
 const ctvApi = {
   /** Lọc: q, region (mã tỉnh, "-" = chưa rõ), kind (chức năng), bank ("co" | "chua") -> { rows, found, page, pages, facets } */
   /** status: 'tich_cuc' (từ 10 công trình trong 30 ngày) | 'dang_ky' */
-  list: ({ q, region, kind, bank, status, page } = {}) => axiosClient.get('/ctvs', { params: cleanParams({ q, region, kind, bank, status, page }) }),
+  /** from, to: ngày đăng ký (YYYY-MM-DD, giờ Việt Nam); danh sách xếp mới đăng ký lên trước */
+  list: ({ q, region, kind, bank, status, from, to, page } = {}) =>
+    axiosClient.get('/ctvs', { params: cleanParams({ q, region, kind, bank, status, from, to, page }) }),
 
   /** Admin: khu vực (mã tỉnh, '' = tự tính), chức năng, ghi chú -> { message } */
   setProfile: (id, { region, kind, note }) => axiosClient.put(`/ctvs/${id}/profile`, { region, kind, note }),

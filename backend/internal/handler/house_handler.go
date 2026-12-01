@@ -595,12 +595,12 @@ func (h *HouseHandler) Overview(w http.ResponseWriter, r *http.Request) {
 	ok(w, res)
 }
 
-// Map handles GET /api/v1/map?ctv=&status=&from=&to=
+// Map handles GET /api/v1/map?ctv=&status=&from=&to=&province=&contractor= (contractor: khoá trang Nhà thầu)
 func (h *HouseHandler) Map(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	ctv, _ := strconv.ParseInt(q.Get("ctv"), 10, 64)
 	res, err := h.svc.Map(r.Context(), service.OverviewQuery{Status: q.Get("status"), CTV: ctv, From: q.Get("from"), To: q.Get("to"),
-		Province: q.Get("province")})
+		Province: q.Get("province"), ContractorKey: q.Get("contractor")})
 	if err != nil {
 		writeServiceError(w, err)
 		return

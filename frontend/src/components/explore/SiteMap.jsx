@@ -131,14 +131,42 @@ function loadProvinces() {
   return provincesGeo
 }
 
+const FULL_ICON =
+  '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path class="fs-in" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="fs-out" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>'
+
+/** Nút toàn màn hình, nằm dưới nút + / − (góp ý 01/12/2026). */
+const FullControl = L.Control.extend({
+  options: { position: 'topright' },
+  onAdd() {
+    const box = L.DomUtil.create('div', 'leaflet-bar map-full')
+    const b = L.DomUtil.create('button', '', box)
+    b.type = 'button'
+    b.innerHTML = FULL_ICON
+    L.DomEvent.disableClickPropagation(box)
+    L.DomEvent.on(b, 'click', () => this.options.onClick())
+    this.btn = b
+    this.setOn(false)
+    return box
+  },
+  setOn(on) {
+    const t = on ? 'Thoát toàn màn hình' : 'Xem toàn màn hình'
+    this.btn.title = t
+    this.btn.setAttribute('aria-label', t)
+    this.btn.setAttribute('aria-pressed', String(on))
+    this.btn.classList.toggle('on', on)
+  },
+})
+
 /**
  * points: [{id, lat, lng, stage, last_at, cover_id, ...}]
  * pop(p): HTML thẻ khi bấm nhãn (có <img data-cover> thì tự tải ảnh). Link nội bộ: <a data-to="/đường/dẫn">.
  * active: id công trình đang rê chuột ở danh sách (nhãn đậm lên); onHover(id|null): rê chuột lên nhãn.
  * focus: { id, n } bay tới công trình và mở thẻ. fresh: Set id mới xuất hiện (thời gian thực).
  * search: tay cầm (useRef) để thanh tìm phía trên trang gọi search.current.find(chữ).
+ * full, onFull(bật): bản đồ toàn màn hình. busy: đang tải dữ liệu theo bộ lọc mới (chờ xong mới canh khung).
  */
-export default function SiteMap({ points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, search, onPlace, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
+export default function SiteMap({ full = false, onFull, busy = false, points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, search, onPlace, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
   const cusLayer = useRef(null) // lớp khách hàng (ghim tròn đỏ chữ KH)
   const ctvLayer = useRef(null) // lớp cộng tác viên (ghim tròn chữ CTV / SALE, nằm trên ghim công trình)
   const el = useRef(null)
@@ -152,6 +180,8 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
   const fitted = useRef(null)
   const onProv = useRef(onProvince)
   const hover = useRef(onHover)
+  const fullCtl = useRef(null)
+  const toggleFull = useRef(null)
   const [geo, setGeo] = useState(null)
   const navigate = useNavigate()
   const getMap = useCallback(() => map.current, [])
@@ -159,6 +189,7 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
   useEffect(() => {
     onProv.current = onProvince
     hover.current = onHover
+    toggleFull.current = () => onFull?.(!full)
   })
 
   useEffect(() => {
@@ -173,6 +204,7 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
     const m = L.map(el.current, { zoomControl: false, maxZoom: 19, ...VN_MAP_OPTIONS }).setView(VN_CENTER, 6)
     lockVietnam(m)
     L.control.zoom({ position: 'topright' }).addTo(m)
+    fullCtl.current = new FullControl({ onClick: () => toggleFull.current?.() }).addTo(m)
     stepWheelZoom(m) // mỗi lần cuộn chuột chỉ 1 mức zoom
     // Nền vector: Vietmap nếu máy chủ có key (pickBasemap), không thì OpenFreeMap tô lại màu (/map-style.json, cùng file với app CTV).
     // Máy không vẽ được (không có WebGL) hoặc tải kiểu lỗi: quay về nền OSM qua máy chủ mình (/tiles).
@@ -255,6 +287,8 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
       const a = e.target.closest('[data-to]')
       if (a) {
         e.preventDefault()
+        // đổi bộ lọc ngay trên bản đồ (vd Công trình của CTV): đóng thẻ, không thì thẻ cũ mở lại che bản đồ
+        if (new URL(a.dataset.to, location.origin).pathname === location.pathname) m.closePopup()
         navigate(a.dataset.to)
       }
     }
@@ -266,6 +300,11 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
       m.remove()
     }
   }, [navigate])
+
+  useEffect(() => {
+    fullCtl.current?.setOn(full)
+    map.current?.invalidateSize({ pan: false }) // khung đổi cỡ: vẽ lại cho kín (cửa sổ đổi cỡ thì Leaflet tự lo)
+  }, [full])
 
   const count = useMemo(() => Object.fromEntries(provinces.map((p) => [p.code, p])), [provinces])
 
@@ -309,7 +348,6 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
     const was = openOf(marks.current, isSite, st.current)
     g.clearLayers()
     for (const k of [...marks.current.keys()]) if (isSite(String(k))) marks.current.delete(k) // giữ ghim CTV / khách / Dezon
-    const latlngs = []
     for (const p of points) {
       // bản free (ageColors, góp ý 23/11/2026): vàng trong staleDays ngày, xanh lá quá staleDays, xanh dương quá 2 lần (2 tháng)
       const old = ageColors && isStale(p.last_at || p.at, staleDays * 2)
@@ -329,15 +367,20 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
       mk.on('mouseout', () => hover.current?.(null))
       mk.addTo(g)
       marks.current.set(p.id, mk)
-      latlngs.push([p.lat, p.lng])
     }
     reopen(marks.current, was)
-    if (selected || fitted.current === fitKey) return // đã canh theo tỉnh / đã canh với bộ lọc này (tự tải lại không làm nhảy)
-    fitted.current = fitKey
-    if (latlngs.length) m.fitBounds(latlngs, { padding: [40, 40], maxZoom: 14 })
-    else m.fitBounds(VN_MAINLAND)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitKey, points, fresh?.size])
+  }, [points, fresh?.size])
+
+  // Canh khung theo công trình của bộ lọc mới: chờ tải xong (busy), không thì canh nhầm theo công trình của bộ lọc cũ
+  useEffect(() => {
+    const m = map.current
+    if (!m || busy || selected || fitted.current === fitKey) return // đã canh theo tỉnh / đã canh với bộ lọc này (tự tải lại không làm nhảy)
+    const first = fitted.current === null
+    fitted.current = fitKey
+    if (points.length) m.fitBounds(points.map((p) => [p.lat, p.lng]), { padding: [40, 40], maxZoom: 14 })
+    else if (first) m.fitBounds(VN_MAINLAND) // bộ lọc không có công trình nào có ghim: giữ nguyên chỗ đang xem
+  }, [fitKey, points, busy, selected])
 
   // Công trình Dezon: ghim xanh dương, nằm dưới ghim hồ sơ; không tính vào canh khung bản đồ
   useEffect(() => {
@@ -445,8 +488,11 @@ export default function SiteMap({ points, provinces = [], selected, onProvince, 
   return (
     <div className="site-map-wrap">
       <div ref={el} className="site-map" role="region" aria-label="Bản đồ công trình" />
-      {overlay}
-      <MapSearch getMap={getMap} points={points} staleDays={staleDays} handle={search} onPlace={onPlace} />
+      {/* 2 bảng nổi xếp cạnh nhau, thiếu chỗ thì xuống dòng: không đè lên nhau (góp ý 01/12/2026) */}
+      <div className="map-float">
+        {overlay}
+        <MapSearch getMap={getMap} points={points} staleDays={staleDays} handle={search} onPlace={onPlace} />
+      </div>
     </div>
   )
 }

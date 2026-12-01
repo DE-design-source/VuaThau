@@ -62,9 +62,11 @@ export function useLayers() {
       return ALL_LAYERS
     }
   })
-  const set = (patch) =>
+  // save: false: chỉ đổi lúc đang xem, không ghi nhớ
+  const set = (patch, { save = true } = {}) =>
     setLayers((l) => {
       const next = { ...l, ...patch }
+      if (!save) return next
       try {
         localStorage.setItem(KEY, JSON.stringify(next))
       } catch {

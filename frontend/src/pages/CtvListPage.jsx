@@ -1,4 +1,4 @@
-// Danh sách cộng tác viên (/ctvs): tìm theo tên, SĐT, email, ghi chú; lọc theo khu vực, chức năng, tài khoản ngân hàng.
+// Danh sách cộng tác viên (/ctvs): tìm theo tên, SĐT, email, ghi chú; lọc theo khu vực, chức năng, tài khoản ngân hàng, ngày đăng ký.
 // Cột: SĐT, khu vực (admin chọn hoặc tỉnh chụp nhiều nhất), chức năng, số tài khoản, số hồ sơ, tiền, ghi chú.
 // Admin: tạo tài khoản CTV (đăng nhập app bằng SĐT + mật khẩu admin đặt).
 import { useState } from 'react'
@@ -9,7 +9,7 @@ import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import useCfg from '@/hooks/useCfg'
 import ctvApi from '@/api/ctvApi'
-import { Button, Empty, Filters, Icon, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
+import { Button, DateRange, Empty, Filters, Icon, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
 import { bankParts, money, vnDate } from '@/utils/format'
 
 const APP_URL = 'https://map.vuathau.com.vn/tai-app'
@@ -136,9 +136,9 @@ const PHONE_RE = /^\+?\d[\d\s.]{7,}$/
 
 export default function CtvListPage() {
   const [sp, setSp] = useSearchParams()
-  const cur = { q: sp.get('q') || '', region: sp.get('region') || '', kind: sp.get('kind') || '', bank: sp.get('bank') || '', status: sp.get('status') || '', page: sp.get('page') || '' }
-  const { data: d, err, busy, reload } = usePage(() => ctvApi.list(cur), [cur.q, cur.region, cur.kind, cur.bank, cur.status, cur.page])
-  const [dr, setDr, dirty] = useDraft({ q: cur.q, region: cur.region, kind: cur.kind, bank: cur.bank, status: cur.status })
+  const cur = { q: sp.get('q') || '', region: sp.get('region') || '', kind: sp.get('kind') || '', bank: sp.get('bank') || '', status: sp.get('status') || '', from: sp.get('from') || '', to: sp.get('to') || '', page: sp.get('page') || '' }
+  const { data: d, err, busy, reload } = usePage(() => ctvApi.list(cur), [cur.q, cur.region, cur.kind, cur.bank, cur.status, cur.from, cur.to, cur.page])
+  const [dr, setDr, dirty] = useDraft({ q: cur.q, region: cur.region, kind: cur.kind, bank: cur.bank, status: cur.status, from: cur.from, to: cur.to })
   const { role } = useAuth()
   const cfg = useCfg()
   const [adding, setAdding] = useState(false)
@@ -167,7 +167,7 @@ export default function CtvListPage() {
       ],
     },
   ]
-  const filtered = Boolean(cur.q || cur.region || cur.kind || cur.bank || cur.status)
+  const filtered = Boolean(cur.q || cur.region || cur.kind || cur.bank || cur.status || cur.from || cur.to)
 
   return (
     <section className="stack">
@@ -186,15 +186,17 @@ export default function CtvListPage() {
         onSubmit={() => (dirty ? go({ ...dr, q: dr.q.trim() }) : reload())}
         dirty={dirty}
         busy={busy}
-        active={[cur.q, cur.region, cur.kind, cur.bank, cur.status].filter(Boolean).length}
+        active={[cur.q, cur.region, cur.kind, cur.bank, cur.status, cur.from || cur.to].filter(Boolean).length}
         onClear={() => {
-          setDr({ q: '', region: '', kind: '', bank: '', status: '' })
+          setDr({ q: '', region: '', kind: '', bank: '', status: '', from: '', to: '' })
           setSp({})
         }}
       >
         {selects.map((x) => (
           <Select key={x.key} label={x.label} value={dr[x.key]} options={x.options} onChange={(v) => setDr({ [x.key]: v })} />
         ))}
+        {/* mốc nhanh 7 ngày qua, 30 ngày qua... hoặc tự chọn 2 ngày */}
+        <DateRange label="Ngày đăng ký" from={dr.from} to={dr.to} onChange={setDr} />
       </Filters>
       <div className="card">
         {rows.length ? (
@@ -206,6 +208,7 @@ export default function CtvListPage() {
                   <th>Số điện thoại</th>
                   <th>Trạng thái</th>
                   <th>Địa chỉ</th>
+                  <th>Ngày đăng ký</th>
                   <th>Khu vực</th>
                   <th>Chức năng</th>
                   <th>Số tài khoản</th>
@@ -239,6 +242,7 @@ export default function CtvListPage() {
                       <td className="ctv-addr-col" title={r.address || ''}>
                         {r.address || <span className="muted">—</span>}
                       </td>
+                      <td className="nowrap">{vnDate(r.created_at) || '—'}</td>
                       <td className="nowrap">
                         {r.region ? (
                           <span title={r.region_auto ? 'Tự tính: tỉnh CTV chụp nhiều công trình nhất' : 'Admin chọn'}>

@@ -41,8 +41,8 @@ function Row({ k, on, count, onToggle }) {
   )
 }
 
-/** counts: { pending, shoot, dezon, ctvUpdate, ctvSales, ctvActive, ctvReg } */
-export function LayerPanel({ layers: L, set, counts }) {
+/** counts: { pending, shoot, dezon, ctvUpdate, ctvSales, ctvActive, ctvReg }; foldKey đổi: tự thu gọn (vd vừa tìm địa điểm) */
+export function LayerPanel({ layers: L, set, counts, foldKey = 0 }) {
   // thu gọn sẵn (không che bản đồ, góp ý 22/11/2026); mở / gọn nhớ theo trình duyệt
   const [open, setOpenState] = useState(() => {
     try {
@@ -51,6 +51,11 @@ export function LayerPanel({ layers: L, set, counts }) {
       return false
     }
   })
+  const [folded, setFolded] = useState(foldKey)
+  if (folded !== foldKey) {
+    setFolded(foldKey)
+    setOpenState(false)
+  }
   const setOpen = (v) => {
     setOpenState(v)
     try {

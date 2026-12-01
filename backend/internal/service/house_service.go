@@ -175,7 +175,9 @@ type OverviewQuery struct {
 	Province string `json:"province"`
 	From     string `json:"from"`
 	To       string `json:"to"`
-	Page     int    `json:"-"`
+	// ContractorKey: chỉ công trình của 1 nhà thầu (bản đồ; khoá như trang Nhà thầu, xem ContractorRow.Key)
+	ContractorKey string `json:"contractor_key,omitempty"`
+	Page          int    `json:"-"`
 }
 
 type Overview struct {
@@ -1630,6 +1632,14 @@ func dayStart(s string) *time.Time {
 		return nil
 	}
 	return &t
+}
+
+// DayRange: khoảng ngày [from, to] theo giờ Việt Nam -> [đầu ngày from, đầu ngày sau to). Ngày sai / trống: nil (không giới hạn).
+func DayRange(from, to string) (a, b *time.Time) {
+	if t := dayStart(to); t != nil {
+		b = ptr(t.AddDate(0, 0, 1))
+	}
+	return dayStart(from), b
 }
 
 func (s *houseService) Overview(ctx context.Context, q OverviewQuery) (*Overview, error) {

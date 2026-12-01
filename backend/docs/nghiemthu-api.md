@@ -168,7 +168,7 @@ với `Payout = {id, created_at, ref, house_count, total}`.
 |---|---|---|
 | PUT | `/houses/{id}/amount` | `{amount, reason}` (hồ sơ đã duyệt) → `{message}` |
 | GET | `/houses?status=&q=&ctv=&from=&to=&page=` | Tổng quan |
-| GET | `/ctvs?q=&page=` | Danh sách CTV |
+| GET | `/ctvs?q=&region=&kind=&bank=&status=&from=&to=&page=` | Danh sách CTV, mới đăng ký lên trước. `from`, `to`: ngày đăng ký (YYYY-MM-DD, giờ Việt Nam) |
 | GET | `/ctvs/{id}` | 1 CTV |
 | POST | `/ctvs/{id}/adjustments` | `{amount, reason}` → `{message}` |
 | DELETE | `/adjustments/{id}` | Xoá khoản chưa trả → `{message}` |
@@ -219,7 +219,9 @@ Trùng: app nhận `submitted: false` và câu báo "Chưa gửi được: công
 hồ sơ Messenger tự chuyển `tu_choi`, `dup_of` = hồ sơ gốc, `note` = lý do (admin Hoàn tác được nếu AI nhầm).
 `house` có thêm `source` (`app` | `inbox`), `dup_of`, `submitted_at`.
 
-### `GET /map?ctv=&status=&from=&to=` (admin, kế toán)
+### `GET /map?ctv=&contractor=&status=&from=&to=&province=` (admin, kế toán)
+`contractor`: khoá trang Nhà thầu (`key` của `/contractors`). Lọc theo `ctv` / `contractor` thì có thêm `no_pos`: công trình chưa có
+toạ độ (như `points`, `lat` / `lng` là null), và `contractor_name`. `points[].contractor_key`: khoá mở `/contractors/{key}`.
 `{ points: [{id, lat, lng, status, ctv_id, ctv_name, address, contractor, source, at}], ctvs: [{id, name, phone,
 total, recent, dups, inbox, last}], dup_days, filter }`. `total`: công trình đã gửi duyệt (không tính bị từ chối),
 `recent`: trong `dup_days` ngày, `dups`: bị tự từ chối vì chụp trùng, `inbox`: gửi qua Messenger.

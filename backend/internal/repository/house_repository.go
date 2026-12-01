@@ -37,22 +37,24 @@ type SiteCandidate struct {
 
 // MapPoint: 1 công trình trên bản đồ.
 type MapPoint struct {
-	ID         int64     `json:"id"`
-	Lat        float64   `json:"lat"`
-	Lng        float64   `json:"lng"`
-	Status     string    `json:"status"`
-	CTVID      int64     `json:"ctv_id"`
-	CTVName    string    `json:"ctv_name"`
-	Address    string    `json:"address"`
-	Contractor string    `json:"contractor"`
-	Stage      string    `json:"stage"` // giai đoạn thi công (nhãn trên thẻ)
-	Source     string    `json:"source"`
-	Province   string    `json:"province"`
-	Approx     bool      `json:"approx"` // vị trí gần đúng (tra từ địa chỉ)
-	At         time.Time `json:"at"`
-	LastAt     time.Time `json:"last_at"`  // lần chụp gần nhất ở công trình này (service điền)
-	VIP        bool      `json:"vip"`      // chụp công trình này đầu tiên (service điền)
-	CoverID    *int64    `json:"cover_id"` // hình đại diện: ảnh đầu của lần chụp gần nhất ở công trình (service điền)
+	ID         int64   `json:"id"`
+	Lat        float64 `json:"lat"`
+	Lng        float64 `json:"lng"`
+	Status     string  `json:"status"`
+	CTVID      int64   `json:"ctv_id"`
+	CTVName    string  `json:"ctv_name"`
+	Address    string  `json:"address"`
+	Contractor string  `json:"contractor"`
+	// ContractorKey: khoá trang Nhà thầu (/contractors/{key}); SQL trả khoá thô, service chuẩn hoá. Trống: chưa rõ nhà thầu
+	ContractorKey string    `json:"contractor_key,omitempty"`
+	Stage         string    `json:"stage"` // giai đoạn thi công (nhãn trên thẻ)
+	Source        string    `json:"source"`
+	Province      string    `json:"province"`
+	Approx        bool      `json:"approx"` // vị trí gần đúng (tra từ địa chỉ)
+	At            time.Time `json:"at"`
+	LastAt        time.Time `json:"last_at"`  // lần chụp gần nhất ở công trình này (service điền)
+	VIP           bool      `json:"vip"`      // chụp công trình này đầu tiên (service điền)
+	CoverID       *int64    `json:"cover_id"` // hình đại diện: ảnh đầu của lần chụp gần nhất ở công trình (service điền)
 }
 
 // CTVSites: số công trình 1 CTV đã chụp.
@@ -75,6 +77,8 @@ type HouseRepository interface {
 	MarkDuplicate(ctx context.Context, id, of int64, note string) error
 	CreateInbox(ctx context.Context, ctvID int64, extID string, created time.Time) (int64, bool, error)
 	MapPoints(ctx context.Context, f HouseFilter) ([]MapPoint, error)
+	// MapNoPos: hồ sơ đã gửi duyệt chưa có vị trí nào để ghim lên bản đồ (Lat, Lng bằng 0).
+	MapNoPos(ctx context.Context, f HouseFilter) ([]MapPoint, error)
 
 	// Trang sale (sale_repository.go): không CTV, không tiền.
 	SalePoints(ctx context.Context, f SaleFilter) ([]SalePoint, error)
@@ -482,10 +486,19 @@ func (r *houseRepository) CreateInbox(ctx context.Context, ctvID int64, extID st
 
 // MapPoints: hồ sơ đã gửi duyệt có toạ độ, hoặc có vị trí bản đồ (map_lat, xem migration 033).
 func (r *houseRepository) MapPoints(ctx context.Context, f HouseFilter) ([]MapPoint, error) {
+	return r.mapPoints(ctx, f, "COALESCE(h.lat, h.map_lat) IS NOT NULL AND COALESCE(h.lng, h.map_lng) IS NOT NULL")
+}
+
+func (r *houseRepository) MapNoPos(ctx context.Context, f HouseFilter) ([]MapPoint, error) {
+	return r.mapPoints(ctx, f, "(COALESCE(h.lat, h.map_lat) IS NULL OR COALESCE(h.lng, h.map_lng) IS NULL)")
+}
+
+func (r *houseRepository) mapPoints(ctx context.Context, f HouseFilter, pos string) ([]MapPoint, error) {
 	where, args := f.where(false)
-	rows, err := r.db.Query(ctx, `SELECT h.id, COALESCE(h.lat, h.map_lat), COALESCE(h.lng, h.map_lng), h.status, h.ctv_id, u.name, h.address, h.contractor_name, h.stage, h.source,
-		COALESCE(h.submitted_at, h.created_at), COALESCE(h.province, ''), (h.lat IS NULL AND h.map_src <> 'anh') `+houseFrom+`WHERE `+where+`
-		AND COALESCE(h.lat, h.map_lat) IS NOT NULL AND COALESCE(h.lng, h.map_lng) IS NOT NULL
+	rows, err := r.db.Query(ctx, `SELECT h.id, COALESCE(h.lat, h.map_lat, 0), COALESCE(h.lng, h.map_lng, 0), h.status, h.ctv_id, u.name, h.address, h.contractor_name, h.stage, h.source,
+		COALESCE(h.submitted_at, h.created_at), COALESCE(h.province, ''), (h.lat IS NULL AND h.map_src <> 'anh'),
+		CASE WHEN btrim(h.contractor_name) <> '' OR btrim(h.contractor_phone) <> '' THEN `+saleContractorKey+` ELSE '' END `+houseFrom+`WHERE `+where+`
+		AND `+pos+`
 		AND h.status <> 'nhap' ORDER BY h.id DESC LIMIT 20000`, args...)
 	if err != nil {
 		return nil, err
@@ -494,7 +507,7 @@ func (r *houseRepository) MapPoints(ctx context.Context, f HouseFilter) ([]MapPo
 	out := []MapPoint{}
 	for rows.Next() {
 		var p MapPoint
-		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Status, &p.CTVID, &p.CTVName, &p.Address, &p.Contractor, &p.Stage, &p.Source, &p.At, &p.Province, &p.Approx); err != nil {
+		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Status, &p.CTVID, &p.CTVName, &p.Address, &p.Contractor, &p.Stage, &p.Source, &p.At, &p.Province, &p.Approx, &p.ContractorKey); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

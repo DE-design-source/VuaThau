@@ -46,7 +46,7 @@ function CardImage({ id }) {
 /**
  * p: công trình; to: link trang chi tiết; tag: nhãn trên ảnh (giai đoạn); street / area: địa chỉ tách 2 dòng;
  * contractor; ctv: tên CTV; date: ngày chụp lần cuối; stale: quá hạn cần cập nhật; dist: khoảng cách (lọc quanh vị trí).
- * on: đang rê chuột (từ bản đồ); onHover(id|null); onLocate(): bay tới trên bản đồ.
+ * on: đang rê chuột (từ bản đồ); onHover(id|null); onLocate(): bay tới trên bản đồ (không có: ẩn nút ghim).
  * Khác: xem SiteCard bên dưới (id, img, href, dz, source cho thẻ Dezon).
  */
 
@@ -81,11 +81,13 @@ export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, st
         {/* góp ý 23/11/2026: nhãn thời gian (Hôm nay, Hôm qua...) góc trên trái, giai đoạn góc dưới trái */}
         {ago && <span className="ex-ago">{ago}</span>}
         {tag && <span className={`ex-badge ex-stage ${dz ? 'dz' : ''}`}>{tag}</span>}
-        <button type="button" className="ex-gmap" onClick={onLocate} title="Xem trên bản đồ" aria-label="Xem trên bản đồ">
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path d="M8 1a5 5 0 0 0-5 5c0 3.6 5 9 5 9s5-5.4 5-9a5 5 0 0 0-5-5zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" fill="currentColor" />
-          </svg>
-        </button>
+        {onLocate && (
+          <button type="button" className="ex-gmap" onClick={onLocate} title="Xem trên bản đồ" aria-label="Xem trên bản đồ">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path d="M8 1a5 5 0 0 0-5 5c0 3.6 5 9 5 9s5-5.4 5-9a5 5 0 0 0-5-5zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" fill="currentColor" />
+            </svg>
+          </button>
+        )}
       </div>
       <Go to={to} href={href} className="ex-info">
         <div className="ex-title">{street}</div>

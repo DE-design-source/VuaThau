@@ -19,12 +19,13 @@ export default function MapPage() {
   const [sp, setSp] = useSearchParams()
   const cur = {
     ctv: sp.get('ctv') || '',
+    contractor: sp.get('contractor') || '', // khoá nhà thầu (nút "Xem bản đồ" ở trang Nhà thầu)
     status: sp.get('status') || '',
     from: sp.get('from') || '',
     to: sp.get('to') || '',
     province: sp.get('province') || '',
   }
-  const { data: d, err, busy, reload } = usePage(() => mapApi.get(cur), [cur.ctv, cur.status, cur.from, cur.to, cur.province])
+  const { data: d, err, busy, reload } = usePage(() => mapApi.get(cur), [cur.ctv, cur.contractor, cur.status, cur.from, cur.to, cur.province])
   const dz = usePage(() => dezonApi.projects({ province: cur.province }), [cur.province]) // lỗi: bỏ qua, chỉ thiếu lớp Dezon
   const cfg = useCfg()
   // Cập nhật theo thời gian thực: tự tải lại mỗi LIVE_MS, đánh dấu công trình mới xuất hiện
@@ -63,12 +64,24 @@ export default function MapPage() {
   }
   if (!d) return <PageState err={err} retry={reload} />
   const points = d.points || []
+  const noPos = d.no_pos || []
   const ctvs = d.ctvs || []
   const provinces = d.provinces || []
   const statuses = cfg?.statuses || {}
   const name = Object.fromEntries(provinces.map((p) => [p.code, p.name]))
   const sum = (k) => ctvs.reduce((n, c) => n + (c[k] || 0), 0)
   const days = d.dup_days
+  // đang xem riêng 1 CTV / 1 nhà thầu: nhãn có nút bỏ lọc trên danh sách
+  const scopes = [
+    cur.contractor && { key: 'contractor', id: cur.contractor, label: 'Nhà thầu', name: (!busy && d.contractor_name) || 'đang chọn', onClear: () => set({ contractor: '' }) },
+    cur.ctv && {
+      key: 'ctv',
+      id: cur.ctv,
+      label: 'CTV',
+      name: (d.ctv_pins || []).find((c) => String(c.id) === cur.ctv)?.name || ctvs.find((c) => String(c.id) === cur.ctv)?.name || 'đang chọn',
+      onClear: () => set({ ctv: '' }),
+    },
+  ].filter(Boolean)
 
   const sel = (label, value, onChange, options) => (
     <Select label={label} value={value} onChange={onChange} options={options} />
@@ -127,16 +140,18 @@ export default function MapPage() {
   return (
     <Explorer
       points={points}
+      noPos={noPos}
+      scopes={scopes}
       provinces={provinces}
       staleDays={days}
       busy={busy}
       fresh={fresh}
-      dezon={cur.ctv || cur.status || cur.from || cur.to ? undefined : dz.data?.rows} // Dezon không thuộc bộ lọc CTV / trạng thái / ngày
-      fitKey={`${cur.ctv}|${cur.status}|${cur.from}|${cur.to}|${cur.province}`}
+      dezon={cur.ctv || cur.contractor || cur.status || cur.from || cur.to ? undefined : dz.data?.rows} // Dezon không thuộc bộ lọc CTV / nhà thầu / trạng thái / ngày
+      fitKey={`${cur.ctv}|${cur.contractor}|${cur.status}|${cur.from}|${cur.to}|${cur.province}`}
       selectedProvince={cur.province}
       onProvince={(code) => set({ province: code === cur.province ? '' : code })}
       filterPanel={filterPanel}
-      filterCount={[cur.from, cur.to, live, cur.ctv, cur.status].filter(Boolean).length}
+      filterCount={[cur.from, cur.to, live, cur.ctv, cur.contractor, cur.status].filter(Boolean).length}
       ctvPins={d.ctv_pins || []}
       customers={d.customers || []}
       selects={[
@@ -152,7 +167,7 @@ export default function MapPage() {
         },
       ]}
       pop={(p) =>
-        siteTip(p, { staleDays: days, prov: name[p.province], status: statuses[p.status]?.label, ctvLink: true }) +
+        siteTip(p, { staleDays: days, prov: name[p.province], status: statuses[p.status]?.label, ctvLink: true, ntLink: true }) +
         `<div class="site-pop-actions"><a href="/houses/${p.id}" data-to="/houses/${p.id}">Mở hồ sơ</a>` +
         `${gmapBtn(siteGmap(p))}</div>`
       }
@@ -160,7 +175,7 @@ export default function MapPage() {
       footer={
         <>
           <div className="kpis ex-kpis">
-            <Kpi label="Công trình" value={points.length} sub="theo bộ lọc" />
+            <Kpi label="Công trình" value={points.length + noPos.length} sub={noPos.length ? `${noPos.length} chưa có vị trí` : 'theo bộ lọc'} />
             <Kpi label="Cần cập nhật" value={points.filter((p) => isStale(p.last_at || p.at, days)).length} sub={`quá ${days} ngày`} />
             <Kpi label="Tỉnh, thành có công trình" value={`${provinces.filter((p) => p.total > 0).length}/34`} />
             <Kpi label="CTV đã chụp" value={ctvs.filter((c) => c.total > 0).length} />

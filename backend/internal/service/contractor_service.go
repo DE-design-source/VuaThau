@@ -106,6 +106,14 @@ func ntKey(phone string) string {
 	return d
 }
 
+// contractorKey: khoá SQL của nhóm nhà thầu từ ảnh CTV (SĐT chỉ số / "ten:<tên>") -> khoá trang Nhà thầu (ContractorRow.Key).
+func contractorKey(raw string) string {
+	if raw == "" || strings.HasPrefix(raw, "ten:") {
+		return raw
+	}
+	return ntKey(raw)
+}
+
 // SyncLark: 1 lượt đọc form đăng ký nhà thầu. Trả số dòng đã lưu.
 func (s *ContractorService) SyncLark(ctx context.Context) (int, error) {
 	if s.lark == nil {
@@ -264,10 +272,7 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 		order = append(order, k)
 	}
 	for _, p := range photo {
-		k := p.Key
-		if !strings.HasPrefix(k, "ten:") {
-			k = ntKey(k)
-		}
+		k := contractorKey(p.Key)
 		raw[k] = append(raw[k], p.Key)
 		r, ok := byKey[k]
 		if !ok {
