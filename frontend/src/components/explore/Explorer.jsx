@@ -13,6 +13,7 @@ import { CtvList, CustomerList, FilterBar, LayerPanel, Pill } from './layers'
 import { NO_CUS_FILTER, NO_P_FILTER, NO_V_FILTER, P_AGES, P_SORTS, V_SORTS, ctvKey, ctvProvinces, cusMatch, ctvVisible, facet, fold, ntName, pMatch, sortCtvs, sortCustomers, sortProjects, useLayers, vMatch } from '@/utils/mapLayers'
 
 const PAGE = 24
+const POINT_Q = /goo\.gl|google\.[a-z.]+\/maps|^\s*\(?-?\d{1,2}\.\d+\s*[,;\s]\s*-?\d{1,3}\.\d+/i // toạ độ / link Google Maps
 const NONE = []
 const SAME_SITE_M = 60 // công trình Dezon cách hồ sơ CTV dưới chừng này: coi là đã có CTV chụp, không hiện riêng
 
@@ -53,8 +54,10 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   const [layers, setLayers] = useLayers()
   const [tab, setTab] = useState('projects')
   const navigate = useNavigate()
-  // tìm nhanh trong danh sách (chỉ trang có lớp CTV): bỏ dấu, chữ thường
-  const q = layered ? fold(addr.trim()) : ''
+  const [near, setNear] = useState(null) // { name, lat, lng, radius }: công trình khách / vị trí đã tìm, chỉ công trình quanh đó
+  // tìm nhanh trong danh sách (chỉ trang có lớp CTV): bỏ dấu, chữ thường. Đã chọn vị trí (lọc theo bán kính) hoặc ô tìm là
+  // toạ độ / link Google Maps thì không lọc theo chữ nữa (chữ địa chỉ không có trong công trình nào -> danh sách trống)
+  const q = layered && !near && !POINT_Q.test(addr) ? fold(addr.trim()) : ''
   // bộ lọc tab Công trình (góp ý 23-24/11/2026): tỉnh thành (ô của thanh tìm), giai đoạn, lần chụp, ngày chụp, CTV
   const [pf, setPf] = useState(NO_P_FILTER)
   // Danh sách tính sẵn (useMemo): rê chuột (đổi active) không vẽ lại ghim, thẻ đang mở trên bản đồ không tự tắt (góp ý 23/11/2026)
@@ -73,7 +76,6 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   const [more, setMore] = useState({ key: fitKey, n: PAGE })
   const shown = more.key === fitKey ? more.n : PAGE
   const [open, setOpen] = useState(false)
-  const [near, setNear] = useState(null) // { name, lat, lng, radius }: chỉ công trình quanh vị trí đã tìm
   const pop$ = useRef(null)
   const [full, setFull] = useFullscreen() // bản đồ toàn màn hình
   const [fold$, setFold$] = useState(0) // tăng: thu gọn bảng Lớp bản đồ
@@ -218,7 +220,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
             <input
               value={addr}
               onChange={(e) => setAddr(e.target.value)}
-              placeholder={layered ? 'Tìm địa chỉ, công ty, nhà thầu, CTV, SĐT…' : 'Địa chỉ, công ty, nhà thầu, SĐT…'}
+              placeholder={layered ? 'Địa chỉ công trình khách, công ty, nhà thầu, CTV, SĐT, toạ độ / link Google Maps…' : 'Địa chỉ, công ty, nhà thầu, SĐT, toạ độ / link Google Maps…'}
               aria-label="Tìm địa chỉ, công ty, nhà thầu"
             />
           </label>
@@ -431,6 +433,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
             full={full}
             onFull={setFull}
             onPin={() => setFold$((n) => n + 1)}
+            near={near}
             pop={pop}
             staleDays={staleDays}
             active={active}

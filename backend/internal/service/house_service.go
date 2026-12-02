@@ -456,6 +456,14 @@ func (s *houseService) SearchPlace(ctx context.Context, u *model.User, q string)
 	if len([]rune(strings.TrimSpace(q))) < 2 {
 		return res, nil
 	}
+	// toạ độ / link Google Maps: đúng 1 điểm, không tìm theo chữ
+	if p, handled, err := s.pointPlace(ctx, q, true); handled {
+		if err != nil {
+			return nil, err
+		}
+		res.Places = []geo.Place{*p}
+		return res, nil
+	}
 	ctv := int64(0)
 	if u.Role == model.RoleCTV {
 		ctv = u.ID // CTV: chỉ công trình của mình

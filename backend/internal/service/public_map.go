@@ -109,6 +109,13 @@ func (s *houseService) PublicSearchPlace(ctx context.Context, q string) (*PlaceS
 	if len([]rune(strings.TrimSpace(q))) < 3 || s.geo == nil {
 		return res, nil
 	}
+	if p, handled, err := s.pointPlace(ctx, q, false); handled { // toạ độ / link Google Maps đủ (link rút gọn: cần đăng nhập)
+		if err != nil {
+			return nil, err
+		}
+		res.Places = []geo.Place{*p}
+		return res, nil
+	}
 	ps, err := s.geo.Search(ctx, q)
 	if err != nil {
 		return nil, fail(ErrUnavailable, "Chưa tìm được địa điểm, thử lại sau ít giây.")

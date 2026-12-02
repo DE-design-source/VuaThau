@@ -5113,3 +5113,33 @@ html.no-scroll body {
   color: #3f6e93;
   text-shadow: 0 0 3px #fff, 0 0 3px #fff;
 }
+/* công trình khách (góp ý a Tuấn 02/12/2026): ghim đỏ hình nhà, khoảng cách trong thẻ, menu chuột phải */
+.home-pin {
+  background: none;
+  border: 0;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.4));
+}
+.home-tip {
+  font-size: 12.5px;
+}
+.site-tip-dist {
+  margin: 4px 0 2px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 12.5px;
+}
+.site-tip-dist small {
+  display: block;
+  margin-top: 2px;
+  color: #7f1d1d;
+  font-size: 11.5px;
+}
+.pick-pop .leaflet-popup-content {
+  margin: 10px 12px;
+}
+.pick-box small {
+  margin-top: 6px;
+  text-align: center;
+}

@@ -12,7 +12,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { maplibreGL } from '@maplibre/maplibre-gl-leaflet'
 import MapSearch from '@/components/MapSearch'
 import { dezonTip, fillCover, stageLabel } from '@/utils/siteTip'
-import { esc, hsId, isStale } from '@/utils/format'
+import { distM, distText, esc, hsId, isStale } from '@/utils/format'
 import { ctvBadge, cusBadge } from './pins'
 
 const VN_CENTER = [16.0, 106.2]
@@ -69,6 +69,9 @@ function hoverPop(mk, html, opts, st) {
     if (keep) {
       st.pinned = mk
       st.onPin?.() // bấm ghim: thu gọn bảng Lớp bản đồ để thẻ không bị che (góp ý 01/12/2026)
+      // chừa đủ chỗ dưới các bảng nổi đang mở (vd hộp Công trình khách cao ~290px), không chỉ bảng Lớp bản đồ thu gọn
+      const top = Math.max(PAD_TL[1], (st.floatH?.() || 0) + 12)
+      pop.options.autoPanPaddingTopLeft = [PAD_TL[0], top]
     }
     if (!mk.isPopupOpen()) mk.openPopup()
   }
@@ -88,6 +91,7 @@ function hoverPop(mk, html, opts, st) {
   })
   mk.on('popupopen', () => {
     const el = pop.getElement()
+    st.onOpen?.(mk, el) // ghi khoảng cách tới công trình khách (nếu đang chọn)
     if (el && !el.dataset.hover) {
       el.dataset.hover = '1'
       el.addEventListener('mouseenter', stop)
@@ -172,7 +176,7 @@ const FullControl = L.Control.extend({
  * search: tay cầm (useRef) để thanh tìm phía trên trang gọi search.current.find(chữ).
  * full, onFull(bật): bản đồ toàn màn hình. busy: đang tải dữ liệu theo bộ lọc mới (chờ xong mới canh khung).
  */
-export default function SiteMap({ onPin, full = false, onFull, busy = false, points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, search, onPlace, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
+export default function SiteMap({ near, onPin, full = false, onFull, busy = false, points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, search, onPlace, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
   const cusLayer = useRef(null) // lớp khách hàng (ghim tròn đỏ chữ KH)
   const ctvLayer = useRef(null) // lớp cộng tác viên (ghim tròn chữ CTV / SALE, nằm trên ghim công trình)
   const el = useRef(null)
@@ -189,6 +193,38 @@ export default function SiteMap({ onPin, full = false, onFull, busy = false, poi
   const fullCtl = useRef(null)
   const toggleFull = useRef(null)
   const isFull = useRef(full)
+  const floatRef = useRef(null) // khung các bảng nổi trên bản đồ (Lớp bản đồ, hộp tìm / Công trình khách)
+  const nearRef = useRef(near) // công trình khách đang chọn (MapSearch): { name, lat, lng, radius }
+  const ptsRef = useRef(points)
+  /**
+   * Góp ý a Tuấn 02/12/2026: rê chuột lên công trình / nhà thầu thì thẻ ghi cách công trình khách bao xa.
+   * Thẻ công trình có nhà thầu: thêm công trình gần nhất của nhà thầu đó (trong các công trình đang hiện).
+   */
+  const addDist = (mk, el) => {
+    const n = nearRef.current
+    const body = el?.querySelector('.site-tip-body')
+    if (!body) return
+    body.querySelector('.site-tip-dist')?.remove()
+    if (!n) return
+    const at = mk.getLatLng()
+    const d = distM(n.lat, n.lng, at.lat, at.lng)
+    const row = document.createElement('div')
+    row.className = 'site-tip-dist'
+    let html = `Cách công trình khách <b>${distText(d)}</b>`
+    const ck = mk.vtContractor
+    if (ck) {
+      let best = null
+      for (const p of ptsRef.current || []) {
+        if (p.contractor_key !== ck) continue
+        const m = distM(n.lat, n.lng, p.lat, p.lng)
+        if (!best || m < best.m) best = { m, p }
+      }
+      if (best && best.p.lat !== at.lat && best.m < d)
+        html += `<small>Nhà thầu này có công trình gần khách nhất: <b>${distText(best.m)}</b> (${esc(best.p.address || hsId(best.p.id))})</small>`
+    }
+    row.innerHTML = html
+    body.querySelector('.site-tip-top')?.after(row)
+  }
   const [geo, setGeo] = useState(null)
   const navigate = useNavigate()
   const getMap = useCallback(() => map.current, [])
@@ -199,6 +235,10 @@ export default function SiteMap({ onPin, full = false, onFull, busy = false, poi
     toggleFull.current = () => onFull?.(!full)
     isFull.current = full
     st.current.onPin = onPin
+    nearRef.current = near
+    ptsRef.current = points
+    st.current.onOpen = addDist
+    st.current.floatH = () => floatRef.current?.offsetHeight || 0
   })
 
   useEffect(() => {
@@ -376,6 +416,7 @@ export default function SiteMap({ onPin, full = false, onFull, busy = false, poi
         popupAnchor: anchor.current,
       })
       const mk = L.marker([p.lat, p.lng], { icon, riseOnHover: true, keyboard: false })
+      mk.vtContractor = p.contractor_key || ''
       if (pop) {
         hoverPop(mk, pop(p), { className: 'site-pop', minWidth: 260, maxWidth: 260, autoPanPadding: PAD, autoPanPaddingTopLeft: PAD_TL }, st.current)
         if (p.cover_id) mk.on('popupopen', (e) => fillCover(e.popup.getElement(), p.cover_id))
@@ -506,7 +547,7 @@ export default function SiteMap({ onPin, full = false, onFull, busy = false, poi
     <div className="site-map-wrap">
       <div ref={el} className="site-map" role="region" aria-label="Bản đồ công trình" />
       {/* 2 bảng nổi xếp cạnh nhau, thiếu chỗ thì xuống dòng: không đè lên nhau (góp ý 01/12/2026) */}
-      <div className="map-float">
+      <div className="map-float" ref={floatRef}>
         {overlay}
         <MapSearch getMap={getMap} points={points} staleDays={staleDays} handle={search} onPlace={onPlace} />
       </div>
