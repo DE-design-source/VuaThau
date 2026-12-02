@@ -974,7 +974,7 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	}
 	valid := FillProblems(ps, s.now())
 	miss := []string{}
-	for _, it := range Checklist(h, valid, st.MinPhotos) {
+	for _, it := range Checklist(h, valid, SubmitMinPhotos) {
 		if !it.OK {
 			miss = append(miss, it.Message)
 		}
@@ -1085,7 +1085,7 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64) (*Ho
 	if d.Journal, err = s.journal(ctx, u, h, st.DupRadiusM); err != nil {
 		return nil, err
 	}
-	d.Checklist = Checklist(h, valid, st.MinPhotos)
+	d.Checklist = Checklist(h, valid, SubmitMinPhotos)
 	for _, it := range d.Checklist {
 		if it.OK {
 			continue

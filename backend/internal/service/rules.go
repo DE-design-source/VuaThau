@@ -23,6 +23,8 @@ const (
 	ListLimit     = 200
 	MaxReasonLen  = 500
 	MaxAddressLen = 300
+	// SubmitMinPhotos: số ảnh đạt tối thiểu để gửi duyệt. Tiền vẫn theo Settings.MinPhotos (dưới mức đó: 0đ).
+	SubmitMinPhotos = 1
 )
 
 // VN: múi giờ Việt Nam, dùng cho ngày giờ chụp và báo cáo.
@@ -136,9 +138,6 @@ func PhotoProblems(p *model.Photo, now time.Time) []string {
 	}
 	if p.Lat == nil && strings.TrimSpace(p.Address) == "" {
 		out = append(out, "Không có vị trí")
-	}
-	if p.IsSite != nil && !*p.IsSite {
-		out = append(out, "Không thấy công trình đang xây")
 	}
 	return out
 }
