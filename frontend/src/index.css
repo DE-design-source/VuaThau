@@ -2193,10 +2193,11 @@ details summary {
   font-weight: 600;
 }
 /* bản đồ bên phải: đứng yên khi cuộn danh sách */
+/* sticky dưới thanh đầu trang cố định (--top-h), không chui xuống dưới nó (góp ý 01/12/2026) */
 .ex-map {
   position: sticky;
-  top: 16px;
-  height: calc(100vh - 110px);
+  top: calc(var(--top-h) + 12px);
+  height: calc(100vh - var(--top-h) - 24px);
   min-height: 460px;
   border-radius: 16px;
   overflow: hidden;
@@ -4635,18 +4636,20 @@ button.site-tip-ctv {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 220px;
+  min-width: 340px; /* góp ý 01/12/2026: nới rộng cột tên nhà thầu */
 }
 .nt-who small {
   display: block;
   font-size: 11.5px;
 }
+/* tên dài: xuống tối đa 2 dòng thay vì cắt "..." sau ~30 ký tự; rê chuột xem đủ tên */
 .nt-name {
-  display: block;
-  max-width: 280px;
-  white-space: nowrap;
+  display: -webkit-box;
+  max-width: 440px;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
 }
 .nt-av {
   flex: none;
@@ -5007,4 +5010,106 @@ html.no-scroll body {
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+/* ---------- Góp ý 01/12/2026 (bản Mai) ---------- */
+/* cuộn chuột trên bản đồ: gợi ý giữ Ctrl / bấm vào bản đồ để phóng */
+.wheel-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 700;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(11 31 58 / 0.45);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.wheel-hint.on {
+  opacity: 1;
+}
+/* hồ sơ chờ duyệt đã lên bản đồ: ghim viền đứt, chấm giữa tối; nhãn trên thẻ ảnh và trong thẻ bản đồ */
+.site-pin.wait path,
+.pin-mark.wait path {
+  stroke: #0b1f3a;
+  stroke-width: 2.4;
+  stroke-dasharray: 4 3;
+}
+.site-pin.wait circle,
+.pin-mark.wait circle {
+  fill: #0b1f3a;
+}
+.ex-wait {
+  position: absolute;
+  top: 10px;
+  right: 46px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #0b1f3a;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.wait-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #0b1f3a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+/* ô số liệu dưới danh sách: lưới đều 3 cột (màn hẹp 2), dấu ? xem định nghĩa */
+.ex-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .ex-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.kpi-hint {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.6;
+  cursor: help;
+}
+/* nút Bộ lọc khác nằm trong hàng ô lọc: cùng cỡ ô viên thuốc, bảng mở sang phải */
+.ex-filters .ex-filter-btn {
+  height: 34px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  gap: 6px;
+}
+.ex-filters .ex-filter-pop {
+  left: 0;
+  right: auto;
+}
+/* nhãn Hoàng Sa, Trường Sa (utils/vnBounds.js addIslandLabels) */
+.vn-island {
+  background: none;
+  border: 0;
+}
+.vn-island span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: #3f6e93;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff;
 }

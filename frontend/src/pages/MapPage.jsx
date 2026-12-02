@@ -69,7 +69,6 @@ export default function MapPage() {
   const provinces = d.provinces || []
   const statuses = cfg?.statuses || {}
   const name = Object.fromEntries(provinces.map((p) => [p.code, p.name]))
-  const sum = (k) => ctvs.reduce((n, c) => n + (c[k] || 0), 0)
   const days = d.dup_days
   // đang xem riêng 1 CTV / 1 nhà thầu: nhãn có nút bỏ lọc trên danh sách
   const scopes = [
@@ -172,19 +171,49 @@ export default function MapPage() {
         `${gmapBtn(siteGmap(p))}</div>`
       }
       card={(p) => cardProps(p, { to: `/houses/${p.id}`, prov: name[p.province], staleDays: days, fresh })}
-      footer={
+      footer={({ sites, dezon, total }) => {
+        // Mọi số dưới đây đếm từ đúng danh sách đang hiện (tab Công trình, sau ô tìm + ô lọc), góp ý 01/12/2026:
+        // trước đây ô số liệu lấy số toàn hệ thống / số hồ sơ nên lệch với tab và không đổi khi tìm.
+        const stale = sites.filter((p) => isStale(p.last_at || p.at, days)).length
+        const byCtv = new Map()
+        for (const p of sites) {
+          if (!p.ctv_id) continue
+          const r = byCtv.get(p.ctv_id) || { id: p.ctv_id, name: p.ctv_name, total: 0, recent: 0 }
+          r.total++
+          if (!isStale(p.last_at || p.at, days)) r.recent++
+          byCtv.set(p.ctv_id, r)
+        }
+        const info = new Map(ctvs.map((c) => [c.id, c]))
+        const rowsCtv = [...byCtv.values()]
+          .map((r) => ({ ...info.get(r.id), ...r, name: info.get(r.id)?.name || r.name }))
+          .sort((a, b) => b.total - a.total || (a.name || '').localeCompare(b.name || '', 'vi'))
+        const dups = rowsCtv.reduce((n, c) => n + (c.dups || 0), 0)
+        const provN = new Set(sites.map((p) => p.province).filter(Boolean)).size
+        const noPosN = sites.filter((p) => p.lat == null).length
+        return (
         <>
           <div className="kpis ex-kpis">
-            <Kpi label="Công trình" value={points.length + noPos.length} sub={noPos.length ? `${noPos.length} chưa có vị trí` : 'theo bộ lọc'} />
-            <Kpi label="Cần cập nhật" value={points.filter((p) => isStale(p.last_at || p.at, days)).length} sub={`quá ${days} ngày`} />
-            <Kpi label="Tỉnh, thành có công trình" value={`${provinces.filter((p) => p.total > 0).length}/34`} />
-            <Kpi label="CTV đã chụp" value={ctvs.filter((c) => c.total > 0).length} />
-            <Kpi label={`Chụp trong ${days} ngày`} value={sum('recent')} />
-            <Kpi label="Bị chặn vì chụp trùng" value={sum('dups')} tone={sum('dups') ? 'bad' : undefined} />
+            <Kpi
+              label="Công trình"
+              value={total}
+              sub={[dezon && `${dezon} Dezon`, noPosN && `${noPosN} chưa có vị trí`].filter(Boolean).join(' · ') || 'đang hiện trong danh sách'}
+              hint="Số công trình đang hiện ở tab Công trình (theo ô tìm và bộ lọc), gồm cả công trình Dezon chưa CTV nào chụp."
+            />
+            <Kpi label="Cần cập nhật" value={stale} sub={`quá ${days} ngày`} hint={`Công trình CTV chụp lần cuối đã quá ${days} ngày (ghim xanh lá).`} />
+            <Kpi label={`Chụp trong ${days} ngày`} value={sites.length - stale} sub="chưa tới lúc chụp lại" hint={`Công trình có lần chụp gần nhất trong ${days} ngày qua (ghim vàng).`} />
+            <Kpi label="Tỉnh, thành có công trình" value={`${provN}/34`} hint="Số tỉnh, thành (34 tỉnh từ 1/7/2025) có ít nhất 1 công trình CTV chụp trong danh sách đang hiện." />
+            <Kpi label="CTV đã chụp" value={rowsCtv.length} hint="Số cộng tác viên có công trình trong danh sách đang hiện (bằng số dòng của Thống kê theo cộng tác viên)." />
+            <Kpi
+              label="Bị chặn vì chụp trùng"
+              value={dups}
+              tone={dups ? 'bad' : undefined}
+              sub="của các CTV trên"
+              hint="Tổng hồ sơ bị từ chối vì trùng công trình đã có, của các CTV đang hiện (tính mọi thời gian)."
+            />
           </div>
-          {ctvs.length > 0 && (
+          {rowsCtv.length > 0 && (
             <details className="card ex-stats">
-              <summary>Thống kê theo cộng tác viên ({ctvs.length})</summary>
+              <summary>Thống kê theo cộng tác viên ({rowsCtv.length})</summary>
               <table className="table">
                 <thead>
                   <tr>
@@ -195,7 +224,7 @@ export default function MapPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ctvs.map((c) => (
+                  {rowsCtv.map((c) => (
                     <tr
                       key={c.id}
                       className={String(c.id) === cur.ctv ? 'row-active' : ''}
@@ -221,7 +250,8 @@ export default function MapPage() {
             </details>
           )}
         </>
-      }
+        )
+      }}
     />
   )
 }

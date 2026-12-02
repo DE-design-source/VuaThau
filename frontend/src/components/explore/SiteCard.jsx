@@ -80,6 +80,8 @@ export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, st
         </Go>
         {/* góp ý 23/11/2026: nhãn thời gian (Hôm nay, Hôm qua...) góc trên trái, giai đoạn góc dưới trái */}
         {ago && <span className="ex-ago">{ago}</span>}
+        {/* hồ sơ chưa duyệt nhưng đã lên bản đồ: gắn nhãn để phân biệt (góp ý 01/12/2026) */}
+        {p?.status === 'cho_duyet' && <span className="ex-wait">Chờ duyệt</span>}
         {tag && <span className={`ex-badge ex-stage ${dz ? 'dz' : ''}`}>{tag}</span>}
         {onLocate && (
           <button type="button" className="ex-gmap" onClick={onLocate} title="Xem trên bản đồ" aria-label="Xem trên bản đồ">

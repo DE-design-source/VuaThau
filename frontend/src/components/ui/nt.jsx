@@ -55,10 +55,18 @@ export function PageHead({ title, sub, children }) {
   )
 }
 
-export function Kpi({ label, value, sub, tone }) {
+/** hint: định nghĩa chỉ số, hiện khi rê chuột / chạm vào ô (dấu "?" cạnh tên) */
+export function Kpi({ label, value, sub, tone, hint }) {
   return (
-    <div className={`kpi ${tone ? `kpi-${tone}` : ''}`}>
-      <span className="kpi-label">{label}</span>
+    <div className={`kpi ${tone ? `kpi-${tone}` : ''}`} title={hint || undefined}>
+      <span className="kpi-label">
+        {label}
+        {hint && (
+          <span className="kpi-hint" aria-label={hint} tabIndex={0}>
+            ?
+          </span>
+        )}
+      </span>
       <strong className="mono">{value}</strong>
       {sub && <small className="muted">{sub}</small>}
     </div>

@@ -42,12 +42,13 @@ export function siteTip(p, { staleDays = 30, prov = '', status = '', ctvLink = f
         : '') +
     `<div class="site-tip-body">` +
     `<div class="site-tip-top"><span class="mono">${hsId(p.id)}</span>${p.vip ? ' <span class="vip-tag">VIP</span>' : ''}` +
-    `${status ? ` · ${esc(status)}` : ''}</div>` +
+    `${status ? (p.status === 'cho_duyet' ? ` <span class="wait-tag">${esc(status)}</span>` : ` · ${esc(status)}`) : ''}</div>` +
     `<b class="site-tip-addr">${esc(p.address || '(chưa có địa chỉ)')}</b>` +
     row('Tỉnh', prov) +
-    // nút thay cho link: khoá nhà thầu là SĐT / tên, không để lộ ở thanh trạng thái khi đang ẩn thông tin
+    // nút thay cho link: khoá nhà thầu là SĐT / tên, không để lộ ở thanh trạng thái khi đang ẩn thông tin.
+    // data-new: mở trang nhà thầu ở tab mới, bản đồ đang xem giữ nguyên (góp ý 01/12/2026)
     (ntLink && p.contractor_key
-      ? `<div class="site-tip-row"><span>Nhà thầu</span><button type="button" class="site-tip-ctv" title="Xem chi tiết nhà thầu" data-to="/contractors/${esc(encodeURIComponent(p.contractor_key))}">${esc(p.contractor || 'Xem chi tiết')}</button></div>`
+      ? `<div class="site-tip-row"><span>Nhà thầu</span><button type="button" class="site-tip-ctv" title="Xem chi tiết nhà thầu (mở tab mới)" data-new="1" data-to="/contractors/${esc(encodeURIComponent(p.contractor_key))}">${esc(p.contractor || 'Xem chi tiết')}</button></div>`
       : row('Nhà thầu', p.contractor)) +
     row('Giai đoạn', p.stage) +
     (p.approx ? '<div class="site-tip-approx">Vị trí gần đúng, tra từ địa chỉ</div>' : '') +

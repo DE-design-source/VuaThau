@@ -222,24 +222,16 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
               aria-label="Tìm địa chỉ, công ty, nhà thầu"
             />
           </label>
-          {selects.map((s) => (
-            <Select key={s.key} variant="seg" className="ex-seg" label={s.label} value={s.value} onChange={s.onChange} options={s.options} />
-          ))}
+          {/* ô Tỉnh thành chỉ còn 1 chỗ: hàng lọc dưới (góp ý 01/12/2026: 2 ô tỉnh trùng nhau) */}
+          {selects
+            .filter((s) => s.key !== 'province')
+            .map((s) => (
+              <Select key={s.key} variant="seg" className="ex-seg" label={s.label} value={s.value} onChange={s.onChange} options={s.options} />
+            ))}
           <button className="ex-go" type="submit">
             <Icon name="search" size={18} /> Tìm kiếm
           </button>
         </form>
-        {filterPanel && (
-          <div className="ex-filter" ref={pop$}>
-            <button type="button" className={`ex-filter-btn ${filterCount ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                <path d="M3 6h18v2H3zm4 5h10v2H7zm3 5h4v2h-4z" fill="currentColor" />
-              </svg>
-              Bộ lọc{filterCount ? <b>{filterCount}</b> : null}
-            </button>
-            {open && <div className="ex-filter-pop">{filterPanel}</div>}
-          </div>
-        )}
       </div>
 
       <div className="ex-body">
@@ -319,13 +311,25 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
               if (provSel?.value) provSel.onChange('')
             }}
           >
-            {provSel && <Pill label="Tỉnh thành" value={provSel.value} options={provSel.options.filter((o) => o.value)} onChange={provSel.onChange} />}
+            {provSel && <Pill label="Tỉnh thành" value={provSel.value} options={provSel.options.filter((o) => o.value)} onChange={provSel.onChange} all="Cả nước" />}
             <Pill label="Giai đoạn" value={pf.stage} options={stageOpts} onChange={(v) => setPf({ ...pf, stage: v })} />
             <Pill label="Lần chụp" value={pf.shot} options={shotOpts} onChange={(v) => setPf({ ...pf, shot: v })} />
             <Pill label="Ngày chụp" value={pf.age} options={P_AGES} onChange={(v) => setPf({ ...pf, age: v })} />
             {layered && <Pill label="CTV" value={pf.ctv} options={ctvOpts} onChange={(v) => setPf({ ...pf, ctv: v })} />}
             <Pill label="Nhà thầu" value={pf.nt} options={ntOpts} onChange={(v) => setPf({ ...pf, nt: v })} />
             <Pill label="Sắp xếp" value={pf.sort} options={P_SORTS} onChange={(v) => setPf({ ...pf, sort: v })} all="Mới chụp nhất" />
+            {/* nút Bộ lọc (CTV, trạng thái, thời gian thực, khoảng ngày) nằm chung hàng lọc */}
+            {filterPanel && (
+              <div className="ex-filter" ref={pop$}>
+                <button type="button" className={`ex-filter-btn ${filterCount ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+                  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                    <path d="M3 6h18v2H3zm4 5h10v2H7zm3 5h4v2h-4z" fill="currentColor" />
+                  </svg>
+                  Bộ lọc khác{filterCount ? <b>{filterCount}</b> : null}
+                </button>
+                {open && <div className="ex-filter-pop">{filterPanel}</div>}
+              </div>
+            )}
           </FilterBar>
           {scopes.length > 0 && (
             <div className="ex-scopes">
@@ -373,6 +377,11 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
               <span className="ex-key" title={`CTV chụp đã quá ${staleDays} ngày`}>
                 <PinMark kind="stale" /> Cần chụp
               </span>
+              {points.some((p) => p.status === 'cho_duyet') && (
+                <span className="ex-key" title="Hồ sơ CTV gửi, admin chưa duyệt">
+                  <PinMark kind="wait" /> Chờ duyệt
+                </span>
+              )}
               {dz.length > 0 && (
                 <span className="ex-key" title="Công trình nhà thầu đăng trên dezon.vn, chưa CTV nào chụp">
                   <PinMark kind="dz" /> Dezon ({dz.length})
@@ -406,7 +415,8 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
               </button>
             </div>
           )}
-          {footer}
+          {/* footer(…) nhận đúng danh sách đang hiện (sau ô tìm, ô lọc, lọc vị trí): số liệu cùng 1 nguồn với tab (góp ý 01/12/2026) */}
+          {typeof footer === 'function' ? footer({ sites: rows.filter((it) => !it.d).map((it) => it.p), dezon: rows.filter((it) => it.d).length, total: rows.length }) : footer}
             </>
           )}
         </section>
@@ -420,6 +430,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
             busy={busy}
             full={full}
             onFull={setFull}
+            onPin={() => setFold$((n) => n + 1)}
             pop={pop}
             staleDays={staleDays}
             active={active}

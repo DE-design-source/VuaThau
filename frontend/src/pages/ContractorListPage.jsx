@@ -78,7 +78,7 @@ export default function ContractorListPage() {
         </Button>
         {d.form_url && (
           <a className="btn nt-add" href={d.form_url} target="_blank" rel="noreferrer">
-            + Thêm nhà thầu
+            + Đăng ký nhà thầu
           </a>
         )}
       </PageHead>
@@ -133,7 +133,9 @@ export default function ContractorListPage() {
                     <span className="nt-who">
                       <span className={`nt-av ${r.status === 'Đã xác minh' ? 'on' : ''}`}>{initials(r.name)}</span>
                       <span>
-                        <b className="nt-name">{r.name || r.phone || 'Chưa rõ tên'}</b>
+                        <b className="nt-name" title={r.name || undefined}>
+                          {r.name || r.phone || 'Chưa rõ tên'}
+                        </b>
                         <small className="muted">
                           {r.kind || (r.registered ? 'Đăng ký' : 'Từ ảnh CTV')} · {r.registered ? `Tham gia ${month(r.joined)}` : `Chụp từ ${vnDate(r.joined)}`}
                         </small>

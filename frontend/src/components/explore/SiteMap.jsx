@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import { stepWheelZoom } from '@/utils/wheelZoom'
-import { VN_MAINLAND, VN_MAP_OPTIONS, lockVietnam, onlyVietnamLabels } from '@/utils/vnBounds'
+import { VN_MAINLAND, VN_MAP_OPTIONS, addIslandLabels, lockVietnam, onlyVietnamLabels } from '@/utils/vnBounds'
 import 'leaflet/dist/leaflet.css'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { maplibreGL } from '@maplibre/maplibre-gl-leaflet'
@@ -44,6 +44,9 @@ const PIN =
   '<path d="M16 1.5C8.3 1.5 2 7.7 2 15.4 2 25.8 16 40.5 16 40.5S30 25.8 30 15.4C30 7.7 23.7 1.5 16 1.5z" fill="currentColor" stroke="rgba(0,0,0,.28)" stroke-width="1.4"/>' +
   '<circle cx="16" cy="15.4" r="6.2" fill="#fff"/></svg>'
 
+// Kéo bản đồ khi mở thẻ: chừa góc trên trái cho bảng Lớp bản đồ đã thu gọn (cao ~44px + lề 12px), thẻ nằm trọn vùng trống
+const PAD = [24, 24]
+const PAD_TL = [24, 72]
 const HOVER_MS = 150 // rê chuột ngang qua ghim: chờ chút mới mở thẻ (đỡ nháy khi lướt qua nhiều ghim)
 const LEAVE_MS = 450 // rời ghim / thẻ: chờ chừng này mới đóng, đủ thời gian rê chuột từ ghim lên thẻ
 
@@ -63,7 +66,10 @@ function hoverPop(mk, html, opts, st) {
   const show = (keep) => {
     stop()
     pop.options.autoPan = keep // mở do rê chuột: không kéo bản đồ (ghim chạy khỏi chuột)
-    if (keep) st.pinned = mk
+    if (keep) {
+      st.pinned = mk
+      st.onPin?.() // bấm ghim: thu gọn bảng Lớp bản đồ để thẻ không bị che (góp ý 01/12/2026)
+    }
     if (!mk.isPopupOpen()) mk.openPopup()
   }
   const leave = () => {
@@ -166,7 +172,7 @@ const FullControl = L.Control.extend({
  * search: tay cầm (useRef) để thanh tìm phía trên trang gọi search.current.find(chữ).
  * full, onFull(bật): bản đồ toàn màn hình. busy: đang tải dữ liệu theo bộ lọc mới (chờ xong mới canh khung).
  */
-export default function SiteMap({ full = false, onFull, busy = false, points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, search, onPlace, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
+export default function SiteMap({ onPin, full = false, onFull, busy = false, points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, search, onPlace, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
   const cusLayer = useRef(null) // lớp khách hàng (ghim tròn đỏ chữ KH)
   const ctvLayer = useRef(null) // lớp cộng tác viên (ghim tròn chữ CTV / SALE, nằm trên ghim công trình)
   const el = useRef(null)
@@ -182,6 +188,7 @@ export default function SiteMap({ full = false, onFull, busy = false, points, pr
   const hover = useRef(onHover)
   const fullCtl = useRef(null)
   const toggleFull = useRef(null)
+  const isFull = useRef(full)
   const [geo, setGeo] = useState(null)
   const navigate = useNavigate()
   const getMap = useCallback(() => map.current, [])
@@ -190,6 +197,8 @@ export default function SiteMap({ full = false, onFull, busy = false, points, pr
     onProv.current = onProvince
     hover.current = onHover
     toggleFull.current = () => onFull?.(!full)
+    isFull.current = full
+    st.current.onPin = onPin
   })
 
   useEffect(() => {
@@ -203,9 +212,11 @@ export default function SiteMap({ full = false, onFull, busy = false, points, pr
   useEffect(() => {
     const m = L.map(el.current, { zoomControl: false, maxZoom: 19, ...VN_MAP_OPTIONS }).setView(VN_CENTER, 6)
     lockVietnam(m)
+    addIslandLabels(L, m) // nhãn QĐ. Hoàng Sa, QĐ. Trường Sa (Việt Nam)
     L.control.zoom({ position: 'topright' }).addTo(m)
     fullCtl.current = new FullControl({ onClick: () => toggleFull.current?.() }).addTo(m)
-    stepWheelZoom(m) // mỗi lần cuộn chuột chỉ 1 mức zoom
+    // mỗi lần cuộn chuột chỉ 1 mức zoom; cuộn thường thì trang cuộn (giữ Ctrl / bấm vào bản đồ / toàn màn hình mới phóng)
+    const unWheel = stepWheelZoom(m, { gesture: true, active: () => isFull.current })
     // Nền vector: Vietmap nếu máy chủ có key (pickBasemap), không thì OpenFreeMap tô lại màu (/map-style.json, cùng file với app CTV).
     // Máy không vẽ được (không có WebGL) hoặc tải kiểu lỗi: quay về nền OSM qua máy chủ mình (/tiles).
     const osm = () =>
@@ -287,6 +298,10 @@ export default function SiteMap({ full = false, onFull, busy = false, points, pr
       const a = e.target.closest('[data-to]')
       if (a) {
         e.preventDefault()
+        if (a.dataset.new) {
+          window.open(a.dataset.to, '_blank', 'noopener')
+          return
+        }
         // đổi bộ lọc ngay trên bản đồ (vd Công trình của CTV): đóng thẻ, không thì thẻ cũ mở lại che bản đồ
         if (new URL(a.dataset.to, location.origin).pathname === location.pathname) m.closePopup()
         navigate(a.dataset.to)
@@ -296,6 +311,7 @@ export default function SiteMap({ full = false, onFull, busy = false, points, pr
     node.addEventListener('click', onClick)
     return () => {
       gone = true
+      unWheel()
       node.removeEventListener('click', onClick)
       m.remove()
     }
@@ -351,16 +367,17 @@ export default function SiteMap({ full = false, onFull, busy = false, points, pr
     for (const p of points) {
       // bản free (ageColors, góp ý 23/11/2026): vàng trong staleDays ngày, xanh lá quá staleDays, xanh dương quá 2 lần (2 tháng)
       const old = ageColors && isStale(p.last_at || p.at, staleDays * 2)
-      const cls = ['site-pin', old ? 'old' : isStale(p.last_at || p.at, staleDays) ? 'stale' : '', fresh?.has(p.id) ? 'new' : ''].join(' ')
+      const wait = p.status === 'cho_duyet' // chưa duyệt: ghim viền đứt + chấm tối (góp ý 01/12/2026)
+      const cls = ['site-pin', old ? 'old' : isStale(p.last_at || p.at, staleDays) ? 'stale' : '', fresh?.has(p.id) ? 'new' : '', wait ? 'wait' : ''].join(' ')
       const icon = L.divIcon({
         className: 'site-pin-icon',
-        html: `<span class="${cls}" role="img" aria-label="${hsId(p.id)} ${esc(stageLabel(p.stage))}">${PIN}</span>`,
+        html: `<span class="${cls}" role="img" aria-label="${hsId(p.id)} ${esc(stageLabel(p.stage))}${wait ? ' · Chờ duyệt' : ''}">${PIN}</span>`,
         iconSize: null,
         popupAnchor: anchor.current,
       })
       const mk = L.marker([p.lat, p.lng], { icon, riseOnHover: true, keyboard: false })
       if (pop) {
-        hoverPop(mk, pop(p), { className: 'site-pop', minWidth: 260, maxWidth: 260, autoPanPadding: [24, 24] }, st.current)
+        hoverPop(mk, pop(p), { className: 'site-pop', minWidth: 260, maxWidth: 260, autoPanPadding: PAD, autoPanPaddingTopLeft: PAD_TL }, st.current)
         if (p.cover_id) mk.on('popupopen', (e) => fillCover(e.popup.getElement(), p.cover_id))
       }
       mk.on('mouseover', () => hover.current?.(p.id))
@@ -400,7 +417,7 @@ export default function SiteMap({ full = false, onFull, busy = false, points, pr
       })
       const key = `dz${p.id}`
       const mk = L.marker([p.lat, p.lng], { icon, riseOnHover: true, keyboard: false, zIndexOffset: -500 })
-      hoverPop(mk, dezonTip(p, { prov: name[p.province] }), { className: 'site-pop', minWidth: 260, maxWidth: 260, autoPanPadding: [24, 24] }, st.current)
+      hoverPop(mk, dezonTip(p, { prov: name[p.province] }), { className: 'site-pop', minWidth: 260, maxWidth: 260, autoPanPadding: PAD, autoPanPaddingTopLeft: PAD_TL }, st.current)
       mk.addTo(g)
       mk.on('mouseover', () => hover.current?.(key))
       mk.on('mouseout', () => hover.current?.(null))
@@ -429,7 +446,7 @@ export default function SiteMap({ full = false, onFull, busy = false, points, pr
       })
       const key = `ctv${c.id}`
       const mk = L.marker([c.lat, c.lng], { icon, riseOnHover: true, keyboard: false, zIndexOffset: c.status === 'active' ? 1100 : 1000 })
-      if (ctvPop) hoverPop(mk, ctvPop(c), { className: 'site-pop', minWidth: 260, maxWidth: 280, autoPanPadding: [24, 24] }, st.current)
+      if (ctvPop) hoverPop(mk, ctvPop(c), { className: 'site-pop', minWidth: 260, maxWidth: 280, autoPanPadding: PAD, autoPanPaddingTopLeft: PAD_TL }, st.current)
       mk.on('mouseover', () => hover.current?.(key))
       mk.on('mouseout', () => hover.current?.(null))
       mk.addTo(g)
@@ -456,7 +473,7 @@ export default function SiteMap({ full = false, onFull, busy = false, points, pr
       })
       const key = `kh${k.id}`
       const mk = L.marker([k.lat, k.lng], { icon, riseOnHover: true, keyboard: false, zIndexOffset: 500 })
-      if (cusPop) hoverPop(mk, cusPop(k), { className: 'site-pop', minWidth: 240, maxWidth: 280, autoPanPadding: [24, 24] }, st.current)
+      if (cusPop) hoverPop(mk, cusPop(k), { className: 'site-pop', minWidth: 240, maxWidth: 280, autoPanPadding: PAD, autoPanPaddingTopLeft: PAD_TL }, st.current)
       mk.on('mouseover', () => hover.current?.(key))
       mk.on('mouseout', () => hover.current?.(null))
       mk.addTo(g)

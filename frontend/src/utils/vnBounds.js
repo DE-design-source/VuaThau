@@ -57,3 +57,24 @@ export function onlyVietnamLabels(gl, geo) {
       gl.setFilter(l.id, l.filter ? ['all', l.filter, ['within', inside]] : ['within', inside])
   }
 }
+
+/** Hoàng Sa, Trường Sa: nền bản đồ chỉ ghi "Biển Đông", 2 quần đảo không có tên (góp ý 01/12/2026) -> tự thêm 1 lớp nhãn.
+ *  Cùng vị trí và chữ với app (lib/vn_map.dart, vnIslandLabels). */
+export const VN_ISLAND_LABELS = [
+  { at: [16.45, 112.1], text: 'QĐ. Hoàng Sa<br>(Việt Nam)' },
+  { at: [9.9, 114.3], text: 'QĐ. Trường Sa<br>(Việt Nam)' },
+]
+
+/** Thêm nhãn 2 quần đảo lên bản đồ Leaflet (L: thư viện leaflet). Nhãn không bấm được, nằm dưới ghim. */
+export function addIslandLabels(L, m) {
+  const pane = m.createPane('vn-islands')
+  pane.style.zIndex = 380 // trên lớp tô tỉnh (350), dưới ghim (600)
+  pane.style.pointerEvents = 'none'
+  for (const { at, text } of VN_ISLAND_LABELS)
+    L.marker(at, {
+      pane: 'vn-islands',
+      interactive: false,
+      keyboard: false,
+      icon: L.divIcon({ className: 'vn-island', html: `<span>${text}</span>`, iconSize: null }),
+    }).addTo(m)
+}
