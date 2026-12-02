@@ -92,6 +92,32 @@ func TestGeminiLoi(t *testing.T) {
 	}
 }
 
+type fakeComparer struct{ calls int }
+
+func (f *fakeComparer) SameSite(context.Context, [][]byte, [][]byte) (*SameSite, error) {
+	f.calls++
+	return &SameSite{Same: true, Confidence: 0.9}, nil
+}
+
+func TestGeminiVanSoCongTrinhBangClaude(t *testing.T) {
+	g := NewGemini("k", "gemini-3.8-flash", "http://127.0.0.1:1")
+	if _, ok := WithComparer(g, nil).(Comparer); ok {
+		t.Fatal("không có bộ so thì không được nhận là Comparer")
+	}
+	fc := &fakeComparer{}
+	r := WithComparer(g, fc)
+	cmp, ok := r.(Comparer)
+	if !ok || !r.Enabled() {
+		t.Fatal("phải vừa đọc ảnh bằng Gemini vừa so công trình được")
+	}
+	if s, err := cmp.SameSite(context.Background(), nil, nil); err != nil || !s.Same || fc.calls != 1 {
+		t.Fatalf("so công trình: %+v, %v, %d lượt", s, err, fc.calls)
+	}
+	if _, isClaude := New(false, "", "").(Comparer); isClaude {
+		t.Fatal("AI tắt thì không có bộ so")
+	}
+}
+
 func TestGeminiKhongAnhKhongGoi(t *testing.T) {
 	r := NewGemini("k", "gemini-3.8-flash", "http://127.0.0.1:1")
 	if got, err := r.ReadPhotos(context.Background(), nil); err != nil || got == nil {

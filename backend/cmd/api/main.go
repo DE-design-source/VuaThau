@@ -133,7 +133,9 @@ func run() error {
 	dezonRepo := repository.NewDezonRepository(db)
 	photoAI, photoAIModel := ai.New(cfg.AIEnabled, cfg.AIModel, cfg.AIWorkspace), cfg.AIModel
 	if cfg.GeminiKey != "" {
-		photoAI, photoAIModel = ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, ""), cfg.GeminiModel
+		// so công trình trùng (chặn chụp trùng) vẫn dùng Claude nếu có khoá
+		cmp, _ := photoAI.(ai.Comparer)
+		photoAI, photoAIModel = ai.WithComparer(ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, ""), cmp), cfg.GeminiModel
 	}
 	houseSvc := service.NewHouseService(service.HouseDeps{
 		Houses: houseRepo, Photos: photoRepo, Logs: logRepo, Users: userRepo, Payments: payRepo, Settings: settingsRepo,

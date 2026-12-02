@@ -41,6 +41,20 @@ func NewGemini(key, modelID, base string) Reader {
 
 func (g *geminiReader) Enabled() bool { return true }
 
+// WithComparer: đọc ảnh bằng r, so 2 hồ sơ có cùng công trình không bằng c (Claude).
+// c nil: giữ nguyên r (không so bằng AI, người gọi chỉ dựa vào toạ độ + SĐT nhà thầu).
+func WithComparer(r Reader, c Comparer) Reader {
+	if c == nil {
+		return r
+	}
+	return readerComparer{Reader: r, Comparer: c}
+}
+
+type readerComparer struct {
+	Reader
+	Comparer
+}
+
 type geminiPart struct {
 	Text       string            `json:"text,omitempty"`
 	InlineData *geminiInlineData `json:"inlineData,omitempty"`
