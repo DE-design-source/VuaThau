@@ -26,8 +26,9 @@ func TestPhotoProblems(t *testing.T) {
 		{"tương lai", model.Photo{ExifTime: "2026-11-16 12:00", Lat: f(1)}, []string{"Thời gian chụp ở tương lai"}},
 		{"lệch giờ", model.Photo{ExifTime: "2026-11-15 09:00", AITime: "2026-11-15 11:00", Lat: f(1)},
 			[]string{"Giờ in trên ảnh lệch giờ chụp thật"}},
-		{"không phải công trình + trùng", model.Photo{ExifTime: "2026-11-15 09:00", Lat: f(1), IsSite: &no, DupOf: &dup},
-			[]string{"Không thấy công trình đang xây", "Trùng ảnh đã nộp (hồ sơ #7)"}},
+		{"không phải công trình", model.Photo{ExifTime: "2026-11-15 09:00", Lat: f(1), IsSite: &no},
+			[]string{"Không thấy công trình đang xây"}},
+		{"trùng: chỉ báo trùng", model.Photo{IsSite: &no, DupOf: &dup}, []string{"Trùng ảnh đã nộp (hồ sơ #7)"}},
 		{"là công trình", model.Photo{ExifTime: "2026-11-15 09:00", Lat: f(1), IsSite: &yes}, []string{}},
 	}
 	for _, c := range cases {

@@ -106,6 +106,10 @@ func parseMinute(s string) (time.Time, bool) {
 
 // PhotoProblems: lý do ảnh không được tính tiền. Rỗng = ảnh hợp lệ.
 func PhotoProblems(p *model.Photo, now time.Time) []string {
+	// ảnh trùng không bao giờ được tính tiền và không gửi AI đọc (đỡ tốn tiền AI): chỉ báo trùng
+	if p.DupOf != nil {
+		return []string{fmt.Sprintf("Trùng ảnh đã nộp (hồ sơ #%d)", *p.DupOf)}
+	}
 	out := []string{}
 	et, okE := parseMinute(p.ExifTime)
 	at, okA := parseMinute(p.AITime)
@@ -135,9 +139,6 @@ func PhotoProblems(p *model.Photo, now time.Time) []string {
 	}
 	if p.IsSite != nil && !*p.IsSite {
 		out = append(out, "Không thấy công trình đang xây")
-	}
-	if p.DupOf != nil {
-		out = append(out, fmt.Sprintf("Trùng ảnh đã nộp (hồ sơ #%d)", *p.DupOf))
 	}
 	return out
 }

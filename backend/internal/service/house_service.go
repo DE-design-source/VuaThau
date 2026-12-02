@@ -570,7 +570,11 @@ func (s *houseService) CheckPhoto(ctx context.Context, u *model.User, f Upload, 
 	if err != nil {
 		return nil, err
 	}
-	read, aiOK := s.checkAI(ctx, sha, small)
+	var read *ai.Read
+	aiOK := false
+	if dup == nil { // ảnh trùng: không gửi AI (đỡ tốn tiền), chỉ báo trùng
+		read, aiOK = s.checkAI(ctx, sha, small)
+	}
 	var it ai.PhotoRead
 	hasIt := read != nil && len(read.Photos) > 0
 	if hasIt {
@@ -1202,6 +1206,8 @@ func (s *houseService) runAI(ctx context.Context, hid int64) error {
 	if err != nil {
 		return err
 	}
+	// ảnh trùng: không gửi AI (đỡ tốn tiền), không lấy làm thông tin hồ sơ
+	ps = slices.DeleteFunc(ps, func(p model.Photo) bool { return p.DupOf != nil })
 	shas := make([]string, len(ps))
 	for i, p := range ps {
 		shas[i] = p.SHA256
