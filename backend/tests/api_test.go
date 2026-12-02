@@ -60,8 +60,8 @@ type testEnv struct {
 }
 
 type envSettings struct {
-	ai           ai.Reader  // nil: tắt AI
-	ocr          ocr.Finder // nil: không che SĐT
+	ai           ai.Reader        // nil: tắt AI
+	ocr          ocr.Finder       // nil: không che SĐT
 	geo          service.Geocoder // nil: không tra địa chỉ
 	inbox        inbox.Source
 	leads        service.LeadSource    // khách hàng Dezon Pro (nil: tắt)

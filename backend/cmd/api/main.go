@@ -131,16 +131,20 @@ func run() error {
 	ntApp := service.NewNTService(repository.NewNTRepository(db), authRepo, files, logRepo, cfg.JWTSecret).WithGeo(geocoder)
 	ntSvc := service.NewContractorService(repository.NewContractorRepository(db), houseRepo, ntSrc).WithAccounts(ntApp.EnsureFromLark, ntApp.RevokeFromLark).WithUsers(authRepo)
 	dezonRepo := repository.NewDezonRepository(db)
+	photoAI, photoAIModel := ai.New(cfg.AIEnabled, cfg.AIModel, cfg.AIWorkspace), cfg.AIModel
+	if cfg.GeminiKey != "" {
+		photoAI, photoAIModel = ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, ""), cfg.GeminiModel
+	}
 	houseSvc := service.NewHouseService(service.HouseDeps{
 		Houses: houseRepo, Photos: photoRepo, Logs: logRepo, Users: userRepo, Payments: payRepo, Settings: settingsRepo,
-		Files: files, AI: ai.New(cfg.AIEnabled, cfg.AIModel, cfg.AIWorkspace), Geo: geocoder, OCR: ocr.New(),
+		Files: files, AI: photoAI, Geo: geocoder, OCR: ocr.New(),
 		Drive: drive, Public: cfg.PublicURL, MediaKey: cfg.JWTSecret,
 		Inbox: inboxSrc, Auth: authRepo, Sync: repository.NewSyncRepository(db), Customers: repository.NewCustomerRepository(db), Leads: leads, Dezon: dezonRepo,
 	})
 	paySvc := service.NewPaymentService(payRepo, houseRepo, photoRepo, userRepo, logRepo, settingsRepo, files)
 	ntApp.WithSites(houseSvc) // app nhà thầu thấy công trình CTV đã chụp có SĐT của mình
 
-	log.Printf("AI đọc ảnh: %v (%s) · Google Drive: %v · đăng nhập Google: %v", cfg.AIEnabled, cfg.AIModel, drive != nil, gVerifier.Enabled())
+	log.Printf("AI đọc ảnh: %v (%s) · Google Drive: %v · đăng nhập Google: %v", photoAI.Enabled(), photoAIModel, drive != nil, gVerifier.Enabled())
 	log.Printf("Hồ sơ Messenger (dezon-inbox): %v, mỗi %s", inboxSrc != nil, cfg.InboxSyncEvery)
 	go houseSvc.RunDriveSync() // đẩy các hồ sơ còn chờ từ lần chạy trước
 	maskCtx, stopMask := context.WithCancel(context.Background())

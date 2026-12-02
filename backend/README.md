@@ -84,7 +84,7 @@ Giữ nguyên id hồ sơ, phiếu chi; chép ảnh, biên lai; mật khẩu cũ
 ## Biến môi trường
 
 File `.env` ở gốc repo (máy chủ: `/opt/vuathau-nt/.env`), không có trong git: xin file mẫu từ admin. Bắt buộc: `JWT_SECRET`, `DATABASE_URL` (CSDL **UTF8**). Nghiệm thu: `DATA_DIR`, `STATIC_DIR`,
-`ANTHROPIC_API_KEY` (bật AI), `GOOGLE_MAPS_API_KEY`, `GOOGLE_CLIENT_IDS`, `GDRIVE_*`.
+`ANTHROPIC_API_KEY` (bật AI), `GEMINI_API_KEY` + `GEMINI_MODEL` (AI đọc ảnh hồ sơ bằng Gemini thay Claude, mặc định `gemini-3.8-flash`), `GOOGLE_MAPS_API_KEY`, `GOOGLE_CLIENT_IDS`, `GDRIVE_*`.
 
 ## Thêm một tính năng mới
 
