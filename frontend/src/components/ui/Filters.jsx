@@ -1,4 +1,4 @@
-// Thanh lọc dùng chung của các trang danh sách. Hàng trên: ô tìm + nút Tìm kiếm + Xoá lọc; hàng dưới: các dropdown (children).
+// Thanh lọc dùng chung của các trang danh sách. Hàng trên: ô tìm + Xoá lọc + nút Tìm kiếm; hàng dưới: các dropdown (children).
 // Chọn xong bấm Tìm kiếm (hoặc Enter) mới lọc; dirty: có lựa chọn chưa áp dụng (nút Tìm kiếm có chấm vàng).
 import Icon from './Icon'
 import Button from './Button'
@@ -26,15 +26,16 @@ export default function Filters({ q, onQ, placeholder, onSubmit, dirty = false, 
         </div>
       )}
       <div className="flt-act">
-        <Button type="submit" loading={busy} className={`flt-go ${dirty ? 'dirty' : ''}`.trim()}>
-          {!busy && <Icon name="search" size={16} />}
-          Tìm kiếm
-        </Button>
+        {/* Xoá lọc đứng TRƯỚC Tìm kiếm: hiện ra thì không đẩy nút Tìm kiếm đi chỗ khác (góp ý 03/12/2026: bấm nhầm Xoá lọc) */}
         {(active > 0 || dirty) && (
           <Button variant="ghost" className="flt-clear" onClick={onClear}>
             Xoá lọc{active > 0 && <b>{active}</b>}
           </Button>
         )}
+        <Button type="submit" loading={busy} className={`flt-go ${dirty ? 'dirty' : ''}`.trim()}>
+          {!busy && <Icon name="search" size={16} />}
+          Tìm kiếm
+        </Button>
       </div>
       {children && <div className="flt-sel">{children}</div>}
     </form>
