@@ -564,6 +564,30 @@ func (h *HouseHandler) SetScope(w http.ResponseWriter, r *http.Request) {
 	msg(w, m)
 }
 
+// RemovePhoto handles POST /api/v1/houses/{id}/photos/{pid}/remove (admin): {reason} -> xoá ảnh không đạt.
+func (h *HouseHandler) RemovePhoto(w http.ResponseWriter, r *http.Request) {
+	id, valid := idOr400(w, r, "id")
+	if !valid {
+		return
+	}
+	pid, valid := idOr400(w, r, "pid")
+	if !valid {
+		return
+	}
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if !bodyOr400(w, r, &in) {
+		return
+	}
+	m, err := h.svc.RemovePhoto(r.Context(), me(r), id, pid, in.Reason)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	msg(w, m)
+}
+
 // Split handles POST /api/v1/houses/{id}/split (admin): {photos, videos, address} -> hồ sơ mới.
 func (h *HouseHandler) Split(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")

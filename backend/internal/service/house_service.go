@@ -224,6 +224,8 @@ type HouseService interface {
 	EditInfo(ctx context.Context, by *model.User, id int64, f model.HouseFields) (string, error)
 	SetAmount(ctx context.Context, by *model.User, id int64, amount int64, reason string) (string, error)
 	SetScope(ctx context.Context, by *model.User, id int64, scope string) (string, error)
+	// RemovePhoto: admin xoá 1 ảnh không đạt tiêu chuẩn khỏi hồ sơ (có lý do), tính lại tiền nếu chưa chi.
+	RemovePhoto(ctx context.Context, by *model.User, id, pid int64, reason string) (string, error)
 	Split(ctx context.Context, by *model.User, id int64, in SplitInput) (*SplitResult, error)
 	Overview(ctx context.Context, q OverviewQuery) (*Overview, error)
 
@@ -744,6 +746,12 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 		return "", err
 	} else if hid > 0 {
 		return fmt.Sprintf("ảnh này đã nộp ở hồ sơ #%d", hid), nil
+	}
+	// ảnh admin đã xoá vì không đạt: không nhận lại (CTV gửi lại, Messenger đồng bộ kéo lại)
+	if hid, why, err := s.photos.RemovedSHA(ctx, sha); err != nil {
+		return "", err
+	} else if hid > 0 {
+		return truncate(fmt.Sprintf("ảnh này đã bị admin xoá khỏi hồ sơ #%d vì không đạt: %s", hid, why), 300), nil
 	}
 	// dHash: ảnh camera app đã kiểm lúc chụp (/photos/check) thì dùng lại, chỉ đọc EXIF (không giải nén cả ảnh);
 	// chưa có thì giải nén + băm (nặng CPU / RAM nhất, xếp hàng theo decodeSlots).
@@ -1534,6 +1542,63 @@ func (s *houseService) SetScope(ctx context.Context, by *model.User, id int64, s
 	label := map[string]string{model.ScopeOut: "Chỉ chụp ngoài", model.ScopeBoth: "Chụp trong + ngoài"}[scope]
 	s.note(ctx, by, ActScope, id, fmt.Sprintf("%s, tiền %s → %s", label, Money(h.Amount), Money(amount)))
 	return fmt.Sprintf("Hồ sơ #%d: %s, %s.", id, label, Money(amount)), nil
+}
+
+// RemovePhoto: admin xoá 1 ảnh không đạt tiêu chuẩn (mờ, không phải công trình, lộ thông tin...) khỏi hồ sơ, ở mọi
+// trạng thái (góp ý 03/12/2026). Bắt buộc ghi lý do; ghi lịch sử hồ sơ (CTV thấy).
+// Tiền: hồ sơ chờ duyệt / đã duyệt (chưa chi) tính lại theo số ảnh đạt còn lại, TRỪ KHI tiền đang khác tiền tự tính
+// từ bộ ảnh cũ (admin đã sửa tay) thì giữ nguyên. Hồ sơ đã chi giữ nguyên tiền. Nháp / trả lại: tiền tính lúc gửi duyệt.
+// File ảnh vẫn giữ trên đĩa; ảnh đó không nộp lại được (savePhoto kiểm photo_removed).
+func (s *houseService) RemovePhoto(ctx context.Context, by *model.User, id, pid int64, reason string) (string, error) {
+	reason = truncate(strings.TrimSpace(reason), MaxReasonLen)
+	if reason == "" {
+		return "", fail(ErrInvalidInput, "Ghi lý do xoá ảnh (CTV sẽ thấy lý do này).")
+	}
+	h, err := s.load(ctx, by, id)
+	if err != nil {
+		return "", err
+	}
+	st, err := s.settings.Get(ctx)
+	if err != nil {
+		return "", err
+	}
+	kept := ""
+	price := func(status string, amount int64, before, rest []model.Photo) (int64, bool, error) {
+		if status != model.StatusPending && status != model.StatusApproved {
+			if status == model.StatusPaid {
+				kept = "hồ sơ đã chi, giữ nguyên tiền"
+			}
+			return amount, false, nil
+		}
+		old, err := s.priceOf(ctx, st, id, FillProblems(before, s.now()), h.EffScope())
+		if err != nil {
+			return 0, false, err
+		}
+		if old != amount {
+			kept = "tiền đang sửa tay, giữ nguyên"
+			return amount, false, nil
+		}
+		n, err := s.priceOf(ctx, st, id, FillProblems(rest, s.now()), h.EffScope())
+		return n, err == nil, err
+	}
+	res, err := s.photos.AdminRemove(ctx, id, pid, by.ID, reason, price)
+	switch {
+	case errors.Is(err, repository.ErrNotFound):
+		return "", fail(ErrNotFound, "Không tìm thấy ảnh, có thể đã bị xoá. Tải lại trang nhé.")
+	case errors.Is(err, repository.ErrLastPhoto):
+		return "", fail(ErrInvalidInput, "Hồ sơ chỉ còn 1 ảnh, không xoá được. Muốn bỏ cả hồ sơ thì bấm Từ chối.")
+	case err != nil:
+		return "", err
+	}
+	money := ""
+	switch {
+	case res.NewAmount != res.OldAmount:
+		money = fmt.Sprintf(", tiền %s → %s", Money(res.OldAmount), Money(res.NewAmount))
+	case kept != "":
+		money = ", " + kept
+	}
+	s.note(ctx, by, ActRemovePhoto, id, truncate(fmt.Sprintf("Xoá 1 ảnh (mã ảnh %d): %s. Còn %d ảnh%s", pid, reason, res.Left, money), 500))
+	return fmt.Sprintf("Đã xoá ảnh khỏi hồ sơ #%d, còn %d ảnh%s.", id, res.Left, money), nil
 }
 
 // SplitInput: ảnh / video của công trình khác bị gộp vào hồ sơ, và địa chỉ công trình đó.

@@ -24,6 +24,8 @@ const houseApi = {
   /** Admin: loại chụp ngoai | trong_ngoai (tiền tính lại) -> { message } */
   setScope: (id, scope) => axiosClient.put(`/houses/${id}/scope`, { scope }),
   /** Admin tách ảnh / video công trình khác ra hồ sơ mới -> { message, new_id } */
+  // admin xoá 1 ảnh không đạt (bắt buộc lý do, CTV thấy trong lịch sử)
+  removePhoto: (id, pid, reason) => axiosClient.post(`/houses/${id}/photos/${pid}/remove`, { reason }),
   split: (id, { photos, videos, address }) => axiosClient.post(`/houses/${id}/split`, { photos, videos, address }),
 
   /** Ảnh JPEG (Blob); original: ảnh gốc. */

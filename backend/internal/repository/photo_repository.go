@@ -33,6 +33,9 @@ type PhotoRepository interface {
 	ListByHouses(ctx context.Context, houseIDs []int64) (map[int64][]model.Photo, error)
 	Get(ctx context.Context, id int64) (*model.Photo, error)
 	Delete(ctx context.Context, id, houseID int64) (*model.Photo, error)
+	// AdminRemove / RemovedSHA: admin xoá ảnh không đạt (photo_remove.go)
+	AdminRemove(ctx context.Context, houseID, photoID, by int64, reason string, price RemovePrice) (*RemoveResult, error)
+	RemovedSHA(ctx context.Context, sha string) (houseID int64, reason string, err error)
 	Count(ctx context.Context, houseID int64) (int, error)
 	// SetPhoneMask: lưu vùng SĐT cần che (JSON, [] = không có).
 	SetPhoneMask(ctx context.Context, id int64, mask []byte) error

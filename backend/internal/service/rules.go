@@ -261,6 +261,7 @@ const (
 	ActEdit        = "Admin sửa thông tin"
 	ActAmount      = "Sửa số tiền"
 	ActScope       = "Chọn loại chụp"
+	ActRemovePhoto = "Admin xoá ảnh không đạt"
 	ActSplit       = "Tách hồ sơ"
 	ActCancel      = "Huỷ phiếu chi"
 	ActUnpay       = "Huỷ thanh toán"

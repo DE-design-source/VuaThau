@@ -5152,3 +5152,65 @@ html.no-scroll body {
   font-style: normal;
   color: var(--color-border);
 }
+
+/* admin xoá ảnh không đạt (03/12/2026): nút thùng rác góc phải mỗi ảnh + hộp lý do */
+.hp-del {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0.85;
+}
+.hp-del:hover,
+.hp-del:focus-visible {
+  opacity: 1;
+  background: var(--tone-bad);
+}
+.hp-del-box {
+  border-color: color-mix(in srgb, var(--tone-bad) 35%, var(--color-border));
+}
+.hp-del-top {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.hp-del-top p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.hp-del-img {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--color-border);
+}
+.hp-del-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hp-del-why {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hp-del-act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.btn.hp-del-go {
+  background: var(--tone-bad);
+  border-color: var(--tone-bad);
+}

@@ -3,7 +3,7 @@
 //         tiền hồ sơ, chuyển khoản cho CTV, tiến trình duyệt; lịch sử.
 //   phải: nút Trả lại / Từ chối / Duyệt hồ sơ (+ hồ sơ kế tiếp) hoặc Hoàn tác; thông tin công trình (sửa được); bản đồ.
 // Admin: duyệt / trả lại / từ chối, hoàn tác, sửa thông tin, tách ảnh công trình khác (chatbot gộp nhầm) ra hồ sơ mới. Admin + kế toán: sửa tiền hồ sơ đã duyệt.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
@@ -48,6 +48,7 @@ function House({ id, d, reload }) {
   const [act, busy] = useAct(reload)
   const [showLogs, setShowLogs] = useState(false)
   const [asMasked, setAsMasked] = useState(false) // xem ảnh như sale / CTV thấy (SĐT đã che)
+  const [del, setDel] = useState(null) // id ảnh admin đang chọn xoá
   const h = d.house
   const ps = d.photos || []
   const admin = role === 'admin'
@@ -131,7 +132,10 @@ function House({ id, d, reload }) {
           )}
 
           {/* ảnh + video: khảm theo hàng 3 ô (ô rộng theo tỉ lệ ảnh), 2 hàng đầu; bấm nút xem tất cả */}
-          {ps.length + (d.videos || []).length === 0 ? <p className="muted">Chưa có ảnh.</p> : <Mosaic ps={ps} videos={d.videos || []} masked={asMasked} />}
+          {ps.length + (d.videos || []).length === 0 ? <p className="muted">Chưa có ảnh.</p> : <Mosaic ps={ps} videos={d.videos || []} masked={asMasked} onRemove={admin && ps.length > 1 ? setDel : null} />}
+          {admin && del && ps.some((p) => p.id === del) && (
+            <RemovePhoto key={del} id={id} pid={del} n={ps.findIndex((p) => p.id === del) + 1} status={h.status} act={act} busy={busy} onClose={() => setDel(null)} />
+          )}
           {ps.some((p) => p.masked > 0) && (
             <p className="hp-masked muted">
               Đã tự che SĐT trên {ps.filter((p) => p.masked > 0).length} ảnh khi sale, CTV, Google Drive xem (bạn đang xem {asMasked ? 'bản đã che' : 'ảnh gốc'}).{' '}
@@ -401,7 +405,59 @@ function Split({ id, ps, videos, act, busy }) {
   )
 }
 
-function Mosaic({ ps, videos, masked }) {
+// Lý do hay gặp khi admin xoá ảnh (bấm để điền, sửa thêm được)
+const REMOVE_WHY = ['Ảnh mờ, không rõ', 'Không phải công trình', 'Trùng ảnh khác', 'Chụp sai công trình', 'Lộ thông tin cá nhân']
+
+/** Admin xoá 1 ảnh không đạt tiêu chuẩn (03/12/2026): bắt buộc lý do; hồ sơ chưa chi thì máy chủ tính lại tiền. */
+function RemovePhoto({ id, pid, n, status, act, busy, onClose }) {
+  const [why, setWhy] = useState('')
+  const box = useRef(null)
+  useEffect(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), [])
+  const money =
+    status === 'cho_duyet' || status === 'da_duyet'
+      ? 'Tiền hồ sơ tự tính lại theo số ảnh đạt còn lại.'
+      : status === 'da_chi'
+        ? 'Hồ sơ đã chi: giữ nguyên tiền.'
+        : ''
+  return (
+    <form
+      ref={box}
+      className="card stack hp-del-box"
+      onSubmit={(e) => {
+        e.preventDefault()
+        act('del', () => houseApi.removePhoto(id, pid, why.trim())).then((j) => j && onClose())
+      }}
+    >
+      <div className="hp-del-top">
+        <span className="hp-del-img">
+          <AuthImage path={`/photos/${pid}`} alt={`Ảnh ${n}`} />
+        </span>
+        <div>
+          <b>Xoá ảnh {n} khỏi hồ sơ?</b>
+          <p className="muted">Ảnh bị bỏ khỏi hồ sơ, bản đồ và không nộp lại được. CTV thấy lý do trong lịch sử hồ sơ. {money}</p>
+        </div>
+      </div>
+      <div className="hp-del-why">
+        {REMOVE_WHY.map((w) => (
+          <button key={w} type="button" className={`chip${why === w ? ' chip-on' : ''}`} onClick={() => setWhy(w)}>
+            {w}
+          </button>
+        ))}
+      </div>
+      <input className="input" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Lý do xoá (bắt buộc)" maxLength={300} aria-label="Lý do xoá ảnh" />
+      <div className="hp-del-act">
+        <Button variant="ghost" onClick={onClose}>
+          Huỷ
+        </Button>
+        <Button type="submit" className="hp-del-go" loading={busy === 'del'} disabled={!why.trim()}>
+          Xoá ảnh
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function Mosaic({ ps, videos, masked, onRemove }) {
   const [all, setAll] = useState(false)
   const [at, setAt] = useState(null) // ảnh đang xem lớn
   const [ratio, setRatio] = useState({}) // khoá ô -> rộng/cao
@@ -439,6 +495,11 @@ function Mosaic({ ps, videos, masked }) {
                     onLoadedMetadata={(e) => measure(it.key, e.target.videoWidth, e.target.videoHeight)}
                     onClick={() => play !== it.v.id && setPlay(it.v.id)}
                   />
+                )}
+                {it.p && onRemove && (
+                  <button type="button" className="hp-del" title="Xoá ảnh không đạt" aria-label={`Xoá ảnh ${it.k + 1}`} onClick={() => onRemove(it.p.id)}>
+                    <Icon name="trash" size={15} />
+                  </button>
                 )}
                 {it.p && it.k === 0 ? (
                   <span className={`hp-first ${bad ? 'bad' : ''}`}>
