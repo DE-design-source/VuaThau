@@ -5153,8 +5153,9 @@ html.no-scroll body {
   color: var(--color-border);
 }
 
-/* admin xoá ảnh không đạt (03/12/2026): nút thùng rác góc phải mỗi ảnh + hộp lý do */
-.hp-del {
+/* admin xoá ảnh không đạt (03/12/2026): nút thùng rác góc phải mỗi ảnh + hộp lý do.
+   Viết .hp-tile > button.hp-del: thắng luật .hp-tile > button (nút xem ảnh lớn phủ cả ô) */
+.hp-tile > button.hp-del {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -5169,8 +5170,8 @@ html.no-scroll body {
   cursor: pointer;
   opacity: 0.85;
 }
-.hp-del:hover,
-.hp-del:focus-visible {
+.hp-tile > button.hp-del:hover,
+.hp-tile > button.hp-del:focus-visible {
   opacity: 1;
   background: var(--tone-bad);
 }
