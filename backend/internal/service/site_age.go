@@ -63,6 +63,26 @@ func siteInfos(ds []repository.SiteDate, radiusM float64) map[int64]SiteInfo {
 	return out
 }
 
+// oneCardPerSite: mỗi công trình chỉ còn 1 thẻ / 1 ghim trên bản đồ (góp ý slide Mai 03/12/2026: 2 hồ sơ cùng công trình
+// cách nhau vài chục mét hiện thành 2 thẻ cùng 1 ảnh đại diện, nhìn như trùng). Giữ hồ sơ chụp gần nhất của công trình
+// (SiteInfo.LastID); hồ sơ cũ hơn chỉ bị bỏ khỏi bản đồ khi hồ sơ gần nhất có trong chính danh sách này (đang lọc theo
+// trạng thái / nhà thầu mà hồ sơ gần nhất không khớp thì vẫn hiện hồ sơ cũ). Chỉ là hiển thị: không đổi hồ sơ, tiền, chặn trùng.
+func oneCardPerSite[T any](pts []T, id func(*T) int64, idx map[int64]SiteInfo) []T {
+	in := make(map[int64]bool, len(pts))
+	for i := range pts {
+		in[id(&pts[i])] = true
+	}
+	out := pts[:0]
+	for i := range pts {
+		me := id(&pts[i])
+		if si, ok := idx[me]; ok && si.LastID != me && in[si.LastID] {
+			continue
+		}
+		out = append(out, pts[i])
+	}
+	return out
+}
+
 // sites: thông tin công trình của mọi hồ sơ + số ngày coi là cần cập nhật.
 func (s *houseService) sites(ctx context.Context) (map[int64]SiteInfo, int, error) {
 	st, err := s.settings.Get(ctx)

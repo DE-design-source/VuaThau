@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getBlob } from '@/api/axiosClient'
+import { nameCase } from '@/utils/format'
 
 // Ảnh đã tải (id ảnh -> URL blob), dùng lại khi lọc / cuộn lại
 const cache = new Map()
@@ -99,7 +100,7 @@ export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, st
             {dist && <b className="ex-dist"> · cách {dist}</b>}
           </div>
         )}
-        {contractor && <div className="ex-line ex-ct">{contractor}</div>}
+        {contractor && <div className="ex-line ex-ct">{nameCase(contractor)}</div>}
       </Go>
       <div className="ex-foot">
         {source ? (

@@ -129,3 +129,30 @@ export function agoLabel(s) {
   if (n < 365) return `${Math.floor(n / 30)} tháng trước`
   return `${Math.floor(n / 365)} năm trước`
 }
+
+// Viết tắt pháp lý / ngành giữ chữ hoa khi chuẩn hoá tên viết HOA TOÀN BỘ.
+const UP_WORDS = new Set(
+  'TNHH MTV CP TM DV XD SX XNK ĐT KT TK KTS PCCC TP HCM VN JSC CO LTD TMDV TMXD XDTM DVTM SXTM TMSX ĐTXD XDDD NT KTXD'.split(' '),
+)
+const cap = (w) => (w ? w[0].toLocaleUpperCase('vi') + w.slice(1) : w)
+
+/**
+ * Tên nhà thầu / công ty để hiển thị (quy tắc web 03/12/2026: không lúc viết hoa lúc viết thường).
+ * Tên viết HOA (gần như) TOÀN BỘ -> "Công ty TNHH Thi Công Xây Dựng Đăng Khoa" (viết tắt pháp lý giữ hoa, "và" viết thường);
+ * tên đã có chữ thường thì giữ như người nhập, chỉ viết hoa chữ cái đầu. Không đổi dữ liệu gốc.
+ */
+export const nameCase = (s) => {
+  const t = String(s || '').trim().replace(/\s+/g, ' ')
+  if (!t) return t
+  const letters = t.replace(/[^\p{L}]/gu, '')
+  const lower = letters.replace(/[^p{Ll}]/gu, '').length
+  if (!letters || lower > letters.length * 0.2) return cap(t) // lẫn 1 vài chữ thường ("Và") vẫn coi là viết hoa toàn bộ
+  const out = t.split(' ').map((w, i) => {
+    const bare = w.replace(/[^\p{L}]/gu, '')
+    if (UP_WORDS.has(bare) || (bare.length >= 2 && !/[AĂÂEÊIOÔƠUƯYÁÀẢÃẠẮẰẲẴẶẤẦẨẪẬÉÈẺẼẸẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌỐỒỔỖỘỚỜỞỠỢÚÙỦŨỤỨỪỬỮỰÝỲỶỸỴ]/.test(bare.toLocaleUpperCase('vi')))) return w // không nguyên âm: viết tắt
+    const lo = w.toLocaleLowerCase('vi')
+    if (i > 0 && (lo === 'và' || lo === '&')) return lo
+    return cap(lo)
+  })
+  return out.join(' ').replace(/^Công Ty\b/, 'Công ty').replace(/^Cty\b/i, 'Công ty')
+}

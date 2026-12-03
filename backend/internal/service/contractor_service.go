@@ -32,6 +32,7 @@ type ContractorRow struct {
 	Exp        string    `json:"exp"`
 	ValueRange string    `json:"value_range"`
 	Total      int       `json:"total"` // số công trình CTV đã chụp
+	Rating     int       `json:"rating"` // độ phối hợp (cột Độ nhiệt tình trên form), 1..4 sao; 0: chưa chấm
 	Status     string    `json:"status"`
 	Registered bool      `json:"registered"` // có đăng ký qua form
 	FromApp    bool      `json:"from_app"`   // tự đăng ký trong app (admin xác minh trên web)
@@ -167,7 +168,7 @@ func (s *ContractorService) SyncLark(ctx context.Context) (int, error) {
 			Exp:        truncate(lark.Text(col(f, "kinh nghiem")), 60),
 			Staff:      truncate(lark.Text(col(f, "quy mo nhan su")), 60),
 			ValueRange: truncate(lark.Text(col(f, "gia tri cong trinh")), 60),
-			Fields:     fields, Verified: verified,
+			Fields:     fields, Verified: verified, Rating: ratingOf(col(f, "do nhiet tinh", "do phoi hop")),
 			Note:     truncate(lark.Text(f["Ghi chú"]), 500),
 			JoinedAt: joined,
 		}
@@ -229,6 +230,28 @@ func (s *ContractorService) StartLarkSync(every time.Duration) {
 	}()
 }
 
+// ratingOf: ô "Độ nhiệt tình" của form Lark (trường Đánh giá trả số; trường chữ có thể là "4", "4 sao" hay "★★★★"), kẹp 0..4.
+func ratingOf(v any) int {
+	n := 0
+	switch x := v.(type) {
+	case float64:
+		n = int(x + 0.5)
+	default:
+		t := lark.Text(v)
+		if c := strings.Count(t, "★") + strings.Count(t, "⭐"); c > 0 {
+			n = c
+		} else {
+			for _, r := range t {
+				if r >= '0' && r <= '9' {
+					n = int(r - '0')
+					break
+				}
+			}
+		}
+	}
+	return max(0, min(4, n))
+}
+
 func provNames(codes []string) string {
 	out := []string{}
 	for _, c := range codes {
@@ -259,6 +282,11 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 		if len(k) < 9 {
 			k = "nt:" + strconv.FormatInt(c.ID, 10)
 		}
+		// form Lark chưa điền cột Tên công ty / Cá nhân: chưa đủ hồ sơ, không hiện (góp ý 03/12/2026: các dòng chỉ có SĐT
+		// bị đẩy lên đầu danh sách). Vẫn lưu trong bảng contractors để tạo / khoá tài khoản app theo cột Xác minh.
+		if strings.TrimSpace(c.Name) == "" {
+			continue
+		}
 		if _, dup := byKey[k]; dup {
 			continue // cùng SĐT đăng ký nhiều lần: giữ lần mới nhất (List xếp mới trước)
 		}
@@ -267,7 +295,7 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 			st = NTVerified
 		}
 		byKey[k] = &ContractorRow{Key: k, Name: c.Name, Kind: c.Kind, Role: c.Role, Phone: c.Phone, Areas: c.Areas, Exp: c.Exp,
-			ValueRange: c.ValueRange, Status: st, Registered: true, FromApp: strings.HasPrefix(c.LarkRecord, appRecordPrefix), Joined: c.JoinedAt, Updated: c.UpdatedAt}
+			ValueRange: c.ValueRange, Rating: c.Rating, Status: st, Registered: true, FromApp: strings.HasPrefix(c.LarkRecord, appRecordPrefix), Joined: c.JoinedAt, Updated: c.UpdatedAt}
 		prof[k] = c
 		order = append(order, k)
 	}
@@ -299,7 +327,13 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 	for _, k := range order {
 		out = append(out, *byKey[k])
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Updated.After(out[j].Updated) }) // mới cập nhật trước
+	// 4 sao lên trước, giảm dần về 1 sao, chưa chấm sau cùng; cùng số sao: mới cập nhật trước
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Rating != out[j].Rating {
+			return out[i].Rating > out[j].Rating
+		}
+		return out[i].Updated.After(out[j].Updated)
+	})
 	return out, raw, prof, nil
 }
 

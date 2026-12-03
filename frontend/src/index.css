@@ -4778,10 +4778,8 @@ button.site-tip-ctv {
 .nt-fields > small {
   display: block;
   color: var(--color-muted);
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
+  font-size: 11.5px;
+  font-weight: 600;
 }
 .nt-fact b {
   font-size: 13.5px;
@@ -5142,4 +5140,15 @@ html.no-scroll body {
 .pick-box small {
   margin-top: 6px;
   text-align: center;
+}
+
+/* Độ phối hợp (sao) trên trang Nhà thầu */
+.nt-stars {
+  color: #f5a400;
+  letter-spacing: 1px;
+  font-size: 13px;
+}
+.nt-stars i {
+  font-style: normal;
+  color: var(--color-border);
 }

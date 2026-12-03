@@ -153,6 +153,7 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 			p.ContractorKey = "" // hồ sơ bị từ chối không có trong trang Nhà thầu
 		}
 	}
+	res.Points = oneCardPerSite(res.Points, func(p *repository.MapPoint) int64 { return p.ID }, idx)
 	if res.CTVs, err = s.houses.SiteCounts(ctx, since); err != nil {
 		return nil, err
 	}

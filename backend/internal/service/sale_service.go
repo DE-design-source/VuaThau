@@ -148,6 +148,7 @@ func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*Sa
 			res.Points[i].LastAt = in.LastAt
 		}
 	}
+	res.Points = oneCardPerSite(res.Points, func(p *repository.SalePoint) int64 { return p.ID }, idx)
 	return res, nil
 }
 

@@ -1,7 +1,7 @@
 // Thẻ hiện khi rê chuột vào 1 công trình trên bản đồ: hình đại diện (ảnh lần chụp gần nhất) + thông tin chính.
 // Ảnh cần đăng nhập nên thẻ chỉ có chỗ trống <img data-cover>, SiteMap tải ảnh (kèm token) khi thẻ mở.
 import { getBlob } from '@/api/axiosClient'
-import { agoLabel, esc, gmapUrl, hsId, isStale, vnDate } from '@/utils/format'
+import { agoLabel, esc, gmapUrl, hsId, isStale, nameCase, vnDate } from '@/utils/format'
 
 /** Tách địa chỉ thành 2 dòng thẻ: [số nhà, đường…] và [phường/xã, tỉnh]. prov: tên tỉnh khi địa chỉ quá ngắn. */
 export function splitAddr(addr, prov = '') {
@@ -48,8 +48,8 @@ export function siteTip(p, { staleDays = 30, prov = '', status = '', ctvLink = f
     // nút thay cho link: khoá nhà thầu là SĐT / tên, không để lộ ở thanh trạng thái khi đang ẩn thông tin.
     // data-new: mở trang nhà thầu ở tab mới, bản đồ đang xem giữ nguyên (góp ý 01/12/2026)
     (ntLink && p.contractor_key
-      ? `<div class="site-tip-row"><span>Nhà thầu</span><button type="button" class="site-tip-ctv" title="Xem chi tiết nhà thầu (mở tab mới)" data-new="1" data-to="/contractors/${esc(encodeURIComponent(p.contractor_key))}">${esc(p.contractor || 'Xem chi tiết')}</button></div>`
-      : row('Nhà thầu', p.contractor)) +
+      ? `<div class="site-tip-row"><span>Nhà thầu</span><button type="button" class="site-tip-ctv" title="Xem chi tiết nhà thầu (mở tab mới)" data-new="1" data-to="/contractors/${esc(encodeURIComponent(p.contractor_key))}">${esc(nameCase(p.contractor) || 'Xem chi tiết')}</button></div>`
+      : row('Nhà thầu', nameCase(p.contractor))) +
     row('Giai đoạn', p.stage) +
     (p.approx ? '<div class="site-tip-approx">Vị trí gần đúng, tra từ địa chỉ</div>' : '') +
     (ctvLink && p.ctv_id && p.ctv_name

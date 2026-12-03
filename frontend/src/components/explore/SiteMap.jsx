@@ -47,25 +47,19 @@ const PIN =
 // Kéo bản đồ khi mở thẻ: chừa góc trên trái cho bảng Lớp bản đồ đã thu gọn (cao ~44px + lề 12px), thẻ nằm trọn vùng trống
 const PAD = [24, 24]
 const PAD_TL = [24, 72]
-const HOVER_MS = 150 // rê chuột ngang qua ghim: chờ chút mới mở thẻ (đỡ nháy khi lướt qua nhiều ghim)
-const LEAVE_MS = 450 // rời ghim / thẻ: chờ chừng này mới đóng, đủ thời gian rê chuột từ ghim lên thẻ
-
 /**
- * Gắn thẻ cho 1 ghim (góp ý 24/11/2026: rê từ ghim sang thẻ thì thẻ tắt, không bấm được gì trong thẻ):
- *   rê chuột vào ghim: mở thẻ; rê tiếp lên thẻ: thẻ vẫn mở; rời cả ghim lẫn thẻ: đóng.
- *   bấm ghim: giữ thẻ mở, chỉ đóng khi bấm X / bấm ra ngoài bản đồ / bấm ghim khác.
- * st: { pinned } dùng chung cả bản đồ: đang giữ 1 thẻ thì rê chuột qua ghim khác không đè thẻ đó.
+ * Gắn thẻ cho 1 ghim. Góp ý slide Mai 03/12/2026: CHỈ bấm vào ghim mới hiện thẻ, rê chuột qua ghim không mở thẻ nữa
+ * (trước đây rê chuột là mở, xem góp ý 24/11/2026). Rê chuột vẫn làm ghim / thẻ ở danh sách đậm lên (onHover).
+ *   bấm ghim: mở và giữ thẻ, chỉ đóng khi bấm X / bấm ra ngoài bản đồ / bấm ghim khác.
+ * st: { pinned } dùng chung cả bản đồ.
  * Thêm mk.showPop(giữ): mở thẻ từ ngoài (bấm ở danh sách, vẽ lại lớp ghim).
  */
 function hoverPop(mk, html, opts, st) {
   mk.bindPopup(html, opts)
   mk.off('click', mk._openPopup, mk) // bỏ kiểu mặc định của Leaflet (bấm lần 2 thì tắt)
   const pop = mk.getPopup()
-  let t = null
-  const stop = () => clearTimeout(t)
   const show = (keep) => {
-    stop()
-    pop.options.autoPan = keep // mở do rê chuột: không kéo bản đồ (ghim chạy khỏi chuột)
+    pop.options.autoPan = keep // mở lại khi vẽ lại lớp ghim: không kéo bản đồ
     if (keep) {
       st.pinned = mk
       st.onPin?.() // bấm ghim: thu gọn bảng Lớp bản đồ để thẻ không bị che (góp ý 01/12/2026)
@@ -75,34 +69,16 @@ function hoverPop(mk, html, opts, st) {
     }
     if (!mk.isPopupOpen()) mk.openPopup()
   }
-  const leave = () => {
-    stop()
-    t = setTimeout(() => st.pinned !== mk && mk.closePopup(), LEAVE_MS)
-  }
-  mk.on('mouseover', () => {
-    stop()
-    if (mk.isPopupOpen() || (st.pinned && st.pinned !== mk && st.pinned.isPopupOpen())) return
-    t = setTimeout(() => show(false), HOVER_MS)
-  })
-  mk.on('mouseout', leave)
   mk.on('click', (e) => {
     L.DomEvent.stop(e)
     show(true)
   })
   mk.on('popupopen', () => {
-    const el = pop.getElement()
-    st.onOpen?.(mk, el) // ghi khoảng cách tới công trình khách (nếu đang chọn)
-    if (el && !el.dataset.hover) {
-      el.dataset.hover = '1'
-      el.addEventListener('mouseenter', stop)
-      el.addEventListener('mouseleave', leave)
-    }
+    st.onOpen?.(mk, pop.getElement()) // ghi khoảng cách tới công trình khách (nếu đang chọn)
   })
   mk.on('popupclose', () => {
-    stop()
     if (st.pinned === mk) st.pinned = null
   })
-  mk.on('remove', stop)
   mk.showPop = show
   return mk
 }

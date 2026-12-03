@@ -9,7 +9,7 @@ import useAct from '@/hooks/useAct'
 import contractorApi from '@/api/contractorApi'
 import { Button, Filters, PageHead, PageState, Select } from '@/components/ui'
 import { facet } from '@/utils/mapLayers'
-import { initials, vnDate } from '@/utils/format'
+import { initials, nameCase, vnDate } from '@/utils/format'
 
 const fold = (s) =>
   (s || '')
@@ -19,7 +19,22 @@ const fold = (s) =>
     .replace(/Đ/g, 'd')
     .toLowerCase()
 
-const NO_F = { role: '', area: '', exp: '', value: '', status: '' }
+const NO_F = { rating: '', role: '', area: '', exp: '', value: '', status: '' }
+// Độ phối hợp: cột "Độ nhiệt tình" (1..4 sao) trên form đăng ký nhà thầu; máy chủ đã xếp 4 sao lên trước
+const RATING_OPTS = [
+  { value: '', label: 'Tất cả' },
+  ...[4, 3, 2, 1].map((n) => ({ value: String(n), label: `${'★'.repeat(n)} ${n} sao` })),
+  { value: '0', label: 'Chưa đánh giá' },
+]
+const Stars = ({ n }) =>
+  n > 0 ? (
+    <span className="nt-stars" title={`${n} / 4 sao`}>
+      {'★'.repeat(n)}
+      <i>{'★'.repeat(4 - n)}</i>
+    </span>
+  ) : (
+    <span className="muted">—</span>
+  )
 const TONE = { 'Đã xác minh': 'ok', 'Chưa xác minh': 'draft', 'Từ ảnh CTV': 'wait' }
 const PAGE = 50
 
@@ -57,6 +72,7 @@ export default function ContractorListPage() {
   const eq = (v, want) => !want || (v || '') === (want === '-' ? '' : want)
   const rows = all.filter(
     (r) =>
+      (!f.rating || String(r.rating || 0) === f.rating) &&
       eq(r.role, f.role) &&
       eq(r.exp, f.exp) &&
       eq(r.value_range, f.value) &&
@@ -102,6 +118,7 @@ export default function ContractorListPage() {
           setN(PAGE)
         }}
       >
+        <Select label="Độ phối hợp" value={dr.rating} options={RATING_OPTS} onChange={(v) => setDr({ rating: v })} />
         <Select label="Vai trò" value={dr.role} options={[{ value: '', label: 'Tất cả' }, ...opts.role]} onChange={(v) => setDr({ role: v })} />
         <Select label="Khu vực" value={dr.area} options={[{ value: '', label: 'Tất cả' }, ...opts.area]} onChange={(v) => setDr({ area: v })} />
         <Select label="Kinh nghiệm" value={dr.exp} options={[{ value: '', label: 'Tất cả' }, ...opts.exp]} onChange={(v) => setDr({ exp: v })} />
@@ -117,6 +134,7 @@ export default function ContractorListPage() {
             <thead>
               <tr>
                 <th>Nhà thầu</th>
+                <th>Độ phối hợp</th>
                 <th>Vai trò</th>
                 <th>Khu vực thi công</th>
                 <th>Kinh nghiệm</th>
@@ -131,16 +149,19 @@ export default function ContractorListPage() {
                 <tr key={r.key} className="nt-row" onClick={() => nav(`/contractors/${encodeURIComponent(r.key)}`)}>
                   <td>
                     <span className="nt-who">
-                      <span className={`nt-av ${r.status === 'Đã xác minh' ? 'on' : ''}`}>{initials(r.name)}</span>
+                      <span className={`nt-av ${r.status === 'Đã xác minh' ? 'on' : ''}`}>{initials(nameCase(r.name))}</span>
                       <span>
                         <b className="nt-name" title={r.name || undefined}>
-                          {r.name || r.phone || 'Chưa rõ tên'}
+                          {nameCase(r.name) || r.phone || 'Chưa rõ tên'}
                         </b>
                         <small className="muted">
                           {r.kind || (r.registered ? 'Đăng ký' : 'Từ ảnh CTV')} · {r.registered ? `Tham gia ${month(r.joined)}` : `Chụp từ ${vnDate(r.joined)}`}
                         </small>
                       </span>
                     </span>
+                  </td>
+                  <td className="nowrap">
+                    <Stars n={r.rating} />
                   </td>
                   <td>{r.role || <span className="muted">—</span>}</td>
                   <td className="nt-areas">{r.areas || <span className="muted">—</span>}</td>
