@@ -5215,3 +5215,12 @@ html.no-scroll body {
   background: var(--tone-bad);
   border-color: var(--tone-bad);
 }
+
+/* admin thêm ảnh vào hồ sơ (04/12/2026) */
+.hp-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+}

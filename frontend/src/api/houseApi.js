@@ -1,4 +1,4 @@
-import axiosClient, { cleanParams, getBlob } from './axiosClient'
+import axiosClient, { cleanParams, getBlob, postForm } from './axiosClient'
 
 const houseApi = {
   /** Tổng quan: { rows, found, page, pages, counts, amounts, chips, ctv_total, ready_ctvs, ctv_name, filter } */
@@ -26,6 +26,12 @@ const houseApi = {
   /** Admin tách ảnh / video công trình khác ra hồ sơ mới -> { message, new_id } */
   // admin xoá 1 ảnh không đạt (bắt buộc lý do, CTV thấy trong lịch sử)
   removePhoto: (id, pid, reason) => axiosClient.post(`/houses/${id}/photos/${pid}/remove`, { reason }),
+  // admin thêm ảnh vào hồ sơ (mọi trạng thái) -> { message, messages, added }
+  adminAddPhotos: (id, files) => {
+    const fd = new FormData()
+    for (const f of files) fd.append('files', f)
+    return postForm(`/houses/${id}/photos/admin`, fd)
+  },
   split: (id, { photos, videos, address }) => axiosClient.post(`/houses/${id}/split`, { photos, videos, address }),
 
   /** Ảnh JPEG (Blob); original: ảnh gốc. */

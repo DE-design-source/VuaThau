@@ -300,7 +300,7 @@ func (s *houseService) looseHouse(ctx context.Context, ctv *model.User, ext stri
 			}
 		}
 	}
-	ok, _, err := s.takeFiles(ctx, hid, files, metas, false)
+	ok, _, err := s.takeFiles(ctx, hid, files, metas, saveDirect)
 	if err != nil {
 		_ = s.houses.Delete(ctx, hid)
 		return false, false, err

@@ -133,6 +133,7 @@ function House({ id, d, reload }) {
 
           {/* ảnh + video: khảm theo hàng 3 ô (ô rộng theo tỉ lệ ảnh), 2 hàng đầu; bấm nút xem tất cả */}
           {ps.length + (d.videos || []).length === 0 ? <p className="muted">Chưa có ảnh.</p> : <Mosaic ps={ps} videos={d.videos || []} masked={asMasked} onRemove={admin && ps.length > 1 ? setDel : null} />}
+          {admin && <AddPhotos id={id} n={ps.length} status={h.status} act={act} busy={busy} />}
           {admin && del && ps.some((p) => p.id === del) && (
             <RemovePhoto key={del} id={id} pid={del} n={ps.findIndex((p) => p.id === del) + 1} status={h.status} act={act} busy={busy} onClose={() => setDel(null)} />
           )}
@@ -402,6 +403,40 @@ function Split({ id, ps, videos, act, busy }) {
       </div>
       <Lightbox ps={ps} at={at} setAt={setAt} />
     </form>
+  )
+}
+
+/** Admin thêm ảnh vào hồ sơ (04/12/2026: có xoá thì có thêm), vd CTV gửi bổ sung qua Zalo hay thêm lại ảnh xoá nhầm.
+ *  Máy chủ vẫn kiểm trùng ảnh, AI đọc ảnh mới; hồ sơ chờ duyệt / đã duyệt tự tính lại tiền (trừ tiền sửa tay), đã chi giữ nguyên. */
+function AddPhotos({ id, n, status, act, busy }) {
+  const input = useRef(null)
+  const send = (files) => {
+    if (!files.length) return
+    act('add', () => houseApi.adminAddPhotos(id, files)).then((j) => {
+      for (const m of j?.messages || []) toast(m)
+    })
+  }
+  const money = status === 'cho_duyet' || status === 'da_duyet' ? ' Tiền hồ sơ tự tính lại.' : status === 'da_chi' ? ' Hồ sơ đã chi: giữ nguyên tiền.' : ''
+  return (
+    <div className="hp-add">
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          send([...e.target.files])
+          e.target.value = ''
+        }}
+      />
+      <Button variant="ghost" loading={busy === 'add'} onClick={() => input.current?.click()}>
+        <Icon name="plus" size={15} /> Thêm ảnh
+      </Button>
+      <span className="muted">
+        Hồ sơ có {n} ảnh. Ảnh thêm vẫn được kiểm trùng và AI đọc lại, CTV thấy trong lịch sử.{money}
+      </span>
+    </div>
   )
 }
 

@@ -588,6 +588,24 @@ func (h *HouseHandler) RemovePhoto(w http.ResponseWriter, r *http.Request) {
 	msg(w, m)
 }
 
+// AdminAddPhotos handles POST /api/v1/houses/{id}/photos/admin (admin, multipart files + meta): thêm ảnh vào hồ sơ.
+func (h *HouseHandler) AdminAddPhotos(w http.ResponseWriter, r *http.Request) {
+	id, valid := idOr400(w, r, "id")
+	if !valid {
+		return
+	}
+	files, valid := readFiles(w, r, "files", model.MaxPhotos)
+	if !valid {
+		return
+	}
+	res, err := h.svc.AdminAddPhotos(r.Context(), me(r), id, files, r.FormValue("meta"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, res)
+}
+
 // Split handles POST /api/v1/houses/{id}/split (admin): {photos, videos, address} -> hồ sơ mới.
 func (h *HouseHandler) Split(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")

@@ -278,7 +278,7 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 		files = append(files, Upload{Name: fmt.Sprintf("Ảnh %d", i+1), Data: b})
 		metas = append(metas, Meta{T: sent, Lat: lat, Lng: lng, Addr: addr})
 	}
-	ok, _, err := s.takeFiles(ctx, hid, files, metas, false)
+	ok, _, err := s.takeFiles(ctx, hid, files, metas, saveDirect)
 	if err != nil {
 		return false, false, err
 	}

@@ -226,6 +226,7 @@ type HouseService interface {
 	SetScope(ctx context.Context, by *model.User, id int64, scope string) (string, error)
 	// RemovePhoto: admin xoá 1 ảnh không đạt tiêu chuẩn khỏi hồ sơ (có lý do), tính lại tiền nếu chưa chi.
 	RemovePhoto(ctx context.Context, by *model.User, id, pid int64, reason string) (string, error)
+	AdminAddPhotos(ctx context.Context, by *model.User, id int64, files []Upload, meta string) (*UploadResult, error)
 	Split(ctx context.Context, by *model.User, id int64, in SplitInput) (*SplitResult, error)
 	Overview(ctx context.Context, q OverviewQuery) (*Overview, error)
 
@@ -737,7 +738,16 @@ func (s *houseService) cachedOrRead(ctx context.Context, sha string, small []byt
 
 // savePhoto lưu 1 ảnh vào hồ sơ. Trả câu báo lỗi nếu không nhận.
 // draft: CTV gửi từ app (hồ sơ phải còn nháp / bị trả lại, kiểm lúc ghi); false: nhập từ Messenger.
-func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte, m Meta, draft bool) (string, error) {
+// saveHow: cách lưu ảnh vào hồ sơ.
+type saveHow int
+
+const (
+	saveDraft  saveHow = iota // CTV nộp vào hồ sơ nháp / trả lại
+	saveDirect                // đồng bộ Messenger: hồ sơ ở mọi trạng thái
+	saveAdmin                 // admin thêm ảnh: như saveDirect, nhận lại cả ảnh admin đã xoá (thêm lại khi xoá nhầm)
+)
+
+func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte, m Meta, how saveHow) (string, error) {
 	if len(data) > MaxFileBytes {
 		return "ảnh quá 20MB", nil
 	}
@@ -750,7 +760,7 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 	// ảnh admin đã xoá vì không đạt: không nhận lại (CTV gửi lại, Messenger đồng bộ kéo lại)
 	if hid, why, err := s.photos.RemovedSHA(ctx, sha); err != nil {
 		return "", err
-	} else if hid > 0 {
+	} else if hid > 0 && how != saveAdmin {
 		return truncate(fmt.Sprintf("ảnh này đã bị admin xoá khỏi hồ sơ #%d vì không đạt: %s", hid, why), 300), nil
 	}
 	// dHash: ảnh camera app đã kiểm lúc chụp (/photos/check) thì dùng lại, chỉ đọc EXIF (không giải nén cả ảnh);
@@ -795,7 +805,7 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 		p.Lat, p.Lng = m.Lat, m.Lng
 	}
 	insert := s.photos.Insert
-	if draft {
+	if how == saveDraft {
 		insert = func(ctx context.Context, p *model.Photo) error { return s.photos.InsertDraft(ctx, p, model.MaxPhotos) }
 	}
 	if err := insert(ctx, p); err != nil {
@@ -813,7 +823,7 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 }
 
 // takeFiles lưu các ảnh vào hồ sơ, trả số ảnh nhận và các câu báo.
-func (s *houseService) takeFiles(ctx context.Context, houseID int64, files []Upload, metas []Meta, draft bool) (int, []string, error) {
+func (s *houseService) takeFiles(ctx context.Context, houseID int64, files []Upload, metas []Meta, how saveHow) (int, []string, error) {
 	have, err := s.photos.Count(ctx, houseID)
 	if err != nil {
 		return 0, nil, err
@@ -840,7 +850,7 @@ func (s *houseService) takeFiles(ctx context.Context, houseID int64, files []Upl
 			done()
 			return ok, msgs, fail(ErrInvalidInput, "Không đọc được ảnh gửi lên.")
 		}
-		why, err := s.savePhoto(ctx, houseID, data, m, draft)
+		why, err := s.savePhoto(ctx, houseID, data, m, how)
 		done()
 		if err != nil {
 			return ok, msgs, err
@@ -892,7 +902,7 @@ func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload
 	if err != nil {
 		return nil, err
 	}
-	ok, msgs, err := s.takeFiles(ctx, hid, files, ParseMetas(meta), true)
+	ok, msgs, err := s.takeFiles(ctx, hid, files, ParseMetas(meta), saveDraft)
 	if err != nil || ok == 0 {
 		_ = s.houses.Delete(ctx, hid)
 		if err != nil {
@@ -913,7 +923,7 @@ func (s *houseService) AddPhotos(ctx context.Context, u *model.User, id int64, f
 	if u.Role != model.RoleCTV || !model.Editable(h.Status) {
 		return nil, fail(ErrForbidden, "Hồ sơ đang được duyệt, không thêm ảnh được.")
 	}
-	ok, msgs, err := s.takeFiles(ctx, id, files, ParseMetas(meta), true)
+	ok, msgs, err := s.takeFiles(ctx, id, files, ParseMetas(meta), saveDraft)
 	if err != nil {
 		return nil, err
 	}
@@ -1599,6 +1609,68 @@ func (s *houseService) RemovePhoto(ctx context.Context, by *model.User, id, pid 
 	}
 	s.note(ctx, by, ActRemovePhoto, id, truncate(fmt.Sprintf("Xoá 1 ảnh (mã ảnh %d): %s. Còn %d ảnh%s", pid, reason, res.Left, money), 500))
 	return fmt.Sprintf("Đã xoá ảnh khỏi hồ sơ #%d, còn %d ảnh%s.", id, res.Left, money), nil
+}
+
+// AdminAddPhotos: admin thêm ảnh vào hồ sơ ở mọi trạng thái (góp ý 04/12/2026: có xoá thì phải có thêm, vd CTV gửi
+// ảnh bổ sung qua Zalo, hay thêm lại ảnh xoá nhầm). Vẫn kiểm trùng ảnh như CTV nộp, tối đa model.MaxPhotos ảnh.
+// Tiền: như RemovePhoto, hồ sơ chờ duyệt / đã duyệt tính lại theo số ảnh hợp lệ, trừ khi tiền đang sửa tay; đã chi giữ nguyên.
+// Ghi lịch sử hồ sơ (CTV thấy), AI đọc ảnh mới như lúc CTV nộp.
+func (s *houseService) AdminAddPhotos(ctx context.Context, by *model.User, id int64, files []Upload, meta string) (*UploadResult, error) {
+	if len(files) == 0 {
+		return nil, fail(ErrInvalidInput, "Chưa chọn ảnh nào.")
+	}
+	h, err := s.load(ctx, by, id)
+	if err != nil {
+		return nil, err
+	}
+	st, err := s.settings.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	auto := func() (int64, int, error) {
+		ps, err := s.photos.ListByHouse(ctx, id)
+		if err != nil {
+			return 0, 0, err
+		}
+		a, err := s.priceOf(ctx, st, id, FillProblems(ps, s.now()), h.EffScope())
+		return a, len(ps), err
+	}
+	old, _, err := auto()
+	if err != nil {
+		return nil, err
+	}
+	ok, msgs, err := s.takeFiles(ctx, id, files, ParseMetas(meta), saveAdmin)
+	if err != nil {
+		return nil, err
+	}
+	if ok == 0 {
+		return &UploadResult{Message: s.uploadedMessage(0), Messages: msgs, HouseID: ptr(id)}, nil
+	}
+	now, n, err := auto()
+	if err != nil {
+		return nil, err
+	}
+	money := ""
+	switch {
+	case h.Status != model.StatusPending && h.Status != model.StatusApproved:
+		if h.Status == model.StatusPaid {
+			money = ", hồ sơ đã chi, giữ nguyên tiền"
+		}
+	case h.Amount != old:
+		money = ", tiền đang sửa tay, giữ nguyên"
+	case now != old:
+		set, err := s.houses.RepriceIf(ctx, id, old, now)
+		if err != nil {
+			return nil, err
+		}
+		if set {
+			money = fmt.Sprintf(", tiền %s → %s", Money(old), Money(now))
+		}
+	}
+	s.note(ctx, by, ActAdminAdd, id, truncate(fmt.Sprintf("Thêm %d ảnh, có %d ảnh%s", ok, n, money), 500))
+	s.startAI(id)
+	return &UploadResult{Message: fmt.Sprintf("Đã thêm %d ảnh vào hồ sơ #%d, có %d ảnh%s.", ok, id, n, money), Messages: msgs,
+		HouseID: ptr(id), Added: ok}, nil
 }
 
 // SplitInput: ảnh / video của công trình khác bị gộp vào hồ sơ, và địa chỉ công trình đó.

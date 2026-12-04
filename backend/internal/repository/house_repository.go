@@ -133,6 +133,9 @@ type HouseRepository interface {
 	SetStatus(ctx context.Context, id int64, from []string, to, note string) (bool, error)
 	ApproveMany(ctx context.Context, ids []int64) ([]int64, error)
 	SetAmount(ctx context.Context, id int64, amount int64) error
+	// RepriceIf: đổi tiền from -> to chỉ khi hồ sơ còn chờ duyệt / đã duyệt và tiền vẫn là from (không đè lúc kế toán vừa chi
+	// hay admin vừa sửa tay).
+	RepriceIf(ctx context.Context, id, from, to int64) (bool, error)
 	NextPending(ctx context.Context, after int64) (*int64, int, error)
 
 	SetAIState(ctx context.Context, id int64, state string) error
@@ -560,6 +563,12 @@ func (r *houseRepository) ApproveMany(ctx context.Context, ids []int64) ([]int64
 
 func (r *houseRepository) SetAmount(ctx context.Context, id int64, amount int64) error {
 	return r.exec(ctx, `UPDATE houses SET amount = $2 WHERE id = $1`, id, amount)
+}
+
+func (r *houseRepository) RepriceIf(ctx context.Context, id, from, to int64) (bool, error) {
+	tag, err := r.db.Exec(ctx, `UPDATE houses SET amount = $3 WHERE id = $1 AND amount = $2 AND status IN ('cho_duyet', 'da_duyet')`,
+		id, from, to)
+	return err == nil && tag.RowsAffected() > 0, err
 }
 
 // NextPending: hồ sơ chờ duyệt kế tiếp sau id (vòng lại từ đầu) và số hồ sơ chờ duyệt còn lại.
