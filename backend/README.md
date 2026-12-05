@@ -3,7 +3,7 @@
 Backend REST API viết bằng Go (module `vuathau/backend`) cho **Vua Thầu Nghiệm thu**: cộng tác viên (CTV) chụp ảnh công trình
 đang xây trên app, AI kiểm ảnh, admin duyệt, kế toán thanh toán. Một API `/api/v1` dùng chung cho:
 
-- **app Android của CTV** (Flutter, repo `app-Vua-Thau-`)
+- **app Android của CTV** (Flutter, repo `app-Vua-Thau-`; từ 05/12/2026 bản web /app/ cho iPhone build từ app BuildMap `buildmap/fe`, xem `deploy/server/deploy.ps1`)
 - **web quản lý của admin và kế toán** (React, `../frontend`)
 
 nên app và web chung dữ liệu. Ngoài ra vẫn giữ phần khung ban đầu: nhắn tin + WebSocket.

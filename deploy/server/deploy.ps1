@@ -1,9 +1,10 @@
 ﻿# Triển khai backend Go + web quản lý lên máy chủ (chạy trên Windows, từ thư mục gốc repo VuaThau):
 #   powershell -ExecutionPolicy Bypass -File deploy\server\deploy.ps1
 # Cần: Go, Node/npm, ssh/scp với host "vps" trong ~/.ssh/config. Máy chủ không phải biên dịch gì.
-# App CTV bản web cho iPhone (/app/): build từ repo app Flutter nằm cạnh repo này.
-# -SkipApp: không build lại, GIỮ bản /app/ đang chạy trên máy chủ (chép từ bản trước sang).
-param([string]$HostName = "vps", [string]$Dir = "/opt/vuathau-nt", [switch]$SkipApp)
+# App bản web cho iPhone (/app/): build từ app Flutter BuildMap (buildmap/fe, cây thư mục buildmap/webVuathau/VuaThau);
+# từ 05/12/2026 thay app cũ app-Vua-Thau-. -App <đường dẫn>: chỉ định thư mục app khác.
+# Không thấy app (hoặc -SkipApp): không build lại, GIỮ bản /app/ đang chạy trên máy chủ (chép từ bản trước sang).
+param([string]$HostName = "vps", [string]$Dir = "/opt/vuathau-nt", [switch]$SkipApp, [string]$App = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $stage = Join-Path $env:TEMP "vtnt-deploy"
@@ -13,14 +14,13 @@ New-Item -ItemType Directory -Force "$stage\bin", "$stage\migrations" | Out-Null
 Write-Host "== web"
 Push-Location "$root\frontend"; npm run build; if ($LASTEXITCODE) { throw "npm build lỗi" }; Pop-Location
 
-$app = Join-Path (Split-Path -Parent $root) "app-Vua-Thau-"
+$app = if ($App) { $App } else { Join-Path (Split-Path -Parent (Split-Path -Parent $root)) "fe" }
 $withApp = (-not $SkipApp) -and (Test-Path "$app\pubspec.yaml")
 if ($withApp) {
-  Write-Host "== app CTV bản web (/app/)"
-  # .env.production của app (nếu có) trỏ máy chủ khác; không có = máy chủ thật. KHÔNG dùng .env máy dev.
-  $appEnv = @(); if (Test-Path "$app\.env.production") { $appEnv = @("--dart-define-from-file=.env.production") }
-  Push-Location $app; flutter build web --release --base-href /app/ @appEnv; if ($LASTEXITCODE) { throw "flutter build web lỗi" }; Pop-Location
-}
+  Write-Host "== app bản web (/app/) từ $app"
+  # Máy chủ thật; không có dòng này app gọi localhost:8080.
+  Push-Location $app; flutter build web --release --base-href /app/ --dart-define=API_BASE_URL=https://map.vuathau.com.vn; if ($LASTEXITCODE) { throw "flutter build web lỗi" }; Pop-Location
+} else { Write-Host "== không build app (/app/ giữ bản đang chạy)" }
 
 Write-Host "== api (linux/amd64)"
 Push-Location "$root\backend"
