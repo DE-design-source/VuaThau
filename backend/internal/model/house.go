@@ -164,6 +164,7 @@ type Photo struct {
 	HouseID  int64    `json:"house_id"`
 	SHA256   string   `json:"-"`
 	DHash    string   `json:"-"`
+	SimHash  string   `json:"-"` // dHash bỏ chữ app in lên ảnh (migration 034), "" = ảnh cũ
 	ExifTime string   `json:"exif_time"`
 	AITime   string   `json:"ai_time"`
 	Lat      *float64 `json:"lat"`

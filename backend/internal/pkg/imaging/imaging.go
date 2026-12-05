@@ -208,10 +208,37 @@ func DHash(src image.Image) string {
 	return dhashOf(Fit(src, 256)) // thu nhỏ trước cho nhanh và mượt
 }
 
+// SimHash: dHash như DHash nhưng bỏ phần chữ app in lên ảnh (dải giờ / địa chỉ ~22% dưới đáy, mã ngẫu nhiên
+// dọc ~8% mép phải): 2 ảnh chụp cùng khung hình cách nhau vài giây cho khác <= 4 bit, khác góc >= 10 bit.
+func SimHash(src image.Image) string {
+	return simOf(Fit(src, 256))
+}
+
+// Hashes: DHash và SimHash, chỉ thu nhỏ ảnh 1 lần.
+func Hashes(src image.Image) (dhash, sim string) {
+	s := Fit(src, 256)
+	return dhashOf(s), simOf(s)
+}
+
+// simOf: SimHash từ ảnh đã thu nhỏ (cạnh <= 256): chỉ băm vùng trên 78%, trái 92%.
+func simOf(s image.Image) string {
+	b := s.Bounds()
+	r := image.Rect(b.Min.X, b.Min.Y, b.Min.X+b.Dx()*92/100, b.Min.Y+b.Dy()*78/100)
+	if r.Dx() < 9 || r.Dy() < 8 { // ảnh quá nhỏ: băm cả ảnh
+		r = b
+	}
+	return dhashRect(s, r)
+}
+
 // dhashOf: băm từ ảnh đã thu nhỏ (cạnh <= 256).
 func dhashOf(s image.Image) string {
+	return dhashRect(s, s.Bounds())
+}
+
+// dhashRect: băm vùng r của ảnh đã thu nhỏ.
+func dhashRect(s image.Image, r image.Rectangle) string {
 	g := image.NewGray(image.Rect(0, 0, 9, 8))
-	draw.ApproxBiLinear.Scale(g, g.Bounds(), s, s.Bounds(), draw.Src, nil)
+	draw.ApproxBiLinear.Scale(g, g.Bounds(), s, r, draw.Src, nil)
 	var v uint64
 	for i := 0; i < 64; i++ {
 		row, col := i/8, i%8
