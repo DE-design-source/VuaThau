@@ -60,11 +60,12 @@ function ToApp() {
   return <PageState err="" />
 }
 
-/** Trang chủ: đã đăng nhập thì về trang theo vai trò, chưa thì xem Bản đồ công khai (điện thoại: sang app). */
+/** Trang chủ: đã đăng nhập thì về trang theo vai trò; khách trên điện thoại sang app,
+ * trên máy tính vào trang Đăng nhập đầy đủ (góp ý 05/12/2026; Bản đồ công khai vẫn ở /ban-do). */
 function Index() {
   const { isAuthenticated } = useAuth()
   if (!isAuthenticated && phoneGoesToApp()) return <ToApp />
-  if (!isAuthenticated) return <Navigate to="/ban-do" replace />
+  if (!isAuthenticated) return <Navigate to="/login" replace />
   return (
     <Guard>
       <Home />
