@@ -103,12 +103,28 @@ func (h *DownloadHandler) serveAPK(w http.ResponseWriter, r *http.Request, a *ap
 	http.ServeContent(w, r, "", st.ModTime(), f)
 }
 
+// mainAPK: bản hiện trên trang tải. Có bản mới (buildmap-*.apk) thì chỉ hiện bản mới, không thì bản cũ.
+// Link /tai-app/vuathau.apk và /tai-app/phien-ban của app cũ vẫn giữ để app đã cài tự báo cập nhật.
+func (h *DownloadHandler) mainAPK() *pageAPK {
+	if a := h.latestOf(newApkName); a != nil {
+		return &pageAPK{apkFile: a, Href: "/tai-app/buildmap.apk"}
+	}
+	if a := h.latest(); a != nil {
+		return &pageAPK{apkFile: a, Href: "/tai-app/vuathau.apk"}
+	}
+	return nil
+}
+
+type pageAPK struct {
+	*apkFile
+	Href string
+}
+
 // Page handles GET /tai-app: nút tải theo máy (Android / trong Zalo / iPhone).
 func (h *DownloadHandler) Page(w http.ResponseWriter, r *http.Request) {
 	ua := r.UserAgent()
 	data := map[string]any{
-		"APK":    h.latest(),
-		"NewAPK": h.latestOf(newApkName),
+		"APK":    h.mainAPK(),
 		"Zalo":   strings.Contains(strings.ToLower(ua), "zalo"),
 		"IPhone": strings.Contains(ua, "iPhone") || strings.Contains(ua, "iPad"),
 		"Host":   r.Host,
@@ -165,7 +181,6 @@ main{max-width:460px;margin:-12px auto 32px;padding:0 16px;display:grid;gap:14px
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
 .card h2{font-size:17px;margin:0 0 6px}
 .btn{display:block;text-align:center;text-decoration:none;font-weight:700;padding:15px;border-radius:12px;background:var(--amber);color:var(--navy)}
-.btn2{background:var(--card);border:2px solid var(--navy);padding:13px}
 .muted{color:var(--muted);margin:0;text-align:center;font-size:14px}
 .alert{background:var(--warn);border:1px solid var(--warnb);border-radius:12px;padding:12px 14px;font-size:15px}
 ol{margin:6px 0 0;padding-left:22px}li{margin:6px 0}
@@ -189,10 +204,8 @@ ol{margin:6px 0 0;padding-left:22px}li{margin:6px 0}
 {{else if and .APK .Zalo}}
   <a class="btn" href="intent://{{.Host}}/tai-app#Intent;scheme=https;package=com.android.chrome;end">Mở bằng Chrome để tải</a>
 {{else if .APK}}
-  <a class="btn" href="/tai-app/vuathau.apk" download>Tải app Android ({{.APK.MB}} MB)</a>
+  <a class="btn" href="{{.APK.Href}}" download>Tải app Android ({{.APK.MB}} MB)</a>
   <p class="muted">Phiên bản {{.APK.Version}} · nên tải bằng Wi-Fi</p>
-  {{with .NewAPK}}<a class="btn btn2" href="/tai-app/buildmap.apk" download>Tải bản mới, đang thử ({{.MB}} MB)</a>
-  <p class="muted">Phiên bản {{.Version}} · cài thành một app riêng, dùng cùng tài khoản</p>{{end}}
   <div class="card"><h2>Cách cài</h2><ol>
     <li>Bấm <b>Tải app Android</b>, chờ tải xong.</li>
     <li>Mở file <b>VuaThauMap</b> trong thông báo hoặc thư mục <b>Tải xuống</b>.</li>

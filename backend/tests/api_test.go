@@ -1152,8 +1152,9 @@ func TestDownloadApp(t *testing.T) {
 		t.Fatalf("version after new: %s", r.Raw)
 	}
 	r = get("/tai-app", "Mozilla/5.0 (Linux; Android 14)")
-	if p := string(r.Raw); !strings.Contains(p, `href="/tai-app/vuathau.apk"`) || !strings.Contains(p, `href="/tai-app/buildmap.apk"`) ||
-		!strings.Contains(p, "Phiên bản 1.0.1") || strings.Index(p, "vuathau.apk") > strings.Index(p, "buildmap.apk") {
+	// có bản mới: trang chỉ còn 1 nút tải bản mới nhất, bỏ nút app cũ
+	if p := string(r.Raw); strings.Contains(p, "vuathau.apk") || strings.Count(p, `href="/tai-app/buildmap.apk"`) != 1 ||
+		!strings.Contains(p, "Phiên bản 1.0.1") || strings.Contains(p, "Phiên bản 2.0.10") {
 		t.Fatalf("android page with new: %s", r.Raw)
 	}
 	// Trong Zalo tải APK báo lỗi định dạng: chỉ đưa nút mở Chrome
