@@ -69,6 +69,7 @@ func New(d Deps) http.Handler {
 	dl := handler.NewDownloadHandler(d.Config.DataDir, p)
 	mux.HandleFunc("GET /tai-app", dl.Page)
 	mux.HandleFunc("GET /tai-app/vuathau.apk", dl.APK)
+	mux.HandleFunc("GET /tai-app/buildmap.apk", dl.NewAPK)
 	mux.HandleFunc("GET /tai-app/phien-ban", dl.Version)
 	mux.HandleFunc("GET /app.json", dl.LegacyConfig)
 	mux.HandleFunc("POST /api/v1/auth/register", a.Register)

@@ -1113,6 +1113,9 @@ func TestDownloadApp(t *testing.T) {
 	if r := get("/tai-app/vuathau.apk", ""); r.Status != 404 {
 		t.Fatalf("empty apk: %d", r.Status)
 	}
+	if r := get("/tai-app/buildmap.apk", ""); r.Status != 404 {
+		t.Fatalf("empty new apk: %d", r.Status)
+	}
 	if r := get("/tai-app/phien-ban", ""); strings.TrimSpace(string(r.Raw)) != `{"code":0,"version":""}` {
 		t.Fatalf("empty version: %s", r.Raw)
 	}
@@ -1130,15 +1133,37 @@ func TestDownloadApp(t *testing.T) {
 		!strings.Contains(r.Header.Get("Content-Disposition"), `filename="VuaThauMap-2.0.10.apk"`) {
 		t.Fatalf("apk: %s %v", r.Raw, r.Header)
 	}
-	if r := get("/tai-app", "Mozilla/5.0 (Linux; Android 14)"); !strings.Contains(string(r.Raw), `href="/tai-app/vuathau.apk"`) {
+	if r := get("/tai-app", "Mozilla/5.0 (Linux; Android 14)"); !strings.Contains(string(r.Raw), `href="/tai-app/vuathau.apk"`) ||
+		strings.Contains(string(r.Raw), "buildmap.apk") {
 		t.Fatalf("android page: %s", r.Raw)
+	}
+	// Bản mới đang thử: nút thứ 2 dưới bản chính; bản chính và /tai-app/phien-ban giữ nguyên
+	for _, n := range []string{"buildmap-1.0.0-1.apk", "buildmap-1.0.1-2.apk"} {
+		_ = os.WriteFile(filepath.Join(dir, n), []byte(n), 0o644)
+	}
+	r = get("/tai-app/buildmap.apk", "")
+	if string(r.Raw) != "buildmap-1.0.1-2.apk" || !strings.Contains(r.Header.Get("Content-Disposition"), `filename="VuaThauMap-ban-moi-1.0.1.apk"`) {
+		t.Fatalf("new apk: %s %v", r.Raw, r.Header)
+	}
+	if r := get("/tai-app/vuathau.apk", ""); string(r.Raw) != "vuathau-nghiemthu-2.0.10-10.apk" {
+		t.Fatalf("apk after new: %s", r.Raw)
+	}
+	if r := get("/tai-app/phien-ban", ""); strings.TrimSpace(string(r.Raw)) != `{"code":10,"version":"2.0.10"}` {
+		t.Fatalf("version after new: %s", r.Raw)
+	}
+	r = get("/tai-app", "Mozilla/5.0 (Linux; Android 14)")
+	if p := string(r.Raw); !strings.Contains(p, `href="/tai-app/vuathau.apk"`) || !strings.Contains(p, `href="/tai-app/buildmap.apk"`) ||
+		!strings.Contains(p, "Phiên bản 1.0.1") || strings.Index(p, "vuathau.apk") > strings.Index(p, "buildmap.apk") {
+		t.Fatalf("android page with new: %s", r.Raw)
 	}
 	// Trong Zalo tải APK báo lỗi định dạng: chỉ đưa nút mở Chrome
 	r = get("/tai-app", "Mozilla/5.0 (Linux; Android 14) Zalo android/12")
-	if !strings.Contains(string(r.Raw), "package=com.android.chrome") || strings.Contains(string(r.Raw), "vuathau.apk") {
+	if !strings.Contains(string(r.Raw), "package=com.android.chrome") || strings.Contains(string(r.Raw), "vuathau.apk") ||
+		strings.Contains(string(r.Raw), "buildmap.apk") {
 		t.Fatalf("zalo page: %s", r.Raw)
 	}
-	if r := get("/tai-app", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"); strings.Contains(string(r.Raw), "vuathau.apk") || !strings.Contains(string(r.Raw), `href="/app/"`) {
+	if r := get("/tai-app", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"); strings.Contains(string(r.Raw), "vuathau.apk") || strings.Contains(string(r.Raw), "buildmap.apk") ||
+		!strings.Contains(string(r.Raw), `href="/app/"`) {
 		t.Fatalf("iphone page: %s", r.Raw)
 	}
 	// App Expo cũ mở lên đọc /app.json (dạng cũ) rồi mới hỏi phiên bản

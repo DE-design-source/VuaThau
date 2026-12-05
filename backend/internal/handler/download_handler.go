@@ -19,6 +19,10 @@ import (
 // Bản versionCode lớn nhất là bản được tải; app hỏi /tai-app/phien-ban để mời CTV cập nhật.
 var apkName = regexp.MustCompile(`^vuathau-nghiemthu-([\d.]+)-(\d+)\.apk$`)
 
+// Bản mới đang thử (app Flutter): chép vào cùng thư mục, tên buildmap-<phiên bản>-<versionCode>.apk.
+// Trang /tai-app hiện thêm nút tải dưới bản chính; không ảnh hưởng bản chính và /tai-app/phien-ban.
+var newApkName = regexp.MustCompile(`^buildmap-([\d.]+)-(\d+)\.apk$`)
+
 type apkFile struct {
 	Code    int
 	Version string
@@ -35,11 +39,13 @@ func NewDownloadHandler(dataDir string, cfg *PaymentHandler) *DownloadHandler {
 	return &DownloadHandler{dir: filepath.Join(dataDir, "app"), cfg: cfg}
 }
 
-func (h *DownloadHandler) latest() *apkFile {
+func (h *DownloadHandler) latest() *apkFile { return h.latestOf(apkName) }
+
+func (h *DownloadHandler) latestOf(name *regexp.Regexp) *apkFile {
 	entries, _ := os.ReadDir(h.dir)
 	var best *apkFile
 	for _, e := range entries {
-		m := apkName.FindStringSubmatch(e.Name())
+		m := name.FindStringSubmatch(e.Name())
 		if m == nil || e.IsDir() {
 			continue
 		}
@@ -70,8 +76,16 @@ func (h *DownloadHandler) Version(w http.ResponseWriter, _ *http.Request) {
 
 // APK handles GET /tai-app/vuathau.apk
 func (h *DownloadHandler) APK(w http.ResponseWriter, r *http.Request) {
+	h.serveAPK(w, r, h.latest(), "VuaThauMap")
+}
+
+// NewAPK handles GET /tai-app/buildmap.apk: bản mới đang thử.
+func (h *DownloadHandler) NewAPK(w http.ResponseWriter, r *http.Request) {
+	h.serveAPK(w, r, h.latestOf(newApkName), "VuaThauMap-ban-moi")
+}
+
+func (h *DownloadHandler) serveAPK(w http.ResponseWriter, r *http.Request, a *apkFile, name string) {
 	longWrite(w)
-	a := h.latest()
 	if a == nil {
 		http.Error(w, "Chưa có bản app để tải.", http.StatusNotFound)
 		return
@@ -84,7 +98,7 @@ func (h *DownloadHandler) APK(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	st, _ := f.Stat()
 	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="VuaThauMap-%s.apk"`, a.Version))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s.apk"`, name, a.Version))
 	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeContent(w, r, "", st.ModTime(), f)
 }
@@ -94,6 +108,7 @@ func (h *DownloadHandler) Page(w http.ResponseWriter, r *http.Request) {
 	ua := r.UserAgent()
 	data := map[string]any{
 		"APK":    h.latest(),
+		"NewAPK": h.latestOf(newApkName),
 		"Zalo":   strings.Contains(strings.ToLower(ua), "zalo"),
 		"IPhone": strings.Contains(ua, "iPhone") || strings.Contains(ua, "iPad"),
 		"Host":   r.Host,
@@ -150,6 +165,7 @@ main{max-width:460px;margin:-12px auto 32px;padding:0 16px;display:grid;gap:14px
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
 .card h2{font-size:17px;margin:0 0 6px}
 .btn{display:block;text-align:center;text-decoration:none;font-weight:700;padding:15px;border-radius:12px;background:var(--amber);color:var(--navy)}
+.btn2{background:var(--card);border:2px solid var(--navy);padding:13px}
 .muted{color:var(--muted);margin:0;text-align:center;font-size:14px}
 .alert{background:var(--warn);border:1px solid var(--warnb);border-radius:12px;padding:12px 14px;font-size:15px}
 ol{margin:6px 0 0;padding-left:22px}li{margin:6px 0}
@@ -175,6 +191,8 @@ ol{margin:6px 0 0;padding-left:22px}li{margin:6px 0}
 {{else if .APK}}
   <a class="btn" href="/tai-app/vuathau.apk" download>Tải app Android ({{.APK.MB}} MB)</a>
   <p class="muted">Phiên bản {{.APK.Version}} · nên tải bằng Wi-Fi</p>
+  {{with .NewAPK}}<a class="btn btn2" href="/tai-app/buildmap.apk" download>Tải bản mới, đang thử ({{.MB}} MB)</a>
+  <p class="muted">Phiên bản {{.Version}} · cài thành một app riêng, dùng cùng tài khoản</p>{{end}}
   <div class="card"><h2>Cách cài</h2><ol>
     <li>Bấm <b>Tải app Android</b>, chờ tải xong.</li>
     <li>Mở file <b>VuaThauMap</b> trong thông báo hoặc thư mục <b>Tải xuống</b>.</li>
