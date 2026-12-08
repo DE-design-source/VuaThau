@@ -525,6 +525,24 @@ func (s *houseService) dupHouse(ctx context.Context, dhash string) (*int64, erro
 	return nil, nil
 }
 
+// nearPhoto: số thứ tự (từ 1, theo id như danh sách ảnh) của ảnh trong hồ sơ gần giống ảnh có SimHash sim,
+// 0 nếu không có. Ảnh cũ chưa có sim_hash thì bỏ qua.
+func (s *houseService) nearPhoto(ctx context.Context, houseID int64, sim string) (int, error) {
+	if sim == "" {
+		return 0, nil
+	}
+	sims, err := s.photos.SimHashes(ctx, houseID)
+	if err != nil {
+		return 0, err
+	}
+	for i, h := range sims {
+		if h != "" && imaging.Hamming(sim, h) <= NearHamming {
+			return i + 1, nil
+		}
+	}
+	return 0, nil
+}
+
 func (s *houseService) CheckPhoto(ctx context.Context, u *model.User, f Upload, meta, fullSHA string) (*CheckResult, error) {
 	done, err := takePhoto(ctx)
 	if err != nil {
@@ -558,7 +576,7 @@ func (s *houseService) CheckPhoto(ctx context.Context, u *model.User, f Upload, 
 		release()
 		return &CheckResult{Problems: []string{err.Error()}}, nil
 	}
-	dh := imaging.DHash(img)
+	dh, sim := imaging.Hashes(img)
 	// ảnh nhỏ gửi AI làm luôn ở đây: việc AI chạy nền (tới 2 phút) chỉ giữ vài trăm KB, không giữ ảnh đã giải nén
 	// (~50MB / ảnh 12MP) như trước
 	var small []byte
@@ -567,13 +585,18 @@ func (s *houseService) CheckPhoto(ctx context.Context, u *model.User, f Upload, 
 	}
 	img = nil
 	release()
-	done()               // ảnh gốc không còn dùng: nhường chỗ cho ảnh khác
-	dhashes.put(sha, dh) // lúc nộp dùng lại, khỏi giải nén lần 2
+	done() // ảnh gốc không còn dùng: nhường chỗ cho ảnh khác
+	// lúc nộp dùng lại, khỏi giải nén lần 2
+	dhashes.put(sha, photoHash{dh: dh, sim: sim})
 	dup, err := s.dupHouse(ctx, dh)
 	if err != nil {
 		return nil, err
 	}
-	read, aiOK := s.checkAI(ctx, sha, small)
+	var read *ai.Read
+	aiOK := false
+	if dup == nil { // ảnh trùng: không gửi AI (đỡ tốn tiền), chỉ báo trùng
+		read, aiOK = s.checkAI(ctx, sha, small)
+	}
 	var it ai.PhotoRead
 	hasIt := read != nil && len(read.Photos) > 0
 	if hasIt {
@@ -651,31 +674,34 @@ func (s *houseService) checkAI(ctx context.Context, sha string, small []byte) (*
 // nhiều CTV tải cùng lúc thì xếp hàng thay vì làm API hết bộ nhớ.
 var decodeSlots = make(chan struct{}, max(2, runtime.NumCPU()))
 
-// dhashes: dHash của ảnh vừa kiểm lúc chụp (theo sha256), giữ tối đa dhashMax ảnh gần nhất trong bộ nhớ.
-var dhashes = &dhashCache{m: map[string]string{}}
+// dhashes: dHash + SimHash của ảnh vừa kiểm lúc chụp (theo sha256), giữ tối đa dhashMax ảnh gần nhất trong bộ nhớ.
+var dhashes = &dhashCache{m: map[string]photoHash{}}
 
 const dhashMax = 20000
 
+// photoHash: dHash (so trùng giữa các hồ sơ) và SimHash (so ảnh gần giống trong cùng hồ sơ) của 1 ảnh.
+type photoHash struct{ dh, sim string }
+
 type dhashCache struct {
 	mu    sync.Mutex
-	m     map[string]string
+	m     map[string]photoHash
 	order []string
 }
 
-func (c *dhashCache) get(sha string) (string, bool) {
+func (c *dhashCache) get(sha string) (photoHash, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	v, ok := c.m[sha]
 	return v, ok
 }
 
-func (c *dhashCache) put(sha, dh string) {
+func (c *dhashCache) put(sha string, h photoHash) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, ok := c.m[sha]; ok {
 		return
 	}
-	c.m[sha] = dh
+	c.m[sha] = h
 	c.order = append(c.order, sha)
 	if len(c.order) > dhashMax {
 		delete(c.m, c.order[0])
@@ -763,13 +789,14 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 	} else if hid > 0 && how != saveAdmin {
 		return truncate(fmt.Sprintf("ảnh này đã bị admin xoá khỏi hồ sơ #%d vì không đạt: %s", hid, why), 300), nil
 	}
-	// dHash: ảnh camera app đã kiểm lúc chụp (/photos/check) thì dùng lại, chỉ đọc EXIF (không giải nén cả ảnh);
-	// chưa có thì giải nén + băm (nặng CPU / RAM nhất, xếp hàng theo decodeSlots).
+	// dHash + SimHash: ảnh camera app đã kiểm lúc chụp (/photos/check) thì dùng lại, chỉ đọc EXIF (không giải nén
+	// cả ảnh); chưa có thì giải nén + băm (nặng CPU / RAM nhất, xếp hàng theo decodeSlots).
 	// Ảnh thu nhỏ không tạo lúc nộp: storage tạo khi xem / AI đọc lần đầu.
 	var info imaging.Info
 	var format string
-	dh, hit := dhashes.get(sha)
-	if hit {
+	h, hit := dhashes.get(sha)
+	dh, sim := h.dh, h.sim
+	if hit && sim != "" {
 		var err error
 		if info, format, err = imaging.Probe(data); err != nil {
 			return err.Error(), nil
@@ -784,8 +811,16 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 			release()
 			return err.Error(), nil
 		}
-		info, format, dh = inf, f, imaging.DHash(img)
+		info, format = inf, f
+		dh, sim = imaging.Hashes(img)
 		release()
+	}
+	if how == saveDraft { // CTV nộp từ app: không nhận ảnh chụp lại cùng khung hình (ảnh Messenger, ảnh admin thêm giữ như cũ)
+		if n, err := s.nearPhoto(ctx, houseID, sim); err != nil {
+			return "", err
+		} else if n > 0 {
+			return fmt.Sprintf("ảnh gần giống ảnh %02d đã có trong hồ sơ, chụp góc khác", n), nil
+		}
 	}
 	dup, err := s.dupHouse(ctx, dh)
 	if err != nil {
@@ -795,7 +830,7 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 		return "", err
 	}
 	m = m.clean()
-	p := &model.Photo{HouseID: houseID, SHA256: sha, DHash: dh, ExifTime: info.ExifTime, Address: m.Addr, DupOf: dup,
+	p := &model.Photo{HouseID: houseID, SHA256: sha, DHash: dh, SimHash: sim, ExifTime: info.ExifTime, Address: m.Addr, DupOf: dup,
 		Mime: imaging.MimeOf(format)}
 	if p.ExifTime == "" {
 		p.ExifTime = m.T
@@ -988,7 +1023,7 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	}
 	valid := FillProblems(ps, s.now())
 	miss := []string{}
-	for _, it := range Checklist(h, valid, st.MinPhotos) {
+	for _, it := range Checklist(h, valid, SubmitMinPhotos) {
 		if !it.OK {
 			miss = append(miss, it.Message)
 		}
@@ -1099,7 +1134,7 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64) (*Ho
 	if d.Journal, err = s.journal(ctx, u, h, st.DupRadiusM); err != nil {
 		return nil, err
 	}
-	d.Checklist = Checklist(h, valid, st.MinPhotos)
+	d.Checklist = Checklist(h, valid, SubmitMinPhotos)
 	for _, it := range d.Checklist {
 		if it.OK {
 			continue
@@ -1220,6 +1255,8 @@ func (s *houseService) runAI(ctx context.Context, hid int64) error {
 	if err != nil {
 		return err
 	}
+	// ảnh trùng: không gửi AI (đỡ tốn tiền), không lấy làm thông tin hồ sơ
+	ps = slices.DeleteFunc(ps, func(p model.Photo) bool { return p.DupOf != nil })
 	shas := make([]string, len(ps))
 	for i, p := range ps {
 		shas[i] = p.SHA256

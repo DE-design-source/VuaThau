@@ -29,6 +29,8 @@ type PhotoRepository interface {
 	// HouseOfSHA: hồ sơ đã có ảnh trùng hệt (sha256), 0 nếu chưa có.
 	HouseOfSHA(ctx context.Context, sha string) (int64, error)
 	AllDHashes(ctx context.Context) ([]DHashRow, error)
+	// SimHashes: sim_hash các ảnh của hồ sơ theo thứ tự id (như ListByHouse), "" = ảnh cũ chưa băm.
+	SimHashes(ctx context.Context, houseID int64) ([]string, error)
 	ListByHouse(ctx context.Context, houseID int64) ([]model.Photo, error)
 	ListByHouses(ctx context.Context, houseIDs []int64) (map[int64][]model.Photo, error)
 	Get(ctx context.Context, id int64) (*model.Photo, error)
@@ -92,9 +94,9 @@ func scanPhoto(row pgx.Row) (*model.Photo, error) {
 }
 
 func (r *photoRepository) Insert(ctx context.Context, p *model.Photo) error {
-	err := r.db.QueryRow(ctx, `INSERT INTO photos (house_id, sha256, dhash, exif_time, lat, lng, address, dup_of, mime)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-		p.HouseID, p.SHA256, p.DHash, p.ExifTime, p.Lat, p.Lng, p.Address, p.DupOf, p.Mime).Scan(&p.ID)
+	err := r.db.QueryRow(ctx, `INSERT INTO photos (house_id, sha256, dhash, exif_time, lat, lng, address, dup_of, mime, sim_hash)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+		p.HouseID, p.SHA256, p.DHash, p.ExifTime, p.Lat, p.Lng, p.Address, p.DupOf, p.Mime, p.SimHash).Scan(&p.ID)
 	if pgErrCode(err) == pgUniqueViolation {
 		return ErrDuplicate
 	}
@@ -123,6 +125,23 @@ func (r *photoRepository) AllDHashes(ctx context.Context) ([]DHashRow, error) {
 			return nil, err
 		}
 		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+func (r *photoRepository) SimHashes(ctx context.Context, houseID int64) ([]string, error) {
+	rows, err := r.db.Query(ctx, `SELECT sim_hash FROM photos WHERE house_id = $1 ORDER BY id`, houseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
 	}
 	return out, rows.Err()
 }

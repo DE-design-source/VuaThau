@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
+	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/pkg/response"
 	"vuathau/backend/internal/service"
 )
@@ -12,6 +14,7 @@ import (
 type ContractorHandler struct {
 	svc     *service.ContractorService
 	formURL string // form Lark đăng ký nhà thầu (nút "Thêm nhà thầu")
+	login   func(ctx context.Context, phone, as string) (*service.PhoneResult, error)
 }
 
 func NewContractorHandler(svc *service.ContractorService, formURL string) *ContractorHandler {
@@ -48,7 +51,14 @@ func (h *ContractorHandler) Sync(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"synced": n, "message": fmt.Sprintf("Đã đọc %d nhà thầu từ form đăng ký.", n)})
 }
 
-// RegisterApp handles POST /api/v1/auth/register-nt (công khai): nhà thầu tự đăng ký trong app, chờ xác minh
+// WithLogin: sau khi nhà thầu tự đăng ký, cấp phiên đăng nhập luôn (AuthService.PhoneLogin).
+func (h *ContractorHandler) WithLogin(login func(ctx context.Context, phone, as string) (*service.PhoneResult, error)) *ContractorHandler {
+	h.login = login
+	return h
+}
+
+// RegisterApp handles POST /api/v1/auth/register-nt (công khai): nhà thầu tự đăng ký trong app, vào app ngay.
+// -> { message } và, khi đã có tài khoản, { user, access_token, expires_in } như đăng nhập bằng SĐT.
 func (h *ContractorHandler) RegisterApp(w http.ResponseWriter, r *http.Request) {
 	var in service.NTRegisterInput
 	if !bodyOr400(w, r, &in) {
@@ -59,7 +69,13 @@ func (h *ContractorHandler) RegisterApp(w http.ResponseWriter, r *http.Request) 
 		writeServiceError(w, err)
 		return
 	}
-	response.Success(w, http.StatusCreated, map[string]string{"message": m})
+	out := map[string]any{"message": m}
+	if h.login != nil {
+		if res, err := h.login(r.Context(), in.Phone, model.RoleNhaThau); err == nil && res.AuthResult != nil {
+			out["user"], out["access_token"], out["expires_in"] = res.User, res.AccessToken, res.ExpiresIn
+		}
+	}
+	response.Success(w, http.StatusCreated, out)
 }
 
 // VerifyApp handles POST /api/v1/contractors/{key}/verify (admin): xác minh nhà thầu tự đăng ký trong app, cấp tài khoản

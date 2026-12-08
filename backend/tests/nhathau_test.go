@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"vuathau/backend/internal/model"
-	"vuathau/backend/internal/service"
 )
 
 // Nhà thầu trên app (đợt 1, 23/11/2026): admin thêm nhà thầu -> nhà thầu vào app bằng SĐT, tạo dự án, chụp nhật ký
@@ -326,14 +325,13 @@ func TestNhaThauFormVaBaoCao(t *testing.T) {
 	decodeData(t, r, &lg)
 	expectStatus(t, e.do(t, http.MethodGet, fmt.Sprintf("%s/logs/%d/report", path, lr.Log.ID), lg.AccessToken, nil), http.StatusNotFound)
 
-	// nhật ký cũ hơn (giờ chụp 3 ngày trước; tính theo hôm nay vì máy chủ không nhận giờ chụp lùi quá service.MaxLogAge,
-	// ghi cứng 01/11/2026 thì từ 01/12/2026 test hỏng) hiện ở "Nhật ký trước đây" của báo cáo, ảnh xem được qua link báo cáo; báo cáo có SĐT nhà thầu
-	// ô chữ (meta có giờ chụp) gửi TRƯỚC ảnh, như app
+	// nhật ký cũ hơn (giờ chụp 01/11) hiện ở "Nhật ký trước đây" của báo cáo, ảnh xem được qua link báo cáo; báo cáo có SĐT nhà thầu
+	// ô chữ (meta có giờ chụp) gửi TRƯỚC ảnh, như app. Giờ chụp tính lùi từ hôm nay: ghi cứng 01/11 thì từ 01/12 quá
+	// MaxLogAge (30 ngày), máy chủ dùng giờ nhận và nhật ký không còn là "trước đây"
 	var mb bytes.Buffer
 	mw := multipart.NewWriter(&mb)
 	_ = mw.WriteField("note", "Đào móng")
-	earlier := time.Now().In(service.VN).AddDate(0, 0, -3).Format("2006-01-02") + " 08:00"
-	_ = mw.WriteField("meta", fmt.Sprintf(`{"t":%q,"lat":10.78,"lng":106.72}`, earlier))
+	_ = mw.WriteField("meta", fmt.Sprintf(`{"t":"%s","lat":10.78,"lng":106.72}`, time.Now().AddDate(0, 0, -10).Format("2006-01-02")+" 08:00"))
 	fw, _ := mw.CreateFormFile("files", "anh-1.jpg")
 	_, _ = fw.Write(photo(t, 8804))
 	_ = mw.Close()

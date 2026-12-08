@@ -124,6 +124,9 @@ gắn Google vào tài khoản cũ (không cần ngân hàng). SĐT trùng mà s
 với `Payout = {id, created_at, ref, house_count, total}`.
 
 `POST /houses`: ảnh không nhận được (trùng, hỏng, quá 20MB...) liệt kê trong `messages`. Không ảnh nào nhận: `house_id: null`.
+`POST /houses` và `POST /houses/{id}/photos` (CTV nộp từ app) không nhận ảnh chụp lại cùng khung hình với ảnh đã có
+trong hồ sơ (kể cả ảnh gửi trước trong cùng lượt): băm `sim_hash` bỏ phần chữ app in lên ảnh, khác <= 6/64 bit;
+`messages` có dòng `"anh-2.jpg: ảnh gần giống ảnh 01 đã có trong hồ sơ, chụp góc khác"`. Ảnh Messenger không áp dụng.
 
 ## Hồ sơ (CTV chủ hồ sơ, admin, kế toán)
 

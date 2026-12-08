@@ -49,6 +49,9 @@ type Config struct {
 	CoverAI     bool   // COVER_AI=1: AI chấm nền ảnh đại diện cho ảnh cũ + ảnh Messenger (tốn tiền AI)
 	CoverModel  string // COVER_AI_MODEL: model chấm ảnh đại diện
 	AIWorkspace string // ANTHROPIC_WORKSPACE_ID, chỉ cần với key cá nhân (sk-ant-usr-...)
+	// GEMINI_API_KEY: AI đọc ảnh hồ sơ bằng Gemini thay Claude. Trống: dùng Claude như cũ.
+	GeminiKey   string
+	GeminiModel string // GEMINI_MODEL
 
 	// Tra địa chỉ từ GPS: có key Google thì dùng Google Geocoding, không thì OpenStreetMap.
 	GoogleMapsKey string
@@ -117,6 +120,8 @@ func Load() (*Config, error) {
 		CoverAI:            getEnv("COVER_AI", "") == "1",
 		CoverModel:         getEnv("COVER_AI_MODEL", "claude-haiku-5-5"),
 		AIWorkspace:        getEnv("ANTHROPIC_WORKSPACE_ID", ""),
+		GeminiKey:          getEnv("GEMINI_API_KEY", ""),
+		GeminiModel:        getEnv("GEMINI_MODEL", "gemini-3.8-flash"),
 		GoogleMapsKey:      getEnv("GOOGLE_MAPS_API_KEY", ""),
 		VietmapKey:         getEnv("VIETMAP_API_KEY", ""),
 		DezonTechURL:       getEnv("DEZON_TECH_URL", "https://dezon.tech"),

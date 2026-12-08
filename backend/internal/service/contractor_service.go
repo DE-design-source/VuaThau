@@ -31,7 +31,7 @@ type ContractorRow struct {
 	Areas      string    `json:"areas"`
 	Exp        string    `json:"exp"`
 	ValueRange string    `json:"value_range"`
-	Total      int       `json:"total"` // số công trình CTV đã chụp
+	Total      int       `json:"total"`  // số công trình CTV đã chụp
 	Rating     int       `json:"rating"` // độ phối hợp (cột Độ nhiệt tình trên form), 1..4 sao; 0: chưa chấm
 	Status     string    `json:"status"`
 	Registered bool      `json:"registered"` // có đăng ký qua form
@@ -282,13 +282,20 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 		if len(k) < 9 {
 			k = "nt:" + strconv.FormatInt(c.ID, 10)
 		}
-		// form Lark chưa điền cột Tên công ty / Cá nhân: chưa đủ hồ sơ, không hiện (góp ý 03/12/2026: các dòng chỉ có SĐT
-		// bị đẩy lên đầu danh sách). Vẫn lưu trong bảng contractors để tạo / khoá tài khoản app theo cột Xác minh.
-		if strings.TrimSpace(c.Name) == "" {
+		if cur, dup := byKey[k]; dup {
+			// cùng SĐT đăng ký nhiều lần: giữ lần mới nhất (List xếp mới trước); 1 lần tự đăng ký trong app / 1 lần
+			// được xác minh là đủ (nhà thầu đăng ký trong app có thêm dòng trên bảng Lark)
+			cur.FromApp = cur.FromApp || strings.HasPrefix(c.LarkRecord, appRecordPrefix)
+			if c.Verified {
+				cur.Status = NTVerified
+			}
 			continue
 		}
-		if _, dup := byKey[k]; dup {
-			continue // cùng SĐT đăng ký nhiều lần: giữ lần mới nhất (List xếp mới trước)
+		// form Lark chưa điền cột Tên công ty / Cá nhân: chưa đủ hồ sơ, không hiện (góp ý 03/12/2026: các dòng chỉ có SĐT
+		// bị đẩy lên đầu danh sách). Vẫn lưu trong bảng contractors để tạo / khoá tài khoản app theo cột Xác minh.
+		// Đăng ký trong app luôn có tên công ty nên không bị ẩn.
+		if strings.TrimSpace(c.Name) == "" {
+			continue
 		}
 		st := NTUnverified
 		if c.Verified {

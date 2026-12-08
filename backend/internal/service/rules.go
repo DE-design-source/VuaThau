@@ -15,6 +15,7 @@ const (
 	MaxAgeDays    = 30 // ảnh chụp quá số ngày này bị loại
 	ClockSkewMin  = 60 // giờ in trên ảnh lệch EXIF quá số phút này: nghi sửa ảnh
 	DupHamming    = 6  // dHash khác <= 6/64 bit: cùng một ảnh
+	NearHamming   = 6  // SimHash (bỏ chữ in) khác <= 6/64 bit: chụp lại cùng khung hình, không nhận trong cùng hồ sơ
 	DupHouseM     = 30 // nhà cách nhà đã nộp dưới 30m: gắn cờ cho admin
 	MaxFileBytes  = 20 << 20
 	SmallSide     = 1568 // cạnh dài ảnh thu nhỏ (xem trên web/app, gửi AI)
@@ -23,6 +24,8 @@ const (
 	ListLimit     = 200
 	MaxReasonLen  = 500
 	MaxAddressLen = 300
+	// SubmitMinPhotos: số ảnh đạt tối thiểu để gửi duyệt. Tiền vẫn theo Settings.MinPhotos (dưới mức đó: 0đ).
+	SubmitMinPhotos = 1
 )
 
 // VN: múi giờ Việt Nam, dùng cho ngày giờ chụp và báo cáo.
@@ -106,6 +109,10 @@ func parseMinute(s string) (time.Time, bool) {
 
 // PhotoProblems: lý do ảnh không được tính tiền. Rỗng = ảnh hợp lệ.
 func PhotoProblems(p *model.Photo, now time.Time) []string {
+	// ảnh trùng không bao giờ được tính tiền và không gửi AI đọc (đỡ tốn tiền AI): chỉ báo trùng
+	if p.DupOf != nil {
+		return []string{fmt.Sprintf("Trùng ảnh đã nộp (hồ sơ #%d)", *p.DupOf)}
+	}
 	out := []string{}
 	et, okE := parseMinute(p.ExifTime)
 	at, okA := parseMinute(p.AITime)
@@ -132,12 +139,6 @@ func PhotoProblems(p *model.Photo, now time.Time) []string {
 	}
 	if p.Lat == nil && strings.TrimSpace(p.Address) == "" {
 		out = append(out, "Không có vị trí")
-	}
-	if p.IsSite != nil && !*p.IsSite {
-		out = append(out, "Không thấy công trình đang xây")
-	}
-	if p.DupOf != nil {
-		out = append(out, fmt.Sprintf("Trùng ảnh đã nộp (hồ sơ #%d)", *p.DupOf))
 	}
 	return out
 }

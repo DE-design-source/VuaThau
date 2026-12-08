@@ -84,9 +84,9 @@ func (r *photoRepository) InsertDraft(ctx context.Context, p *model.Photo, max i
 		if n >= max {
 			return ErrFull
 		}
-		err := tx.QueryRow(ctx, `INSERT INTO photos (house_id, sha256, dhash, exif_time, lat, lng, address, dup_of, mime)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-			p.HouseID, p.SHA256, p.DHash, p.ExifTime, p.Lat, p.Lng, p.Address, p.DupOf, p.Mime).Scan(&p.ID)
+		err := tx.QueryRow(ctx, `INSERT INTO photos (house_id, sha256, dhash, exif_time, lat, lng, address, dup_of, mime, sim_hash)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+			p.HouseID, p.SHA256, p.DHash, p.ExifTime, p.Lat, p.Lng, p.Address, p.DupOf, p.Mime, p.SimHash).Scan(&p.ID)
 		if pgErrCode(err) == pgUniqueViolation {
 			return ErrDuplicate
 		}

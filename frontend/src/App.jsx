@@ -4,6 +4,7 @@ import MainLayout from '@/components/layout/MainLayout'
 import { PageState } from '@/components/ui'
 import useAuth from '@/hooks/useAuth'
 import { STAFF_HOME } from '@/redux/slices/authSlice'
+import { phoneGoesToApp } from '@/utils/phone'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import QueuePage from '@/pages/QueuePage'
@@ -51,10 +52,20 @@ function Home() {
   return <Navigate to={STAFF_HOME[user?.role] || '/me'} replace />
 }
 
-/** Trang chủ: đã đăng nhập thì về trang theo vai trò, chưa thì xem Bản đồ công khai. */
+/** Khách trên điện thoại: sang app (/app/), cùng giao diện với CTV đã đăng nhập. */
+function ToApp() {
+  useEffect(() => {
+    window.location.replace('/app/')
+  }, [])
+  return <PageState err="" />
+}
+
+/** Trang chủ: đã đăng nhập thì về trang theo vai trò; khách trên điện thoại sang app,
+ * trên máy tính vào trang Đăng nhập đầy đủ (góp ý 05/12/2026; Bản đồ công khai vẫn ở /ban-do). */
 function Index() {
   const { isAuthenticated } = useAuth()
-  if (!isAuthenticated) return <Navigate to="/ban-do" replace />
+  if (!isAuthenticated && phoneGoesToApp()) return <ToApp />
+  if (!isAuthenticated) return <Navigate to="/login" replace />
   return (
     <Guard>
       <Home />
@@ -66,6 +77,7 @@ function Index() {
 function PublicMap() {
   const { isAuthenticated, user } = useAuth()
   if (isAuthenticated && user) return <Navigate to={user.role === 'sale' ? '/sale/map' : STAFF.includes(user.role) ? '/map' : '/me'} replace />
+  if (!isAuthenticated && phoneGoesToApp()) return <ToApp />
   return (
     <Suspense fallback={<PageState err="" />}>
       <PublicMapPage />
