@@ -214,7 +214,13 @@ func (h *NTHandler) Logo(w http.ResponseWriter, r *http.Request) {
 }
 
 // Explore handles GET /api/v1/nt/explore?q=&filter=&lat=&lng= (màn Khám phá)
-func (h *NTHandler) Explore(w http.ResponseWriter, r *http.Request) {
+func (h *NTHandler) Explore(w http.ResponseWriter, r *http.Request) { h.explore(w, r, me(r)) }
+
+// PublicExplore handles GET /api/v1/public/nt/explore: Khám phá cho khách chưa đăng nhập (app BuildMap).
+// Cùng dữ liệu đã công khai ở hồ sơ năng lực /nt/<mã> (tên công ty, SĐT, dự án, ảnh); không có "mine".
+func (h *NTHandler) PublicExplore(w http.ResponseWriter, r *http.Request) { h.explore(w, r, nil) }
+
+func (h *NTHandler) explore(w http.ResponseWriter, r *http.Request, u *model.User) {
 	qs := r.URL.Query()
 	in := service.NTExploreQuery{Q: qs.Get("q"), Filter: qs.Get("filter")}
 	if lat, err := strconv.ParseFloat(qs.Get("lat"), 64); err == nil {
@@ -222,7 +228,7 @@ func (h *NTHandler) Explore(w http.ResponseWriter, r *http.Request) {
 			in.Lat, in.Lng = &lat, &lng
 		}
 	}
-	items, err := h.svc.Explore(r.Context(), me(r), in)
+	items, err := h.svc.Explore(r.Context(), u, in)
 	if err != nil {
 		writeServiceError(w, err)
 		return

@@ -378,6 +378,18 @@ func TestNhaThauFormVaBaoCao(t *testing.T) {
 	if len(ex.Items) == 0 || !ex.Items[0].Mine || ex.Items[0].Portfolio != pf.Path || len(ex.Items[0].Photos) == 0 {
 		t.Fatalf("khám phá: %+v", ex.Items)
 	}
+	// Khám phá công khai (khách chưa đăng nhập ở app BuildMap): cùng tin, không có "mine"
+	var pex struct {
+		Items []struct {
+			Mine      bool   `json:"mine"`
+			Phone     string `json:"phone"`
+			Portfolio string `json:"portfolio"`
+		} `json:"items"`
+	}
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/public/nt/explore?q=smartcons", "", nil), &pex)
+	if len(pex.Items) == 0 || pex.Items[0].Mine || pex.Items[0].Portfolio != pf.Path || pex.Items[0].Phone != "0907555666" {
+		t.Fatalf("khám phá công khai: %+v", pex.Items)
+	}
 	if res, err := http.Get(e.srv.URL + ex.Items[0].Photos[0]); err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("ảnh khám phá: %v %+v", err, res)
 	} else {

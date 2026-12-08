@@ -92,6 +92,7 @@ func New(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/nt/explore", role(nt.Explore, nth))
 		// hồ sơ năng lực công khai /nt/<mã> (mã có chữ ký)
 		mux.HandleFunc("GET /api/v1/public/nt/{code}", nt.PublicPortfolio)
+		mux.HandleFunc("GET /api/v1/public/nt/explore", nt.PublicExplore)
 		mux.HandleFunc("GET /api/v1/public/nt/{code}/photos/{mid}", nt.PublicPortfolioPhoto)
 		mux.Handle("POST /api/v1/nt/sites/{id}/claim", role(nt.ClaimSite, nth))
 		mux.Handle("POST /api/v1/nt/projects", role(nt.CreateProject, nth))

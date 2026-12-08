@@ -350,7 +350,7 @@ func (s *NTService) Explore(ctx context.Context, u *model.User, in NTExploreQuer
 		out = append(out, NTExploreItem{
 			LogID: r.LogID, Company: company, Verified: r.Verified, Kind: r.Kind, Role: r.Role, Staff: r.Staff, Phone: r.Phone,
 			Project: r.Project, Address: r.Address, Note: r.Note, TakenAt: r.TakenAt, Lat: r.Lat, Lng: r.Lng, DistanceKm: dist,
-			Photos: photos, PhotoCount: len(r.Photos), Portfolio: "/nt/" + code, Mine: r.UserID == u.ID,
+			Photos: photos, PhotoCount: len(r.Photos), Portfolio: "/nt/" + code, Mine: u != nil && r.UserID == u.ID,
 		})
 		if len(out) == 60 {
 			break
