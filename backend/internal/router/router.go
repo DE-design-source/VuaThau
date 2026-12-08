@@ -254,6 +254,7 @@ func New(d Deps) http.Handler {
 		tl = handler.NewTileHandler(d.Config.DataDir)
 	}
 	tiles.HandleFunc("GET /tiles/{z}/{x}/{file}", tl.Serve)
+	tiles.HandleFunc("GET /tiles/vn/{z}/{x}/{file}", handler.NewVietmapTileHandler(d.Config.DataDir, d.Config.VietmapKey, tl).Serve)
 	tiles.HandleFunc("GET /map-style/vn.json", handler.NewBasemapHandler(d.Config.VietmapKey).Style)
 	limited := hd
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -2,10 +2,12 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -23,6 +25,7 @@ import (
 
 const (
 	tileUpstream = "https://tile.openstreetmap.org/%d/%d/%d.png"
+	tileVietmap  = "https://maps.vietmap.vn/api/tm/%d/%d/%d@2x.png"
 	tileUA       = "VuaThauNghiemThu/1.0 (+https://map.vuathau.com.vn)"
 	tileMaxZoom  = 19
 	tileKeep     = 30 * 24 * time.Hour // giữ ô đã lưu bao lâu trước khi lấy lại
@@ -31,7 +34,10 @@ const (
 
 type TileHandler struct {
 	dir      string
-	upstream string // đổi được khi test
+	upstream string       // đổi được khi test
+	query    string       // thêm sau đường dẫn ô (khóa Vietmap), không qua Sprintf
+	source   string       // tên nguồn trong nhật ký lỗi
+	fallback *TileHandler // nguồn này lỗi mà chưa có ô lưu sẵn: lấy ô của nguồn dự phòng
 	client   *http.Client
 	slots    chan struct{} // tối đa 2 kết nối tới OSM cùng lúc
 	mu       sync.Mutex
@@ -48,13 +54,33 @@ func NewTileHandler(dataDir string) *TileHandler {
 	return &TileHandler{
 		dir:      filepath.Join(dataDir, "tiles"),
 		upstream: tileUpstream,
+		source:   "OSM",
 		client:   &http.Client{Timeout: 20 * time.Second},
 		slots:    make(chan struct{}, 2),
 		inflight: map[string]*tileCall{},
 	}
 }
 
-// WithUpstream: dùng trong test (máy chủ giả thay OSM).
+// NewVietmapTileHandler: ô nền Vietmap dạng ảnh cho app: GET /tiles/vn/{z}/{x}/{y}.png
+//
+// Ảnh 512px (@2x) cho màn hình điện thoại nét; Hoàng Sa, Trường Sa ghi đúng chủ quyền. Khóa nằm ở máy chủ, app không
+// giữ khóa. Lưu DATA_DIR/tiles-vn như ô OSM, người sau xem lại không tốn hạn mức Vietmap. Chưa có khóa, hoặc Vietmap
+// lỗi (hết hạn mức 423, khóa sai) mà ô chưa lưu: trả ô của osm.
+func NewVietmapTileHandler(dataDir, key string, osm *TileHandler) *TileHandler {
+	h := NewTileHandler(dataDir)
+	h.dir = filepath.Join(dataDir, "tiles-vn")
+	h.upstream = ""
+	if key != "" {
+		h.upstream = tileVietmap
+		h.query = "?apikey=" + url.QueryEscape(key)
+	}
+	h.source = "Vietmap"
+	h.slots = make(chan struct{}, 6)
+	h.fallback = osm
+	return h
+}
+
+// WithUpstream: dùng trong test (máy chủ giả thay OSM / Vietmap).
 func (h *TileHandler) WithUpstream(u string) *TileHandler {
 	h.upstream = u
 	return h
@@ -86,6 +112,10 @@ func (h *TileHandler) Serve(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if h.upstream == "" {
+		h.fallback.Serve(w, r)
+		return
+	}
 	path := filepath.Join(h.dir, strconv.Itoa(z), strconv.Itoa(x), strconv.Itoa(y)+".png")
 	st, err := os.Stat(path)
 	if err == nil && time.Since(st.ModTime()) < tileKeep {
@@ -94,11 +124,15 @@ func (h *TileHandler) Serve(w http.ResponseWriter, r *http.Request) {
 	}
 	data, ferr := h.fetch(r.Context(), z, x, y, path)
 	if ferr != nil {
-		if err == nil { // OSM lỗi nhưng còn bản cũ: dùng tạm
+		if err == nil { // nguồn lỗi nhưng còn bản cũ: dùng tạm
 			h.write(w, r, path, nil)
 			return
 		}
-		log.Printf("tile %d/%d/%d: %v", z, x, y, ferr)
+		log.Printf("tile %s %d/%d/%d: %v", h.source, z, x, y, ferr)
+		if h.fallback != nil {
+			h.fallback.Serve(w, r)
+			return
+		}
 		http.Error(w, "Không tải được bản đồ", http.StatusBadGateway)
 		return
 	}
@@ -142,7 +176,7 @@ func (h *TileHandler) fetch(ctx context.Context, z, x, y int, path string) ([]by
 func (h *TileHandler) download(z, x, y int, path string) ([]byte, error) {
 	h.slots <- struct{}{}
 	defer func() { <-h.slots }()
-	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf(h.upstream, z, x, y), nil)
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf(h.upstream, z, x, y)+h.query, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -150,11 +184,14 @@ func (h *TileHandler) download(z, x, y int, path string) ([]byte, error) {
 	req.Header.Set("Referer", "https://map.vuathau.com.vn/")
 	res, err := h.client.Do(req)
 	if err != nil {
+		if ue := (*url.Error)(nil); errors.As(err, &ue) {
+			err = ue.Err // bỏ đường dẫn (có khóa Vietmap) khỏi nhật ký
+		}
 		return nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "image/") {
-		return nil, fmt.Errorf("OSM trả %s", res.Status)
+		return nil, fmt.Errorf("%s trả %s", h.source, res.Status)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
 	if err != nil {

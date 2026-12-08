@@ -84,3 +84,66 @@ func TestTileProxy(t *testing.T) {
 		t.Fatalf("OSM lỗi, dùng bản cũ: %d %q", w.Code, w.Body.String())
 	}
 }
+
+func TestVietmapTileProxy(t *testing.T) {
+	var vmHits, osmHits atomic.Int32
+	var gotKey string
+	limited := atomic.Bool{}
+	vm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		vmHits.Add(1)
+		gotKey = r.URL.Query().Get("apikey")
+		if limited.Load() {
+			http.Error(w, "Your request is limited", http.StatusLocked)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("VM:" + r.URL.Path))
+	}))
+	defer vm.Close()
+	osm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		osmHits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("OSM:" + r.URL.Path))
+	}))
+	defer osm.Close()
+
+	dir := t.TempDir()
+	o := NewTileHandler(dir).WithUpstream(osm.URL + "/%d/%d/%d.png")
+	get := func(h *TileHandler, p string) *httptest.ResponseRecorder {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /tiles/vn/{z}/{x}/{file}", h.Serve)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, p, nil))
+		return w
+	}
+
+	h := NewVietmapTileHandler(dir, "k&1", o)
+	if h.query != "?apikey=k%261" {
+		t.Fatalf("khóa chưa mã hoá: %q", h.query)
+	}
+	h.WithUpstream(vm.URL + "/%d/%d/%d@2x.png")
+	if w := get(h, "/tiles/vn/6/50/28.png"); w.Code != 200 || w.Body.String() != "VM:/6/50/28@2x.png" || gotKey != "k&1" {
+		t.Fatalf("vietmap: %d %q key=%q", w.Code, w.Body.String(), gotKey)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tiles-vn", "6", "50", "28.png")); err != nil {
+		t.Fatalf("chưa lưu ô Vietmap riêng: %v", err)
+	}
+	if w := get(h, "/tiles/vn/6/50/28.png"); w.Code != 200 || vmHits.Load() != 1 {
+		t.Fatalf("ô đã lưu vẫn gọi Vietmap: %d hits=%d", w.Code, vmHits.Load())
+	}
+
+	// Hết hạn mức (423), ô chưa lưu: trả ô OSM thay vì lỗi
+	limited.Store(true)
+	if w := get(h, "/tiles/vn/7/100/56.png"); w.Code != 200 || w.Body.String() != "OSM:/7/100/56.png" {
+		t.Fatalf("Vietmap 423 -> OSM: %d %q", w.Code, w.Body.String())
+	}
+
+	// Chưa có khóa: thẳng sang OSM, không gọi Vietmap
+	before := vmHits.Load()
+	if w := get(NewVietmapTileHandler(dir, "", o), "/tiles/vn/8/200/112.png"); w.Code != 200 || w.Body.String() != "OSM:/8/200/112.png" || vmHits.Load() != before {
+		t.Fatalf("không khóa: %d %q", w.Code, w.Body.String())
+	}
+	if w := get(h, "/tiles/vn/2/4/0.png"); w.Code != 404 {
+		t.Fatalf("ô sai: %d", w.Code)
+	}
+}
