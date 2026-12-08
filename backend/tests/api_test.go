@@ -161,7 +161,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
 		UserLookup:     userRepo.GetByID,
 		HealthChecks:   settings.healthChecks,
-		Contractors:    handler.NewContractorHandler(ntSvc, "https://form.test"),
+		Contractors:    handler.NewContractorHandler(ntSvc, "https://form.test").WithLogin(authSvc.PhoneLogin),
 	}
 
 	srv := httptest.NewServer(router.New(deps))

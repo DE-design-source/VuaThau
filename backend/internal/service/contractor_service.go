@@ -259,8 +259,14 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 		if len(k) < 9 {
 			k = "nt:" + strconv.FormatInt(c.ID, 10)
 		}
-		if _, dup := byKey[k]; dup {
-			continue // cùng SĐT đăng ký nhiều lần: giữ lần mới nhất (List xếp mới trước)
+		if cur, dup := byKey[k]; dup {
+			// cùng SĐT đăng ký nhiều lần: giữ lần mới nhất (List xếp mới trước); 1 lần tự đăng ký trong app / 1 lần
+			// được xác minh là đủ (nhà thầu đăng ký trong app có thêm dòng trên bảng Lark)
+			cur.FromApp = cur.FromApp || strings.HasPrefix(c.LarkRecord, appRecordPrefix)
+			if c.Verified {
+				cur.Status = NTVerified
+			}
+			continue
 		}
 		st := NTUnverified
 		if c.Verified {

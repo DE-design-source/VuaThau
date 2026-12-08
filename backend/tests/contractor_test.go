@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"vuathau/backend/internal/integration/lark"
 	"vuathau/backend/internal/model"
@@ -283,11 +285,68 @@ func TestContractorLarkAccounts(t *testing.T) {
 	}
 }
 
+// fakeLarkWriter: bảng Lark nhà thầu ghi được; failOn: ô có tên này làm lần ghi lỗi (giả lập sai kiểu cột).
+type fakeLarkWriter struct {
+	fakeLark
+	cols   []lark.Field
+	failOn string
+	mu     sync.Mutex
+	rows   []map[string]any
+}
+
+func (f *fakeLarkWriter) Fields(context.Context) ([]lark.Field, error) { return f.cols, nil }
+
+func (f *fakeLarkWriter) AddRecord(_ context.Context, row map[string]any) (string, error) {
+	if _, bad := row[f.failOn]; bad && f.failOn != "" {
+		return "", fmt.Errorf("lark: mã 1254060 TextFieldConvFail")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rows = append(f.rows, row)
+	return fmt.Sprintf("rec%d", len(f.rows)), nil
+}
+
+// waitRow: chờ lượt ghi Lark chạy nền xong.
+func (f *fakeLarkWriter) waitRow(t *testing.T) map[string]any {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		f.mu.Lock()
+		if len(f.rows) > 0 {
+			r := f.rows[len(f.rows)-1]
+			f.mu.Unlock()
+			return r
+		}
+		f.mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("chưa ghi dòng nào vào Lark")
+	return nil
+}
+
+func larkCols(t *testing.T) []lark.Field {
+	t.Helper()
+	var cols []lark.Field
+	if err := json.Unmarshal([]byte(`[
+		{"field_name":"Tên công ty / Cá nhân","type":1},
+		{"field_name":"Số điện thoại (có Zalo)","type":13},
+		{"field_name":"Họ tên người liên hệ","type":1},
+		{"field_name":"Vai trò","type":3,"property":{"options":[{"name":"Nhà thầu"},{"name":"Tư vấn"}]}},
+		{"field_name":"Lĩnh vực thi công","type":4,"property":{"options":[{"name":"Biệt thự"},{"name":"Nhà phố"}]}},
+		{"field_name":"Tỉnh/thành phố nhận thi công","type":4,"property":{"options":[{"name":"TP. Hồ Chí Minh"}]}},
+		{"field_name":"Xác minh tham gia","type":7},
+		{"field_name":"Submitted on","type":1001},
+		{"field_name":"Ghi chú","type":1}]`), &cols); err != nil {
+		t.Fatal(err)
+	}
+	return cols
+}
+
 // Màn Tạo tài khoản 3 lựa chọn (góp ý slide 24/11): Tổ đội đăng ký như CTV (vào ngay, loại "Tổ đội", công ty + hạng mục
-// ở ghi chú); Nhà thầu đăng ký -> chờ xác minh (đăng nhập báo đang xác minh), admin xác minh trên web -> có tài khoản.
+// ở ghi chú). Nhà thầu đăng ký (góp ý 08/12/2026): vào app ngay, không chờ xác minh; SĐT ghi thêm vào bảng Lark.
 func TestRegisterRoles(t *testing.T) {
 	t.Parallel()
-	e := newTestEnv(t)
+	fl := &fakeLarkWriter{cols: larkCols(t)}
+	e := newTestEnv(t, func(s *envSettings) { s.ntLark = fl })
 	admin := e.staff(t, model.RoleAdmin)
 	ctx := context.Background()
 
@@ -304,18 +363,59 @@ func TestRegisterRoles(t *testing.T) {
 		t.Fatalf("tổ đội: %q %q %q", kind, region, note)
 	}
 
-	// nhà thầu: đăng ký -> chờ xác minh
+	// nhà thầu: đăng ký -> nhận token, vào app ngay, hồ sơ công ty điền sẵn
 	nt := e.newPhone()
-	reg := map[string]any{"name": "Anh Bình", "phone": nt, "company": "Cty xd Hồng Phát", "categories": []string{"Biệt thự"}, "province": "TP. Hồ Chí Minh"}
-	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", reg), http.StatusCreated)
-	var pd struct {
-		Registered bool `json:"registered"`
-		NTPending  bool `json:"nt_pending"`
+	reg := map[string]any{"name": "Anh Bình", "phone": nt, "company": "Cty xd Hồng Phát", "categories": []string{"Biệt thự", "Kho xưởng"},
+		"province": "TP. Hồ Chí Minh", "street": "5 Lê Lợi"}
+	rr := e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", reg)
+	expectStatus(t, rr, http.StatusCreated)
+	var rg struct {
+		Message     string     `json:"message"`
+		AccessToken string     `json:"access_token"`
+		User        model.User `json:"user"`
 	}
-	decodeData(t, e.do(t, http.MethodPost, "/api/v1/auth/phone", "", map[string]string{"phone": nt, "as": "nhathau"}), &pd)
-	if pd.Registered || !pd.NTPending {
-		t.Fatalf("chờ xác minh: %+v", pd)
+	decodeData(t, rr, &rg)
+	if rg.AccessToken == "" || rg.User.Role != model.RoleNhaThau || rg.User.Name != "Anh Bình" || rg.Message == "" {
+		t.Fatalf("đăng ký nhà thầu: %s", rr.Raw)
 	}
+	var home struct {
+		Profile struct {
+			Company string `json:"company"`
+		} `json:"profile"`
+	}
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/nt/home", rg.AccessToken, nil), &home)
+	if home.Profile.Company != "Cty xd Hồng Phát" {
+		t.Fatalf("hồ sơ: %+v", home)
+	}
+	// SĐT đăng ký về bảng Lark: đúng cột, ô chọn chỉ lấy giá trị có sẵn, phần thiếu vào Ghi chú, tích xác minh
+	row := fl.waitRow(t)
+	note, _ = row["Ghi chú"].(string)
+	if row["Số điện thoại (có Zalo)"] != nt || row["Tên công ty / Cá nhân"] != "Cty xd Hồng Phát" || row["Họ tên người liên hệ"] != "Anh Bình" ||
+		row["Vai trò"] != "Nhà thầu" || row["Xác minh tham gia"] != true || fmt.Sprint(row["Lĩnh vực thi công"]) != "[Biệt thự]" ||
+		fmt.Sprint(row["Tỉnh/thành phố nhận thi công"]) != "[TP. Hồ Chí Minh]" || !strings.Contains(note, "Kho xưởng") ||
+		!strings.Contains(note, "5 Lê Lợi") || row["Submitted on"] != nil {
+		t.Fatalf("dòng Lark: %+v", row)
+	}
+	// đăng nhập lại bằng SĐT: vào được
+	r := e.do(t, http.MethodPost, "/api/v1/auth/phone", "", map[string]string{"phone": nt, "as": "nhathau"})
+	expectStatus(t, r, http.StatusOK)
+	var lg struct {
+		AccessToken string     `json:"access_token"`
+		User        model.User `json:"user"`
+	}
+	decodeData(t, r, &lg)
+	if lg.User.Role != model.RoleNhaThau || lg.AccessToken == "" {
+		t.Fatalf("đăng nhập lại: %s", r.Raw)
+	}
+	// lượt đồng bộ Lark đọc lại dòng vừa ghi mà admin đã bỏ tích (dòng khác vẫn tích): tài khoản tạo trong app không bị khoá
+	fl.recs = []lark.Record{
+		larkRec(t, `{"record_id":"rec1","fields":{"Tên công ty / Cá nhân":"Cty xd Hồng Phát","Số điện thoại (có Zalo)":"`+nt+`","Xác minh tham gia":false}}`),
+		larkRec(t, `{"record_id":"other","fields":{"Tên công ty / Cá nhân":"Khác","Số điện thoại (có Zalo)":"`+e.newPhone()+`","Xác minh tham gia":true}}`),
+	}
+	if _, err := e.nt.SyncLark(ctx); err != nil {
+		t.Fatal(err)
+	}
+	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/phone", "", map[string]string{"phone": nt, "as": "nhathau"}), http.StatusOK)
 	// danh sách nhà thầu của admin: có dòng tự đăng ký trong app
 	var list struct {
 		Rows []struct {
@@ -327,35 +427,31 @@ func TestRegisterRoles(t *testing.T) {
 	decodeData(t, e.do(t, http.MethodGet, "/api/v1/contractors", admin.AccessToken, nil), &list)
 	found := false
 	for _, r := range list.Rows {
-		if r.Key == nt && r.FromApp {
+		if r.Key == nt && r.FromApp && r.Status == "Đã xác minh" {
 			found = true
 		}
 	}
 	if !found {
 		t.Fatalf("danh sách nhà thầu: %+v", list.Rows)
 	}
-	// admin xác minh -> vào được, hồ sơ công ty điền sẵn
-	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/contractors/"+nt+"/verify", admin.AccessToken, map[string]string{}), http.StatusOK)
-	r := e.do(t, http.MethodPost, "/api/v1/auth/phone", "", map[string]string{"phone": nt, "as": "nhathau"})
-	expectStatus(t, r, http.StatusOK)
-	var lg struct {
-		AccessToken string     `json:"access_token"`
-		User        model.User `json:"user"`
-	}
-	decodeData(t, r, &lg)
-	if lg.User.Role != model.RoleNhaThau || lg.User.Name != "Anh Bình" {
-		t.Fatalf("sau xác minh: %s", r.Raw)
-	}
-	var home struct {
-		Profile struct {
-			Company string `json:"company"`
-		} `json:"profile"`
-	}
-	decodeData(t, e.do(t, http.MethodGet, "/api/v1/nt/home", lg.AccessToken, nil), &home)
-	if home.Profile.Company != "Cty xd Hồng Phát" {
-		t.Fatalf("hồ sơ: %+v", home)
-	}
 	// đăng ký lại số đã có tài khoản -> 409; CTV không xác minh được
 	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", reg), http.StatusConflict)
 	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/contractors/"+nt+"/verify", e.register(t, "CTV").AccessToken, map[string]string{}), http.StatusForbidden)
+}
+
+// Ghi Lark lỗi vì kiểu cột (vd cột Vai trò không nhận giá trị): ghi lại bản rút gọn (SĐT, tên, người liên hệ, ghi chú);
+// đăng ký vẫn thành công.
+func TestRegisterNTLarkFallback(t *testing.T) {
+	t.Parallel()
+	fl := &fakeLarkWriter{cols: larkCols(t), failOn: "Vai trò"}
+	e := newTestEnv(t, func(s *envSettings) { s.ntLark = fl })
+	nt := e.newPhone()
+	reg := map[string]any{"name": "Chị Lan", "phone": nt, "company": "Cty Lan Anh", "categories": []string{"Nhà phố"}, "province": "TP. Hồ Chí Minh"}
+	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", reg), http.StatusCreated)
+	row := fl.waitRow(t)
+	note, _ := row["Ghi chú"].(string)
+	if row["Số điện thoại (có Zalo)"] != nt || row["Tên công ty / Cá nhân"] != "Cty Lan Anh" || row["Vai trò"] != nil ||
+		row["Xác minh tham gia"] != nil || !strings.Contains(note, "Nhà phố") || !strings.Contains(note, "TP. Hồ Chí Minh") {
+		t.Fatalf("dòng Lark rút gọn: %+v", row)
+	}
 }

@@ -184,7 +184,7 @@ func run() error {
 			Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
 			InboxNotify:    handler.NewInboxNotifyHandler(cfg.InboxNotifySecret, houseSvc.NotifyInbox),
 			Dezon:          handler.NewDezonHandler(dezon.ListURL, dezonRepo),
-			Contractors:    handler.NewContractorHandler(ntSvc, cfg.LarkNTForm),
+			Contractors:    handler.NewContractorHandler(ntSvc, cfg.LarkNTForm).WithLogin(authSvc.PhoneLogin),
 			UserLookup:     userRepo.GetByID,
 			HealthChecks:   checks,
 		}),

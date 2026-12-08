@@ -12,9 +12,9 @@ import (
 )
 
 // Nhà thầu tự đăng ký trong app (màn Tạo tài khoản, chọn "Nhà thầu", góp ý slide 24/11/2026): vào danh sách nhà thầu
-// (bảng contractors, mã dòng "app-<SĐT>") ở trạng thái chờ xác minh, giống người điền form Lark. Admin bấm
-// "Xác minh & cấp tài khoản" trên trang Nhà thầu -> tài khoản app tự có (EnsureFromLark). Chưa xác minh: đăng nhập
-// "Nhà thầu" được báo đang xác minh (Pending).
+// (bảng contractors, mã dòng "app-<SĐT>"). Từ 08/12/2026 không chờ xác minh: dòng ghi là đã xác minh, tài khoản app
+// tạo ngay (EnsureFromLark), app nhận token vào thẳng; SĐT được ghi thêm vào bảng Lark (pushLark).
+// Dòng cũ còn chờ (đăng ký trước 08/12) vẫn xác minh tay bằng VerifyApp.
 
 const appRecordPrefix = "app-"
 
@@ -34,7 +34,7 @@ type NTRegisterInput struct {
 	Street     string   `json:"street"`
 }
 
-// RegisterFromApp: lưu đăng ký nhà thầu từ app, chờ xác minh. Trả câu báo cho app.
+// RegisterFromApp: lưu đăng ký nhà thầu từ app và tạo tài khoản ngay. Trả câu báo cho app.
 func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterInput) (string, error) {
 	phone := normPhone(in.Phone)
 	name, company := truncate(in.Name, 100), truncate(in.Company, 200)
@@ -48,15 +48,6 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 			return "", err
 		}
 	}
-	regs, err := s.repo.List(ctx)
-	if err != nil {
-		return "", err
-	}
-	for _, r := range regs {
-		if ntKey(r.Phone) == ntKey(phone) && r.Verified {
-			return "", fail(ErrConflict, "Số %s đã được xác minh. Chờ ít phút rồi đăng nhập bằng số này.", phone)
-		}
-	}
 	prov, ward := strings.TrimSpace(in.Province), strings.TrimSpace(in.Ward)
 	if p, w, ok := province.Ward(prov, ward); ok {
 		prov, ward = p, w
@@ -67,15 +58,23 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 			cats = append(cats, c)
 		}
 	}
+	addr := province.Join(truncate(in.Street, 200), ward, prov)
 	c := &repository.RegContractor{
 		LarkRecord: appRecordPrefix + phone, Name: company, Phone: phone, Contact: name, Kind: "Công ty", Role: "Nhà thầu",
-		Areas: prov, Fields: cats, Verified: false, JoinedAt: time.Now(),
-		Note: truncate("Đăng ký trong app. Địa chỉ: "+province.Join(truncate(in.Street, 200), ward, prov), 500),
+		Areas: prov, Fields: cats, Verified: true, JoinedAt: time.Now(),
+		Note: truncate("Đăng ký trong app. Địa chỉ: "+addr, 500),
 	}
 	if err := s.repo.UpsertLark(ctx, c); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Đã gửi đăng ký nhà thầu %s. Vua Thầu xác minh xong, nhập số %s để vào app.", company, phone), nil
+	// vào app ngay: tạo tài khoản nhà thầu (mã gắn "app-<SĐT>": lượt đồng bộ Lark không khoá)
+	if s.accounts != nil {
+		if _, err := s.accounts(ctx, c); err != nil {
+			return "", err
+		}
+	}
+	s.pushLark(ntLarkInfo{Phone: phone, Company: company, Contact: name, Province: prov, Address: addr, Categories: cats})
+	return fmt.Sprintf("Đã tạo tài khoản nhà thầu %s. Chào mừng bạn đến với Vua Thầu!", company), nil
 }
 
 // VerifyApp: admin xác minh nhà thầu tự đăng ký trong app (key = SĐT) và cấp tài khoản. Dòng từ form Lark thì

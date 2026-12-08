@@ -1,6 +1,7 @@
 // Package lark đọc bảng Lark Base "Form Tuyển CTV" (Open API của Lark, bản quốc tế open.larksuite.com):
 // lấy tenant token bằng app id / secret, đổi trang wiki ra mã Base, rồi đọc toàn bộ bản ghi của 1 bảng.
 // App Lark cần quyền đọc Base (bitable:app:readonly hoặc base:record:retrieve) và được thêm vào Base đó.
+// Ghi dòng mới (nhà thầu tự đăng ký trong app) cần thêm base:record:create và quyền sửa Base.
 package lark
 
 import (
@@ -176,6 +177,60 @@ func (c *Client) Records(ctx context.Context) ([]Record, error) {
 		page = r.Data.PageToken
 	}
 	return out, nil
+}
+
+// Field: 1 cột của bảng. Type theo Lark: 1 chữ, 2 số, 3 chọn 1, 4 chọn nhiều, 7 ô tích, 13 SĐT...
+type Field struct {
+	Name     string `json:"field_name"`
+	Type     int    `json:"type"`
+	Property struct {
+		Options []struct {
+			Name string `json:"name"`
+		} `json:"options"`
+	} `json:"property"`
+}
+
+// Options: tên các lựa chọn của cột chọn 1 / chọn nhiều.
+func (f Field) Options() []string {
+	out := make([]string, 0, len(f.Property.Options))
+	for _, o := range f.Property.Options {
+		out = append(out, o.Name)
+	}
+	return out
+}
+
+// Fields: các cột của bảng (cần quyền đọc Base).
+func (c *Client) Fields(ctx context.Context) ([]Field, error) {
+	app, err := c.base(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var r struct {
+		Data struct {
+			Items []Field `json:"items"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/bitable/v1/apps/%s/tables/%s/fields?page_size=100", app, c.table), nil, true, &r); err != nil {
+		return nil, err
+	}
+	return r.Data.Items, nil
+}
+
+// AddRecord: thêm 1 dòng (tên cột -> giá trị). Cần quyền base:record:create và app có quyền sửa Base. Trả mã dòng.
+func (c *Client) AddRecord(ctx context.Context, fields map[string]any) (string, error) {
+	app, err := c.base(ctx)
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Data struct {
+			Record Record `json:"record"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, http.MethodPost, fmt.Sprintf("/bitable/v1/apps/%s/tables/%s/records", app, c.table), map[string]any{"fields": fields}, true, &r); err != nil {
+		return "", err
+	}
+	return r.Data.Record.ID, nil
 }
 
 // Text: giá trị 1 ô thành chữ (ô chữ, SĐT, chọn 1, mảng đoạn chữ, số).

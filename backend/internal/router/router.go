@@ -60,7 +60,7 @@ func New(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/contractors/{key}", role(nt.Get, model.RoleAdmin, model.RoleKetoan))
 		mux.Handle("POST /api/v1/contractors/sync", role(nt.Sync, model.RoleAdmin))
 		mux.Handle("POST /api/v1/contractors/{key}/verify", role(nt.VerifyApp, model.RoleAdmin))
-		mux.HandleFunc("POST /api/v1/auth/register-nt", nt.RegisterApp) // nhà thầu tự đăng ký trong app (chờ xác minh)
+		mux.HandleFunc("POST /api/v1/auth/register-nt", nt.RegisterApp) // nhà thầu tự đăng ký trong app (vào app ngay)
 	}
 	mux.HandleFunc("GET /api/v1/public/geo/search", h.PublicSearchPlace)
 	mux.HandleFunc("GET /api/v1/geo/divisions", handler.Divisions) // 34 tỉnh + phường / xã 2025 (form Đăng dự án)
