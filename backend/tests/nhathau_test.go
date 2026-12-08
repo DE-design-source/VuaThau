@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"testing"
+	"time"
 
 	"vuathau/backend/internal/model"
 )
@@ -325,11 +326,12 @@ func TestNhaThauFormVaBaoCao(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodGet, fmt.Sprintf("%s/logs/%d/report", path, lr.Log.ID), lg.AccessToken, nil), http.StatusNotFound)
 
 	// nhật ký cũ hơn (giờ chụp 01/11) hiện ở "Nhật ký trước đây" của báo cáo, ảnh xem được qua link báo cáo; báo cáo có SĐT nhà thầu
-	// ô chữ (meta có giờ chụp) gửi TRƯỚC ảnh, như app
+	// ô chữ (meta có giờ chụp) gửi TRƯỚC ảnh, như app. Giờ chụp tính lùi từ hôm nay: ghi cứng 01/11 thì từ 01/12 quá
+	// MaxLogAge (30 ngày), máy chủ dùng giờ nhận và nhật ký không còn là "trước đây"
 	var mb bytes.Buffer
 	mw := multipart.NewWriter(&mb)
 	_ = mw.WriteField("note", "Đào móng")
-	_ = mw.WriteField("meta", `{"t":"2026-11-01 08:00","lat":10.78,"lng":106.72}`)
+	_ = mw.WriteField("meta", fmt.Sprintf(`{"t":"%s","lat":10.78,"lng":106.72}`, time.Now().AddDate(0, 0, -10).Format("2006-01-02")+" 08:00"))
 	fw, _ := mw.CreateFormFile("files", "anh-1.jpg")
 	_, _ = fw.Write(photo(t, 8804))
 	_ = mw.Close()
