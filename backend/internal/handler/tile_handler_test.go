@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+const pngSig = "\x89PNG\r\n\x1a\n"
+
 func TestTileProxy(t *testing.T) {
 	var hits atomic.Int32
 	var ua, ref string
@@ -24,7 +26,7 @@ func TestTileProxy(t *testing.T) {
 		}
 		time.Sleep(30 * time.Millisecond)
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("PNG:" + r.URL.Path))
+		_, _ = w.Write([]byte(pngSig + r.URL.Path))
 	}))
 	defer osm.Close()
 
@@ -44,7 +46,7 @@ func TestTileProxy(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if w := get("/tiles/6/50/28.png"); w.Code != 200 || w.Body.String() != "PNG:/6/50/28.png" {
+			if w := get("/tiles/6/50/28.png"); w.Code != 200 || w.Body.String() != pngSig+"/6/50/28.png" {
 				t.Errorf("tile: %d %q", w.Code, w.Body.String())
 			}
 		}()
@@ -80,7 +82,7 @@ func TestTileProxy(t *testing.T) {
 	}
 	old := time.Now().Add(-2 * tileKeep)
 	_ = os.Chtimes(filepath.Join(dir, "tiles", "6", "50", "28.png"), old, old)
-	if w := get("/tiles/6/50/28.png"); w.Code != 200 || w.Body.String() != "PNG:/6/50/28.png" {
+	if w := get("/tiles/6/50/28.png"); w.Code != 200 || w.Body.String() != pngSig+"/6/50/28.png" {
 		t.Fatalf("OSM lỗi, dùng bản cũ: %d %q", w.Code, w.Body.String())
 	}
 }
@@ -96,14 +98,15 @@ func TestVietmapTileProxy(t *testing.T) {
 			http.Error(w, "Your request is limited", http.StatusLocked)
 			return
 		}
-		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("VM:" + r.URL.Path))
+		// Vietmap thật không gửi Content-Type
+		w.Header()["Content-Type"] = nil
+		_, _ = w.Write([]byte(pngSig + "VM:" + r.URL.Path))
 	}))
 	defer vm.Close()
 	osm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		osmHits.Add(1)
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("OSM:" + r.URL.Path))
+		_, _ = w.Write([]byte(pngSig + "OSM:" + r.URL.Path))
 	}))
 	defer osm.Close()
 
@@ -122,25 +125,25 @@ func TestVietmapTileProxy(t *testing.T) {
 		t.Fatalf("khóa chưa mã hoá: %q", h.query)
 	}
 	h.WithUpstream(vm.URL + "/%d/%d/%d@2x.png")
-	if w := get(h, "/tiles/vn/6/50/28.png"); w.Code != 200 || w.Body.String() != "VM:/6/50/28@2x.png" || gotKey != "k&1" {
+	if w := get(h, "/tiles/vn/6/50/28.png"); w.Code != 200 || w.Body.String() != pngSig+"VM:/6/50/28@2x.png" || gotKey != "k&1" {
 		t.Fatalf("vietmap: %d %q key=%q", w.Code, w.Body.String(), gotKey)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "tiles-vn", "6", "50", "28.png")); err != nil {
 		t.Fatalf("chưa lưu ô Vietmap riêng: %v", err)
 	}
-	if w := get(h, "/tiles/vn/6/50/28.png"); w.Code != 200 || vmHits.Load() != 1 {
+	if w := get(h, "/tiles/vn/6/50/28.png"); w.Code != 200 || vmHits.Load() != 1 || w.Header().Get("Cache-Control") != tileBrowser {
 		t.Fatalf("ô đã lưu vẫn gọi Vietmap: %d hits=%d", w.Code, vmHits.Load())
 	}
 
 	// Hết hạn mức (423), ô chưa lưu: trả ô OSM thay vì lỗi
 	limited.Store(true)
-	if w := get(h, "/tiles/vn/7/100/56.png"); w.Code != 200 || w.Body.String() != "OSM:/7/100/56.png" {
+	if w := get(h, "/tiles/vn/7/100/56.png"); w.Code != 200 || w.Body.String() != pngSig+"OSM:/7/100/56.png" || w.Header().Get("Cache-Control") != tileStandIn {
 		t.Fatalf("Vietmap 423 -> OSM: %d %q", w.Code, w.Body.String())
 	}
 
 	// Chưa có khóa: thẳng sang OSM, không gọi Vietmap
 	before := vmHits.Load()
-	if w := get(NewVietmapTileHandler(dir, "", o), "/tiles/vn/8/200/112.png"); w.Code != 200 || w.Body.String() != "OSM:/8/200/112.png" || vmHits.Load() != before {
+	if w := get(NewVietmapTileHandler(dir, "", o), "/tiles/vn/8/200/112.png"); w.Code != 200 || w.Body.String() != pngSig+"OSM:/8/200/112.png" || vmHits.Load() != before {
 		t.Fatalf("không khóa: %d %q", w.Code, w.Body.String())
 	}
 	if w := get(h, "/tiles/vn/2/4/0.png"); w.Code != 404 {

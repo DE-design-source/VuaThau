@@ -30,6 +30,7 @@ const (
 	tileMaxZoom  = 19
 	tileKeep     = 30 * 24 * time.Hour // giữ ô đã lưu bao lâu trước khi lấy lại
 	tileBrowser  = "public, max-age=604800"
+	tileStandIn  = "public, max-age=3600" // ô OSM trả thay ô Vietmap: trình duyệt giữ ngắn, Vietmap có lại hạn mức là hiện lại
 )
 
 type TileHandler struct {
@@ -113,6 +114,7 @@ func (h *TileHandler) Serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.upstream == "" {
+		w.Header().Set("Cache-Control", tileStandIn)
 		h.fallback.Serve(w, r)
 		return
 	}
@@ -130,6 +132,7 @@ func (h *TileHandler) Serve(w http.ResponseWriter, r *http.Request) {
 		}
 		log.Printf("tile %s %d/%d/%d: %v", h.source, z, x, y, ferr)
 		if h.fallback != nil {
+			w.Header().Set("Cache-Control", tileStandIn)
 			h.fallback.Serve(w, r)
 			return
 		}
@@ -141,7 +144,9 @@ func (h *TileHandler) Serve(w http.ResponseWriter, r *http.Request) {
 
 func (h *TileHandler) write(w http.ResponseWriter, r *http.Request, path string, data []byte) {
 	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", tileBrowser)
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", tileBrowser)
+	}
 	if data == nil {
 		http.ServeFile(w, r, path)
 		return
@@ -190,12 +195,16 @@ func (h *TileHandler) download(z, x, y int, path string) ([]byte, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "image/") {
+	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s trả %s", h.source, res.Status)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
 	if err != nil {
 		return nil, err
+	}
+	// Xét theo nội dung: Vietmap trả ảnh PNG mà không gửi Content-Type
+	if !strings.HasPrefix(http.DetectContentType(data), "image/") {
+		return nil, fmt.Errorf("%s trả không phải ảnh (%s)", h.source, res.Header.Get("Content-Type"))
 	}
 	// Lưu: ghi file tạm rồi đổi tên, để người khác không đọc phải file đang ghi dở
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
