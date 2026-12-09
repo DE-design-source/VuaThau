@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"vuathau/backend/internal/middleware"
 	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/pkg/response"
 	"vuathau/backend/internal/service"
@@ -70,6 +71,21 @@ func (h *AuthHandler) Phone(w http.ResponseWriter, r *http.Request) {
 	}
 	if !res.Registered && in.As == model.RoleNhaThau && h.ntPending != nil {
 		res.NTPending = h.ntPending(r.Context(), res.Phone)
+	}
+	ok(w, res)
+}
+
+// SwitchRole handles POST /api/v1/auth/switch-role {role, company}: CTV <-> nhà thầu trên cùng SĐT.
+// Trả {user, access_token, expires_in, message} như đăng nhập; app chuyển sang màn hình của vai trò mới.
+func (h *AuthHandler) SwitchRole(w http.ResponseWriter, r *http.Request) {
+	var in service.SwitchRoleInput
+	if !bodyOr400(w, r, &in) {
+		return
+	}
+	res, err := h.svc.SwitchRole(r.Context(), middleware.UserFromContext(r.Context()), in)
+	if err != nil {
+		writeServiceError(w, err)
+		return
 	}
 	ok(w, res)
 }

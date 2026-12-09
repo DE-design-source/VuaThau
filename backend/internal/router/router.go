@@ -131,6 +131,8 @@ func New(d Deps) http.Handler {
 	mux.Handle("PUT /api/v1/me/bank", role(u.UpdateBank, ctv))
 	mux.Handle("PUT /api/v1/me/password", role(u.ChangePassword))
 	mux.Handle("DELETE /api/v1/me", role(u.DeleteSelf, ctv, model.RoleNhaThau))
+	// chuyển tài khoản giữa Cộng tác viên và Nhà thầu (doanh nghiệp) trên cùng SĐT
+	mux.Handle("POST /api/v1/auth/switch-role", role(a.SwitchRole, ctv, model.RoleNhaThau))
 
 	// CTV
 	mux.Handle("GET /api/v1/ctv/home", role(h.Home, ctv))

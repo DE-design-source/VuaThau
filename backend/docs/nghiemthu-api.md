@@ -98,6 +98,19 @@ gắn Google vào tài khoản cũ (không cần ngân hàng). SĐT trùng mà s
 
 `todo`: CTV = hồ sơ nháp + bị trả lại; admin = hồ sơ chờ duyệt; kế toán = số CTV đủ điều kiện thanh toán.
 
+### `POST /auth/switch-role` (CTV, nhà thầu): chuyển giữa Cộng tác viên và Nhà thầu trên cùng SĐT
+
+Body `{role: "ctv" | "nhathau", company?: "Tên công ty"}` → như đăng nhập: `{user, access_token, expires_in, message}`;
+app chuyển sang màn hình của `user.role` mới.
+
+- Mỗi SĐT là 1 tài khoản: API đổi vai trò của chính tài khoản đó. Hồ sơ CTV, phiếu chi, dự án nhà thầu vẫn gắn với
+  tài khoản, chuyển lại là thấy.
+- Sang nhà thầu lần đầu: tạo hồ sơ công ty (đã xác minh) với `company` (bỏ trống được, sửa sau ở `PUT /nt/profile`).
+  Đã có hồ sơ công ty thì giữ nguyên.
+- 409 khi: đang là vai trò đó rồi; CTV còn hồ sơ đang soạn (có ảnh), cần sửa, chờ duyệt, chờ thanh toán hoặc
+  thưởng / trừ chưa vào phiếu chi (xong hết mới cho sang nhà thầu, để tiền không mất khỏi danh sách CTV của kế toán).
+- 400: `role` khác `ctv` / `nhathau`. 403: tài khoản nhân viên.
+
 ## CTV
 
 | Method | Path | Mô tả |

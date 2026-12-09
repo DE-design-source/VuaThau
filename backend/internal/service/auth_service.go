@@ -79,6 +79,15 @@ type AuthService interface {
 	PhoneLogin(ctx context.Context, phone, as string) (*PhoneResult, error)
 	// Issue cấp token mới cho người dùng (sau khi đổi mật khẩu).
 	Issue(u *model.User) (*AuthResult, error)
+	// SwitchRole: tài khoản app tự chuyển giữa Cộng tác viên và Nhà thầu (doanh nghiệp) trên cùng SĐT.
+	SwitchRole(ctx context.Context, u *model.User, in SwitchRoleInput) (*AuthResult, error)
+}
+
+// SwitchRoleInput: POST /auth/switch-role.
+type SwitchRoleInput struct {
+	Role string `json:"role"` // vai trò muốn chuyển sang: "ctv" | "nhathau"
+	// Company: tên công ty khi sang nhà thầu (không bắt buộc; đã có hồ sơ công ty thì giữ tên cũ)
+	Company string `json:"company"`
 }
 
 // GoogleVerifier: xác minh id_token Google Sign-In.
@@ -373,4 +382,33 @@ func (s *authService) Issue(u *model.User) (*AuthResult, error) {
 		return nil, fmt.Errorf("sign token: %w", err)
 	}
 	return &AuthResult{User: u, AccessToken: tok, ExpiresIn: int64(s.jwtExpiry.Seconds())}, nil
+}
+
+// SwitchRole: chuyển tài khoản giữa CTV và nhà thầu. Mỗi SĐT là 1 tài khoản: đổi vai trò của chính tài khoản đó, hồ sơ
+// CTV / dự án nhà thầu vẫn giữ, chuyển lại là thấy. Trả token mới (cùng phiên) kèm người dùng đã đổi vai trò.
+func (s *authService) SwitchRole(ctx context.Context, u *model.User, in SwitchRoleInput) (*AuthResult, error) {
+	if u == nil || (u.Role != model.RoleCTV && u.Role != model.RoleNhaThau) {
+		return nil, fail(ErrForbidden, "Chỉ tài khoản Cộng tác viên hoặc Nhà thầu mới chuyển đổi được.")
+	}
+	to := strings.TrimSpace(in.Role)
+	label := map[string]string{model.RoleCTV: "Cộng tác viên", model.RoleNhaThau: "Nhà thầu"}
+	if label[to] == "" {
+		return nil, fail(ErrInvalidInput, "Chọn vai trò muốn chuyển: \"ctv\" (Cộng tác viên) hoặc \"nhathau\" (Nhà thầu).")
+	}
+	if to == u.Role {
+		return nil, fail(ErrConflict, "Bạn đang dùng tài khoản %s rồi.", label[to])
+	}
+	nu, busy, err := s.repo.SwitchRole(ctx, u.ID, u.Role, to, truncate(in.Company, 200))
+	if busy > 0 {
+		return nil, fail(ErrConflict, "Bạn còn %d hồ sơ hoặc khoản thưởng / trừ chưa xong (đang soạn, cần sửa, chờ duyệt, chờ thanh toán). "+
+			"Xử lý xong hết rồi chuyển sang Nhà thầu để không thất lạc tiền.", busy)
+	}
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, fail(ErrConflict, "Tài khoản vừa thay đổi, đăng nhập lại rồi thử lại nhé.")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("switch role: %w", err)
+	}
+	log.Printf("tài khoản #%d (%s): chuyển %s -> %s", nu.ID, nu.Username, u.Role, to)
+	return s.signIn(nu, fmt.Sprintf("Đã chuyển sang tài khoản %s.", label[to]))
 }

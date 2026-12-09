@@ -2,8 +2,10 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"regexp"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"vuathau/backend/internal/model"
@@ -21,6 +23,9 @@ type AuthRepository interface {
 	LinkGoogle(ctx context.Context, id int64, sub, email string) error
 	// SetInfo: khu vực / loại / ghi chú của CTV mới đăng ký (tổ đội: loại "Tổ đội", công ty + hạng mục ở ghi chú)
 	SetInfo(ctx context.Context, id int64, region, kind, note string) error
+	// SwitchRole: đổi vai trò tài khoản app from -> to (CTV <-> nhà thầu, cùng SĐT, cùng tài khoản). busy > 0: chưa đổi,
+	// xem chú thích ở hàm. ErrNotFound: tài khoản không còn đúng vai trò from hoặc đang khoá.
+	SwitchRole(ctx context.Context, id int64, from, to, company string) (u *model.User, busy int, err error)
 }
 
 type authRepository struct {
@@ -89,4 +94,47 @@ func (r *authRepository) LinkGoogle(ctx context.Context, id int64, sub, email st
 func (r *authRepository) SetInfo(ctx context.Context, id int64, region, kind, note string) error {
 	_, err := r.db.Exec(ctx, `UPDATE users SET region = $2, kind = $3, note = $4 WHERE id = $1`, id, region, kind, note)
 	return err
+}
+
+// SwitchRole: đổi vai trò tài khoản giữa CTV và nhà thầu trong 1 giao dịch (khoá dòng user). Hồ sơ, tiền, dự án vẫn gắn
+// với id tài khoản nên chuyển qua lại không mất gì; chỉ là màn hình / quyền theo vai trò mới.
+// Sang nhà thầu: danh sách CTV, thu nhập, thanh toán chỉ lấy role = 'ctv', nên CTV còn hồ sơ dở (đang soạn có ảnh, trả lại,
+// chờ duyệt, chờ thanh toán) hoặc thưởng / trừ chưa vào phiếu chi thì không đổi: trả số đó ở busy để báo.
+// Chưa có hồ sơ công ty thì tạo (đã xác minh, như nhà thầu tự đăng ký trong app từ 08/12/2026); có rồi giữ nguyên,
+// chỉ điền tên công ty nếu đang trống.
+func (r *authRepository) SwitchRole(ctx context.Context, id int64, from, to, company string) (*model.User, int, error) {
+	var u *model.User
+	busy := 0
+	err := inTx(ctx, r.db.Begin, func(tx pgx.Tx) error {
+		var role string
+		var locked int
+		err := tx.QueryRow(ctx, `SELECT role, locked FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&role, &locked)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && (role != from || locked != model.LockedNone)) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if to == model.RoleNhaThau {
+			err := tx.QueryRow(ctx, `SELECT
+				(SELECT COUNT(*) FROM houses h WHERE h.ctv_id = $1 AND (h.status IN ('tra_lai', 'cho_duyet', 'da_duyet')
+					OR (h.status = 'nhap' AND EXISTS (SELECT 1 FROM photos p WHERE p.house_id = h.id))))
+				+ (SELECT COUNT(*) FROM adjustments a WHERE a.ctv_id = $1 AND a.batch_id IS NULL)`, id).Scan(&busy)
+			if err != nil || busy > 0 {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO nt_profiles (user_id, company, verified) VALUES ($1, $2, TRUE)
+				ON CONFLICT (user_id) DO UPDATE SET updated_at = NOW(),
+					company = CASE WHEN nt_profiles.company = '' THEN EXCLUDED.company ELSE nt_profiles.company END`,
+				id, company); err != nil {
+				return err
+			}
+		}
+		u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET role = $2, updated_at = NOW() WHERE id = $1 RETURNING `+userCols, id, to))
+		return err
+	})
+	if err != nil || busy > 0 {
+		return nil, busy, err
+	}
+	return u, 0, nil
 }
