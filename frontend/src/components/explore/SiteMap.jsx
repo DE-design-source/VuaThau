@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import { stepWheelZoom } from '@/utils/wheelZoom'
-import { VN_MAINLAND, VN_MAP_OPTIONS, addIslandLabels, lockVietnam } from '@/utils/vnBounds'
+import { VN_MAINLAND, VN_MAP_OPTIONS, lockVietnam } from '@/utils/vnBounds'
 import 'leaflet/dist/leaflet.css'
 import MapSearch from '@/components/MapSearch'
 import { dezonTip, fillCover, stageLabel } from '@/utils/siteTip'
@@ -214,7 +214,7 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
   useEffect(() => {
     const m = L.map(el.current, { zoomControl: false, maxZoom: 19, ...VN_MAP_OPTIONS }).setView(VN_CENTER, 6)
     lockVietnam(m)
-    addIslandLabels(L, m) // nhãn QĐ. Hoàng Sa, QĐ. Trường Sa (Việt Nam)
+    // Hoàng Sa, Trường Sa: nền Vietmap đã ghi đúng tên quần đảo, không vẽ thêm nhãn riêng (chữ đè lên nhau)
     L.control.zoom({ position: 'topright' }).addTo(m)
     fullCtl.current = new FullControl({ onClick: () => toggleFull.current?.() }).addTo(m)
     // mỗi lần cuộn chuột chỉ 1 mức zoom; cuộn thường thì trang cuộn (giữ Ctrl / bấm vào bản đồ / toàn màn hình mới phóng)
