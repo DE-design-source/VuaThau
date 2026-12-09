@@ -1506,6 +1506,22 @@ details summary {
 .role-note span {
   color: var(--color-muted);
 }
+/* khách: xem bản đồ không cần đăng nhập */
+.login-guest {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-border);
+}
+.login-guest .btn {
+  width: 100%;
+  gap: 8px;
+}
+.login-guest-link {
+  font-size: 0.875rem;
+  color: var(--blue);
+}
 @media (max-width: 420px) {
   .role-pick {
     grid-template-columns: 1fr;

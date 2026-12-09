@@ -32,12 +32,30 @@ type NTRegisterInput struct {
 	Province   string   `json:"province"`
 	Ward       string   `json:"ward"`
 	Street     string   `json:"street"`
+	// Kind: "ca_nhan" = Cá nhân (kỹ sư, giám sát, chủ nhà theo dõi tiến độ): không cần tên công ty, dùng app như
+	// nhà thầu; rỗng = Doanh nghiệp. Needs: "Bạn đang cần gì?" của Cá nhân (Chụp ảnh công trình, Theo dõi công trình...).
+	Kind  string   `json:"kind"`
+	Needs []string `json:"needs"`
 }
+
+// NTKindPersonal: giá trị kind của tài khoản Cá nhân khi đăng ký trong app.
+const NTKindPersonal = "ca_nhan"
 
 // RegisterFromApp: lưu đăng ký nhà thầu từ app và tạo tài khoản ngay. Trả câu báo cho app.
 func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterInput) (string, error) {
 	phone := normPhone(in.Phone)
 	name, company := truncate(in.Name, 100), truncate(in.Company, 200)
+	personal := in.Kind == NTKindPersonal
+	if personal && !ValidPhone(phone) {
+		return "", fail(ErrInvalidInput, "Số điện thoại chưa đúng (10 số).")
+	}
+	// Cá nhân bấm "Để sau" ở màn thông tin: chưa có họ tên thì tạm lấy SĐT, sửa lại trong Cài đặt.
+	if personal && name == "" {
+		name = phone
+	}
+	if personal && company == "" {
+		company = name
+	}
 	if !ValidPhone(phone) || name == "" || company == "" {
 		return "", fail(ErrInvalidInput, "Cần họ tên, số điện thoại đúng (10 số) và tên công ty.")
 	}
@@ -59,10 +77,21 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 		}
 	}
 	addr := province.Join(truncate(in.Street, 200), ward, prov)
+	kind, note := "Công ty", "Đăng ký trong app. Địa chỉ: "+addr
+	if personal {
+		needs := []string{}
+		for _, n := range in.Needs {
+			if n = truncate(n, 40); n != "" && len(needs) < 10 {
+				needs = append(needs, n)
+			}
+		}
+		kind, cats = "Cá nhân", needs
+		note = "Đăng ký trong app (Cá nhân). Cần: " + strings.Join(needs, ", ") + ". Khu vực: " + addr
+	}
 	c := &repository.RegContractor{
-		LarkRecord: appRecordPrefix + phone, Name: company, Phone: phone, Contact: name, Kind: "Công ty", Role: "Nhà thầu",
+		LarkRecord: appRecordPrefix + phone, Name: company, Phone: phone, Contact: name, Kind: kind, Role: "Nhà thầu",
 		Areas: prov, Fields: cats, Verified: true, JoinedAt: time.Now(),
-		Note: truncate("Đăng ký trong app. Địa chỉ: "+addr, 500),
+		Note: truncate(note, 500),
 	}
 	if err := s.repo.UpsertLark(ctx, c); err != nil {
 		return "", err
@@ -74,6 +103,9 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 		}
 	}
 	s.pushLark(ntLarkInfo{Phone: phone, Company: company, Contact: name, Province: prov, Address: addr, Categories: cats})
+	if personal {
+		return fmt.Sprintf("Đã tạo tài khoản cá nhân cho %s. Chào mừng bạn đến với Vua Thầu!", name), nil
+	}
 	return fmt.Sprintf("Đã tạo tài khoản nhà thầu %s. Chào mừng bạn đến với Vua Thầu!", company), nil
 }
 

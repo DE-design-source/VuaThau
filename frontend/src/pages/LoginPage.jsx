@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '@/hooks/useAuth'
 import { Button, Icon, Input } from '@/components/ui'
 import { Mark } from '@/components/layout/Header'
@@ -215,6 +215,17 @@ export default function LoginPage() {
           )}
 
           {!cur && <p className="muted small">CTV và nhà thầu vào bằng số điện thoại, dùng được trên điện thoại (app Android, iPhone) và trình duyệt.</p>}
+
+          {/* khách (free user): xem Bản đồ công khai, Xem quy hoạch mà không cần tài khoản */}
+          <div className="login-guest">
+            <span className="muted small">Chưa cần tài khoản?</span>
+            <Link className="btn btn-secondary" to="/ban-do">
+              <Icon name="map" size={18} /> Xem bản đồ công trình
+            </Link>
+            <Link className="login-guest-link" to="/quy-hoach">
+              Xem quy hoạch
+            </Link>
+          </div>
         </div>
       </section>
     </div>

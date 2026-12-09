@@ -455,3 +455,48 @@ func TestRegisterNTLarkFallback(t *testing.T) {
 		t.Fatalf("dòng Lark rút gọn: %+v", row)
 	}
 }
+
+// Cá nhân đăng ký trong app: không cần tên công ty, vào app như nhà thầu, hồ sơ mang tên người, loại Cá nhân.
+func TestRegisterNTPersonal(t *testing.T) {
+	t.Parallel()
+	fl := &fakeLarkWriter{cols: larkCols(t)}
+	e := newTestEnv(t, func(s *envSettings) { s.ntLark = fl })
+	nt := e.newPhone()
+	reg := map[string]any{"name": "Nguyễn Văn A", "phone": nt, "kind": "ca_nhan",
+		"needs": []string{"Chụp ảnh công trình", "Theo dõi công trình"}, "province": "TP. Hồ Chí Minh"}
+	rr := e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", reg)
+	expectStatus(t, rr, http.StatusCreated)
+	var rg struct {
+		Message     string     `json:"message"`
+		AccessToken string     `json:"access_token"`
+		User        model.User `json:"user"`
+	}
+	decodeData(t, rr, &rg)
+	if rg.AccessToken == "" || rg.User.Role != model.RoleNhaThau || !strings.Contains(rg.Message, "cá nhân") {
+		t.Fatalf("đăng ký cá nhân: %s", rr.Raw)
+	}
+	var home struct {
+		Profile struct {
+			Company string `json:"company"`
+		} `json:"profile"`
+	}
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/nt/home", rg.AccessToken, nil), &home)
+	if home.Profile.Company != "Nguyễn Văn A" {
+		t.Fatalf("hồ sơ cá nhân: %+v", home)
+	}
+	row := fl.waitRow(t)
+	note, _ := row["Ghi chú"].(string)
+	if row["Tên công ty / Cá nhân"] != "Nguyễn Văn A" || !strings.Contains(note, "Theo dõi công trình") {
+		t.Fatalf("dòng Lark cá nhân: %+v", row)
+	}
+	// "Để sau": chưa có họ tên vẫn tạo được, tên tạm là SĐT; SĐT sai -> 400; doanh nghiệp vẫn bắt buộc tên công ty
+	later := e.newPhone()
+	rr = e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", map[string]any{"phone": later, "kind": "ca_nhan"})
+	expectStatus(t, rr, http.StatusCreated)
+	decodeData(t, rr, &rg)
+	if rg.User.Name != later || rg.AccessToken == "" {
+		t.Fatalf("cá nhân để sau: %s", rr.Raw)
+	}
+	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", map[string]any{"phone": "123", "kind": "ca_nhan"}), http.StatusBadRequest)
+	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", map[string]any{"name": "B", "phone": e.newPhone()}), http.StatusBadRequest)
+}
