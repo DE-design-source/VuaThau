@@ -9,9 +9,11 @@ export default defineConfig(() => {
     // .env chung của repo nằm ở thư mục gốc (cạnh backend/, frontend/); Vite chỉ đưa biến VITE_* vào web
     envDir: fileURLToPath(new URL('..', import.meta.url)),
     resolve: {
-      alias: {
-        '@': fileURLToPath(new URL('./src', import.meta.url)),
-      },
+      alias: [
+        { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+        // nền vector Vietmap: @maplibre/maplibre-gl-leaflet dùng Vietmap GL thay MapLibre (src/utils/vietmapgl.js)
+        { find: /^maplibre-gl$/, replacement: fileURLToPath(new URL('./src/utils/vietmapgl.js', import.meta.url)) },
+      ],
     },
     server: {
       port: 5173,

@@ -1,11 +1,14 @@
 package handler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 )
@@ -14,9 +17,9 @@ import (
 //
 // Bản đồ của công ty Việt Nam: Hoàng Sa, Trường Sa ghi đúng thuộc Việt Nam (OpenStreetMap thì không).
 // Key nằm trong .env của máy chủ (VIETMAP_API_KEY), không nằm trong mã web. Máy chủ lấy kiểu bản đồ (style.json)
-// của Vietmap, giữ 6 giờ; trong đó các ô bản đồ / phông chữ đã kèm key nên trình duyệt tải thẳng từ Vietmap
-// (key Vietmap dùng phía trình duyệt là bình thường: giới hạn theo tên miền trong trang quản lý của Vietmap).
-// Chưa có key: 404, web dùng nền cũ (/map-style.json).
+// của Vietmap, giữ 6 giờ, đổi đường dẫn ô vector sang /tiles/vt/{bộ ô}/{z}/{x}/{y}.pbf của máy chủ mình (khóa không
+// ra trình duyệt, ô lưu đệm). Phông chữ, biểu tượng Vietmap không cần khóa, trình duyệt tải thẳng.
+// Ô vector Vietmap là định dạng riêng: chỉ thư viện vietmap-gl vẽ được. Chưa có key: 404, web dùng nền ảnh /tiles/vn.
 
 const (
 	vietmapStyleURL = "https://maps.vietmap.vn/maps/styles/tm/style.json?apikey=%s"
@@ -79,8 +82,44 @@ func (h *BasemapHandler) get(ctx context.Context) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK || len(b) == 0 || b[0] != '{' {
 		return h.stale(fmt.Errorf("vietmap style: %d", resp.StatusCode))
 	}
-	h.style, h.at = b, time.Now()
-	return b, nil
+	out, err := rewriteVietmapStyle(b, h.key)
+	if err != nil {
+		return h.stale(err)
+	}
+	h.style, h.at = out, time.Now()
+	return out, nil
+}
+
+const vietmapTilePrefix = "https://maps.vietmap.vn/maps/tiles/"
+
+// rewriteVietmapStyle: ô vector của Vietmap -> /tiles/vt/... (đường dẫn tương đối, web tự ghép tên miền).
+// Còn sót khóa ở đâu đó trong kiểu bản đồ (Vietmap đổi cấu trúc): báo lỗi, không phát khóa ra ngoài.
+func rewriteVietmapStyle(b []byte, key string) ([]byte, error) {
+	var style map[string]any
+	if err := json.Unmarshal(b, &style); err != nil {
+		return nil, err
+	}
+	sources, _ := style["sources"].(map[string]any)
+	for _, v := range sources {
+		src, _ := v.(map[string]any)
+		tiles, _ := src["tiles"].([]any)
+		for i, t := range tiles {
+			s, _ := t.(string)
+			rest, ok := strings.CutPrefix(s, vietmapTilePrefix)
+			ver, _, found := strings.Cut(rest, "/{z}/{x}/{y}.pbf")
+			if ok && found && tileVersion.MatchString(ver) {
+				tiles[i] = "/tiles/vt/" + ver + "/{z}/{x}/{y}.pbf"
+			}
+		}
+	}
+	out, err := json.Marshal(style)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.Contains(out, []byte(key)) || bytes.Contains(out, []byte(url.QueryEscape(key))) {
+		return nil, fmt.Errorf("vietmap style: còn khóa sau khi đổi đường dẫn ô")
+	}
+	return out, nil
 }
 
 // stale: Vietmap lỗi thì dùng tạm bản đã lưu (nếu có).

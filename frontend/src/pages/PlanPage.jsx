@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import L from 'leaflet'
 import { stepWheelZoom } from '@/utils/wheelZoom'
+import { addBasemap } from '@/utils/basemap'
 import { VN_MAP_OPTIONS, lockVietnam } from '@/utils/vnBounds'
 import 'leaflet/dist/leaflet.css'
 import mapApi from '@/api/mapApi'
@@ -186,11 +187,7 @@ export default function PlanPage() {
     lockVietnam(m, 9)
     L.control.zoom({ position: 'topright' }).addTo(m)
     stepWheelZoom(m) // mỗi lần cuộn chuột chỉ 1 mức zoom
-    L.tileLayer('/tiles/vn/{z}/{x}/{y}.png', {
-      maxZoom: 20,
-      maxNativeZoom: 19,
-      attribution: '&copy; <a href="https://vietmap.vn" target="_blank" rel="noreferrer">VIETMAP</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(m)
+    const unBase = addBasemap(m, { maxZoom: 20 })
     plan.current = L.tileLayer(QH_TILES, {
       maxZoom: 20,
       opacity,
@@ -206,6 +203,7 @@ export default function PlanPage() {
     sync()
     map.current = m
     return () => {
+      unBase()
       m.remove()
       map.current = null
     }

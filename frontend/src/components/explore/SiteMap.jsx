@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import { stepWheelZoom } from '@/utils/wheelZoom'
+import { addBasemap } from '@/utils/basemap'
 import { VN_MAINLAND, VN_MAP_OPTIONS, lockVietnam } from '@/utils/vnBounds'
 import 'leaflet/dist/leaflet.css'
 import MapSearch from '@/components/MapSearch'
@@ -219,12 +220,8 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
     fullCtl.current = new FullControl({ onClick: () => toggleFull.current?.() }).addTo(m)
     // mỗi lần cuộn chuột chỉ 1 mức zoom; cuộn thường thì trang cuộn (giữ Ctrl / bấm vào bản đồ / toàn màn hình mới phóng)
     const unWheel = stepWheelZoom(m, { gesture: true, active: () => isFull.current })
-    // Nền: ô ảnh Vietmap qua máy chủ mình (/tiles/vn: khóa nằm ở máy chủ, lưu đệm; Vietmap lỗi thì máy chủ trả ô OSM).
-    // Ô vector của Vietmap là định dạng riêng, chỉ SDK Vietmap đọc được: MapLibre không vẽ được (nền trắng), nên không dùng.
-    L.tileLayer('/tiles/vn/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://vietmap.vn" target="_blank" rel="noreferrer">VIETMAP</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Ranh giới: OCHA/HDX',
-    }).addTo(m)
+    // Nền Vietmap vector như maps.vietmap.vn (không vẽ được thì ô ảnh), xem utils/basemap.js
+    const unBase = addBasemap(m, { extra: 'Ranh giới: OCHA/HDX' })
     const pane = m.createPane('areas')
     pane.style.zIndex = 350
     const zoom = () => {
@@ -265,6 +262,7 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
     node.addEventListener('click', onClick)
     return () => {
       unWheel()
+      unBase()
       node.removeEventListener('click', onClick)
       m.remove()
     }

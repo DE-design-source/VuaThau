@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -54,5 +56,38 @@ func TestBasemapStyle(t *testing.T) {
 	// key sai, chưa có bản lưu: 502
 	if rec := get(NewBasemapHandler("sai").WithStyleURL(up.URL + "/style.json?apikey=%s")); rec.Code != http.StatusBadGateway {
 		t.Fatalf("bad key: %d", rec.Code)
+	}
+}
+
+func TestBasemapStyleHidesKey(t *testing.T) {
+	const key = "secret-key-123"
+	in := `{"version":8,"glyphs":"https://maps.vietmap.vn/maps/fonts/{fontstack}/{range}.pbf","sources":{"openmaptiles":{"type":"vector","maxzoom":15,"tiles":["https://maps.vietmap.vn/maps/tiles/vlc-20261129/{z}/{x}/{y}.pbf?apikey=` + key + `"]}},"layers":[{"id":"bg","type":"background"},{"id":"water","type":"fill"}]}`
+	out, err := rewriteVietmapStyle([]byte(in), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Sources map[string]struct {
+			Tiles   []string `json:"tiles"`
+			Maxzoom int      `json:"maxzoom"`
+		} `json:"sources"`
+		Layers []struct {
+			ID string `json:"id"`
+		} `json:"layers"`
+	}
+	if err := json.Unmarshal(out, &s); err != nil {
+		t.Fatal(err)
+	}
+	src := s.Sources["openmaptiles"]
+	if len(src.Tiles) != 1 || src.Tiles[0] != "/tiles/vt/vlc-20261129/{z}/{x}/{y}.pbf" || src.Maxzoom != 15 {
+		t.Fatalf("ô: %+v", src)
+	}
+	if len(s.Layers) != 2 || s.Layers[0].ID != "bg" || s.Layers[1].ID != "water" {
+		t.Fatalf("lớp đổi thứ tự: %+v", s.Layers)
+	}
+	// nguồn lạ còn khóa: không phát ra
+	odd := strings.Replace(in, "maps/tiles/vlc-20261129", "other/vlc", 1)
+	if _, err := rewriteVietmapStyle([]byte(odd), key); err == nil {
+		t.Fatal("còn khóa mà không báo lỗi")
 	}
 }

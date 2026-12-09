@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -148,5 +149,69 @@ func TestVietmapTileProxy(t *testing.T) {
 	}
 	if w := get(h, "/tiles/vn/2/4/0.png"); w.Code != 404 {
 		t.Fatalf("ô sai: %d", w.Code)
+	}
+}
+
+func TestVietmapVectorProxy(t *testing.T) {
+	var hits atomic.Int32
+	var gotKey string
+	broken := atomic.Bool{}
+	vm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		gotKey = r.URL.Query().Get("apikey")
+		w.Header()["Content-Type"] = nil
+		switch {
+		case broken.Load():
+			_, _ = w.Write([]byte("<html>lỗi</html>"))
+		case strings.HasPrefix(r.URL.Path, "/vlc-1/9/"):
+			http.NotFound(w, r)
+		default:
+			_, _ = w.Write([]byte("\x01\x01\x01\x1bPBF:" + r.URL.Path))
+		}
+	}))
+	defer vm.Close()
+
+	dir := t.TempDir()
+	get := func(h *TileHandler, p string) *httptest.ResponseRecorder {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /tiles/vt/{ver}/{z}/{x}/{file}", h.Serve)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, p, nil))
+		return w
+	}
+	h := NewVietmapVectorHandler(dir, "k1").WithUpstream(vm.URL + "/%s/%d/%d/%d.pbf")
+	w := get(h, "/tiles/vt/vlc-1/6/50/28.pbf")
+	if w.Code != 200 || w.Body.String() != "\x01\x01\x01\x1bPBF:/vlc-1/6/50/28.pbf" || gotKey != "k1" || w.Header().Get("Content-Type") != "application/x-protobuf" {
+		t.Fatalf("vector: %d %q key=%q", w.Code, w.Body.String(), gotKey)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tiles-vt", "vlc-1", "6", "50", "28.pbf")); err != nil {
+		t.Fatalf("chưa lưu ô vector: %v", err)
+	}
+	if w := get(h, "/tiles/vt/vlc-1/6/50/28.pbf"); w.Code != 200 || hits.Load() != 1 {
+		t.Fatalf("ô đã lưu vẫn gọi Vietmap: %d hits=%d", w.Code, hits.Load())
+	}
+	// ngoài vùng dữ liệu (Vietmap 404): ô trống 204, lưu lại, lần sau không gọi nữa
+	for range 2 {
+		if w := get(h, "/tiles/vt/vlc-1/9/400/200.pbf"); w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+			t.Fatalf("ô trống: %d %q", w.Code, w.Body.String())
+		}
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("ô trống gọi Vietmap %d lần", hits.Load())
+	}
+	// Vietmap trả trang lỗi: 502, không lưu
+	broken.Store(true)
+	if w := get(h, "/tiles/vt/vlc-1/7/100/56.pbf"); w.Code != http.StatusBadGateway {
+		t.Fatalf("trang lỗi: %d", w.Code)
+	}
+	for _, p := range []string{"/tiles/vt/..%2Fx/6/50/28.pbf", "/tiles/vt/vlc-1/6/50/28.png", "/tiles/vt/vlc-1/2/4/0.pbf"} {
+		if w := get(h, p); w.Code != 404 {
+			t.Fatalf("%s: %d", p, w.Code)
+		}
+	}
+	// chưa có khóa: 404, không gọi Vietmap
+	before := hits.Load()
+	if w := get(NewVietmapVectorHandler(dir, ""), "/tiles/vt/vlc-1/8/200/112.pbf"); w.Code != 404 || hits.Load() != before {
+		t.Fatalf("không khóa: %d", w.Code)
 	}
 }

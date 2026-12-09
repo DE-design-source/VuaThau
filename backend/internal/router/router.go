@@ -259,6 +259,8 @@ func New(d Deps) http.Handler {
 	vm := handler.NewVietmapTileHandler(d.Config.DataDir, d.Config.VietmapKey, tl)
 	tiles.HandleFunc("GET /tiles/{z}/{x}/{file}", vm.Serve)
 	tiles.HandleFunc("GET /tiles/vn/{z}/{x}/{file}", vm.Serve)
+	// Nền vector Vietmap cho web (vietmap-gl): kiểu bản đồ trỏ ô về /tiles/vt, khóa ở máy chủ
+	tiles.HandleFunc("GET /tiles/vt/{ver}/{z}/{x}/{file}", handler.NewVietmapVectorHandler(d.Config.DataDir, d.Config.VietmapKey).Serve)
 	tiles.HandleFunc("GET /map-style/vn.json", handler.NewBasemapHandler(d.Config.VietmapKey).Style)
 	// Nền vector OpenFreeMap cũ (public/map-style.json) không dùng nữa: app Vua Thầu đã cài đọc kiểu lỗi thì tự về /tiles (Vietmap)
 	tiles.HandleFunc("GET /map-style.json", func(w http.ResponseWriter, _ *http.Request) {
