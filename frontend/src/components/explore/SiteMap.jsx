@@ -6,10 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import { stepWheelZoom } from '@/utils/wheelZoom'
-import { VN_MAINLAND, VN_MAP_OPTIONS, addIslandLabels, lockVietnam, onlyVietnamLabels } from '@/utils/vnBounds'
+import { VN_MAINLAND, VN_MAP_OPTIONS, addIslandLabels, lockVietnam } from '@/utils/vnBounds'
 import 'leaflet/dist/leaflet.css'
-import 'maplibre-gl/dist/maplibre-gl.css'
-import { maplibreGL } from '@maplibre/maplibre-gl-leaflet'
 import MapSearch from '@/components/MapSearch'
 import { dezonTip, fillCover, stageLabel } from '@/utils/siteTip'
 import { distM, distText, esc, hsId, isStale } from '@/utils/format'
@@ -96,18 +94,6 @@ const isSite = (k) => !/^(dz|ctv|kh)/.test(k)
 
 function cssVar(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
-}
-
-// Nền bản đồ: Vietmap (Hoàng Sa, Trường Sa đúng chủ quyền; máy chủ có VIETMAP_API_KEY) nếu có, không thì nền cũ OpenFreeMap.
-let basemap = null
-function pickBasemap() {
-  basemap ??= fetch('/map-style/vn.json').then(
-    (r) => (r.ok ? { style: '/map-style/vn.json', attribution: '&copy; <a href="https://vietmap.vn" target="_blank" rel="noreferrer">VIETMAP</a>' } : null),
-    () => null,
-  )
-  return basemap.then(
-    (v) => v || { style: '/map-style.json', attribution: '&copy; OpenFreeMap &copy; OpenMapTiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
-  )
 }
 
 // Ranh giới 34 tỉnh: tải 1 lần, dùng lại khi đổi trang
@@ -233,60 +219,12 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
     fullCtl.current = new FullControl({ onClick: () => toggleFull.current?.() }).addTo(m)
     // mỗi lần cuộn chuột chỉ 1 mức zoom; cuộn thường thì trang cuộn (giữ Ctrl / bấm vào bản đồ / toàn màn hình mới phóng)
     const unWheel = stepWheelZoom(m, { gesture: true, active: () => isFull.current })
-    // Nền vector: Vietmap nếu máy chủ có key (pickBasemap), không thì OpenFreeMap tô lại màu (/map-style.json, cùng file với app CTV).
-    // Máy không vẽ được (không có WebGL) hoặc tải kiểu lỗi: quay về nền OSM qua máy chủ mình (/tiles).
-    const osm = () =>
-      L.tileLayer('/tiles/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        detectRetina: true,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Ranh giới: OCHA/HDX',
-      }).addTo(m)
-    let vec = null
-    let gone = false
-    const fallback = () => {
-      if (!vec) return
-      m.removeLayer(vec)
-      vec = null
-      osm()
-    }
-    // Nền vector giữ chữ nét, cỡ chữ đọc được ở mọi mức phóng; nền ảnh OSM thì chữ nhỏ cố định, phóng gần là khó đọc
-    // (góp ý 24/11/2026). Vietmap lỗi (ô bản đồ bị chặn / hết hạn mức) -> sang nền vector OpenFreeMap trước, cùng lỗi mới về OSM.
-    const OFM = { style: '/map-style.json', attribution: '&copy; OpenFreeMap &copy; OpenMapTiles &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }
-    const addVec = (b) => {
-      try {
-        const layer = maplibreGL({ style: b.style, attribution: `${b.attribution} · Ranh giới: OCHA/HDX` }).addTo(m)
-        vec = layer
-        const gl = layer.getMaplibreMap()
-        // nền OpenFreeMap: chỉ giữ tên địa danh trong nước (Vietmap đã là bản đồ Việt Nam)
-        if (b.style === OFM.style)
-          gl.once('load', () =>
-            loadProvinces().then((g) => {
-              if (gone || vec !== layer) return
-              try {
-                onlyVietnamLabels(gl, g)
-              } catch {
-                /* kiểu nền khác dự kiến: giữ nguyên nhãn */
-              }
-            }),
-          )
-        let ok = false
-        // có ô bản đồ vẽ được là nền chạy tốt
-        gl.on('data', (e) => e.dataType === 'source' && e.tile && (ok = true))
-        gl.on('error', (e) => {
-          if (ok || gone || vec !== layer) return
-          if (!/style|Failed to fetch|404|403|423|429|NetworkError|AJAXError/i.test(String(e?.error?.message || e?.error))) return
-          if (b.style !== OFM.style) {
-            m.removeLayer(vec)
-            vec = null
-            addVec(OFM)
-          } else fallback()
-        })
-      } catch {
-        fallback()
-        if (!vec) osm()
-      }
-    }
-    pickBasemap().then((b) => !gone && addVec(b))
+    // Nền: ô ảnh Vietmap qua máy chủ mình (/tiles/vn: khóa nằm ở máy chủ, lưu đệm; Vietmap lỗi thì máy chủ trả ô OSM).
+    // Ô vector của Vietmap là định dạng riêng, chỉ SDK Vietmap đọc được: MapLibre không vẽ được (nền trắng), nên không dùng.
+    L.tileLayer('/tiles/vn/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://vietmap.vn" target="_blank" rel="noreferrer">VIETMAP</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Ranh giới: OCHA/HDX',
+    }).addTo(m)
     const pane = m.createPane('areas')
     pane.style.zIndex = 350
     const zoom = () => {
@@ -326,7 +264,6 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
     const node = el.current
     node.addEventListener('click', onClick)
     return () => {
-      gone = true
       unWheel()
       node.removeEventListener('click', onClick)
       m.remove()

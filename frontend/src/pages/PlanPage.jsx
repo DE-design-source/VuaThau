@@ -186,10 +186,10 @@ export default function PlanPage() {
     lockVietnam(m, 9)
     L.control.zoom({ position: 'topright' }).addTo(m)
     stepWheelZoom(m) // mỗi lần cuộn chuột chỉ 1 mức zoom
-    L.tileLayer('/tiles/{z}/{x}/{y}.png', {
+    L.tileLayer('/tiles/vn/{z}/{x}/{y}.png', {
       maxZoom: 20,
       maxNativeZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      attribution: '&copy; <a href="https://vietmap.vn" target="_blank" rel="noreferrer">VIETMAP</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(m)
     plan.current = L.tileLayer(QH_TILES, {
       maxZoom: 20,

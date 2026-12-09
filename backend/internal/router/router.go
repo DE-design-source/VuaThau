@@ -254,12 +254,19 @@ func New(d Deps) http.Handler {
 	if tl == nil {
 		tl = handler.NewTileHandler(d.Config.DataDir)
 	}
-	tiles.HandleFunc("GET /tiles/{z}/{x}/{file}", tl.Serve)
-	tiles.HandleFunc("GET /tiles/vn/{z}/{x}/{file}", handler.NewVietmapTileHandler(d.Config.DataDir, d.Config.VietmapKey, tl).Serve)
+	// Mọi bản đồ dùng nền Vietmap (Hoàng Sa, Trường Sa đúng chủ quyền): /tiles cũ (app Vua Thầu đã cài, web) và /tiles/vn
+	// cùng phát ô ảnh Vietmap; chưa có khóa / Vietmap lỗi thì trả ô OSM (tl).
+	vm := handler.NewVietmapTileHandler(d.Config.DataDir, d.Config.VietmapKey, tl)
+	tiles.HandleFunc("GET /tiles/{z}/{x}/{file}", vm.Serve)
+	tiles.HandleFunc("GET /tiles/vn/{z}/{x}/{file}", vm.Serve)
 	tiles.HandleFunc("GET /map-style/vn.json", handler.NewBasemapHandler(d.Config.VietmapKey).Style)
+	// Nền vector OpenFreeMap cũ (public/map-style.json) không dùng nữa: app Vua Thầu đã cài đọc kiểu lỗi thì tự về /tiles (Vietmap)
+	tiles.HandleFunc("GET /map-style.json", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "Nền bản đồ đã chuyển sang Vietmap (/tiles)", http.StatusGone)
+	})
 	limited := hd
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/tiles/") || r.URL.Path == "/map-style/vn.json" {
+		if strings.HasPrefix(r.URL.Path, "/tiles/") || r.URL.Path == "/map-style/vn.json" || r.URL.Path == "/map-style.json" {
 			tiles.ServeHTTP(w, r)
 			return
 		}
