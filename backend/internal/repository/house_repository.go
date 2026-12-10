@@ -126,6 +126,9 @@ type HouseRepository interface {
 	SetLatLng(ctx context.Context, id int64, lat, lng *float64) error
 	// SetDup: đổi dòng cảnh báo (bỏ nhãn "Chờ phân loại" khi admin đã điền địa chỉ).
 	SetDup(ctx context.Context, id int64, dup string) error
+	// InboxNear: hồ sơ Messenger do chatbot ghi (không phải "Chờ phân loại") của CTV, đang chờ duyệt, có toạ độ,
+	// tạo trong khoảng [from, to]. Để gộp ảnh lẻ cùng đợt gửi vào hồ sơ đó.
+	InboxNear(ctx context.Context, ctvID int64, from, to time.Time) ([]NearHouse, error)
 	// HasExt: đã có hồ sơ mang ext_id này chưa.
 	HasExt(ctx context.Context, ext string) (bool, error)
 	// DeleteUntouchedLoose: xoá hồ sơ "Chờ phân loại" (ext_id msg:...) chưa ai xử lý: còn chờ duyệt / tự từ chối,

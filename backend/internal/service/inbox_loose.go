@@ -326,6 +326,12 @@ func (s *houseService) createLoose(ctx context.Context, msgs []inbox.PhotoMessag
 // looseHouse: ảnh 1 công trình -> hồ sơ chờ duyệt. Ảnh có toạ độ in trên ảnh lấy toạ độ đó làm vị trí; địa chỉ hồ sơ
 // tra ngược từ toạ độ đầu tiên (admin kiểm lại).
 func (s *houseService) looseHouse(ctx context.Context, ctv *model.User, ext string, shots []looseShot, sites int) (added, rejected bool, err error) {
+	if done, err := s.houses.HasExt(ctx, ext); err != nil || done {
+		return false, false, err
+	}
+	if merged, err := s.mergeLoose(ctx, ctv, shots); err != nil || merged {
+		return false, false, err
+	}
 	hid, created, err := s.houses.CreateInbox(ctx, ctv.ID, ext, shots[0].sent)
 	if err != nil || !created {
 		return false, false, err
