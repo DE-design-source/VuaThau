@@ -373,7 +373,7 @@ func withStats(ctx context.Context, photos repository.PhotoRepository, rows []mo
 	for i := range rows {
 		ps := by[rows[i].ID]
 		rows[i].PhotosTotal = len(ps)
-		rows[i].PhotosValid = FillProblems(ps, now)
+		rows[i].PhotosValid = fillFor(&rows[i], ps, now)
 		if len(ps) > 0 {
 			rows[i].CoverID = ptr(ps[bestCover(ps)].ID)
 		}
@@ -1108,7 +1108,7 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64) (*Ho
 	if err != nil {
 		return nil, err
 	}
-	valid := FillProblems(ps, s.now())
+	valid := fillFor(h, ps, s.now())
 	sortPhotos(ps, s.photoOrder(ctx)) // quy tắc xếp ảnh ở trang Cấu hình
 	h.PhotosTotal, h.PhotosValid = len(ps), valid
 	if idx, _, err := s.sites(ctx); err == nil {
@@ -1602,7 +1602,7 @@ func (s *houseService) SetScope(ctx context.Context, by *model.User, id int64, s
 	if err != nil {
 		return "", err
 	}
-	amount, err := s.priceOf(ctx, st, id, FillProblems(ps, s.now()), scope)
+	amount, err := s.priceOf(ctx, st, id, fillFor(h, ps, s.now()), scope)
 	if err != nil {
 		return "", err
 	}
@@ -1643,7 +1643,7 @@ func (s *houseService) RemovePhoto(ctx context.Context, by *model.User, id, pid 
 			}
 			return amount, false, nil
 		}
-		old, err := s.priceOf(ctx, st, id, FillProblems(before, s.now()), h.EffScope())
+		old, err := s.priceOf(ctx, st, id, fillFor(h, before, s.now()), h.EffScope())
 		if err != nil {
 			return 0, false, err
 		}
@@ -1651,7 +1651,7 @@ func (s *houseService) RemovePhoto(ctx context.Context, by *model.User, id, pid 
 			kept = "tiền đang sửa tay, giữ nguyên"
 			return amount, false, nil
 		}
-		n, err := s.priceOf(ctx, st, id, FillProblems(rest, s.now()), h.EffScope())
+		n, err := s.priceOf(ctx, st, id, fillFor(h, rest, s.now()), h.EffScope())
 		return n, err == nil, err
 	}
 	res, err := s.photos.AdminRemove(ctx, id, pid, by.ID, reason, price)
@@ -1695,7 +1695,7 @@ func (s *houseService) AdminAddPhotos(ctx context.Context, by *model.User, id in
 		if err != nil {
 			return 0, 0, err
 		}
-		a, err := s.priceOf(ctx, st, id, FillProblems(ps, s.now()), h.EffScope())
+		a, err := s.priceOf(ctx, st, id, fillFor(h, ps, s.now()), h.EffScope())
 		return a, len(ps), err
 	}
 	old, _, err := auto()
@@ -1810,7 +1810,7 @@ func (s *houseService) Split(ctx context.Context, by *model.User, id int64, in S
 		if err != nil {
 			return nil, err
 		}
-		a, err := s.priceOf(ctx, st, hid, FillProblems(ps, s.now()), x.EffScope())
+		a, err := s.priceOf(ctx, st, hid, fillFor(x, ps, s.now()), x.EffScope())
 		if err != nil {
 			return nil, err
 		}
@@ -1953,7 +1953,7 @@ func (s *houseService) drivePut(ctx context.Context, h *model.House) (string, er
 	if err != nil {
 		return "", err
 	}
-	FillProblems(ps, s.now())
+	fillFor(h, ps, s.now())
 	var b strings.Builder
 	fmt.Fprintf(&b, "Hồ sơ #%d: %s/houses/%d\n", h.ID, s.public, h.ID)
 	fmt.Fprintf(&b, "Gửi duyệt: %s\n", s.now().In(VN).Format("15:04 02/01/2006"))

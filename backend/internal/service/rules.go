@@ -108,7 +108,10 @@ func parseMinute(s string) (time.Time, bool) {
 }
 
 // PhotoProblems: lý do ảnh không được tính tiền. Rỗng = ảnh hợp lệ.
-func PhotoProblems(p *model.Photo, now time.Time) []string {
+func PhotoProblems(p *model.Photo, now time.Time) []string { return photoProblemsAt(p, now, now) }
+
+// photoProblemsAt: tuổi ảnh tính tới ageAt (hồ sơ đã gửi: lúc gửi), "ở tương lai" vẫn so với now.
+func photoProblemsAt(p *model.Photo, now, ageAt time.Time) []string {
 	// ảnh trùng không bao giờ được tính tiền và không gửi AI đọc (đỡ tốn tiền AI): chỉ báo trùng
 	if p.DupOf != nil {
 		return []string{fmt.Sprintf("Trùng ảnh đã nộp (hồ sơ #%d)", *p.DupOf)}
@@ -123,7 +126,7 @@ func PhotoProblems(p *model.Photo, now time.Time) []string {
 	switch {
 	case !ok:
 		out = append(out, "Không đọc được thời gian chụp")
-	case now.Sub(t) > MaxAgeDays*24*time.Hour:
+	case ageAt.Sub(t) > MaxAgeDays*24*time.Hour:
 		out = append(out, fmt.Sprintf("Ảnh chụp quá %d ngày", MaxAgeDays))
 	case t.Sub(now) > time.Hour:
 		out = append(out, "Thời gian chụp ở tương lai")
@@ -144,10 +147,22 @@ func PhotoProblems(p *model.Photo, now time.Time) []string {
 }
 
 // FillProblems tính Problems cho từng ảnh, trả số ảnh hợp lệ.
-func FillProblems(ps []model.Photo, now time.Time) int {
+func FillProblems(ps []model.Photo, now time.Time) int { return fillProblemsAt(ps, now, now) }
+
+// fillFor: như FillProblems cho ảnh của hồ sơ h. Hồ sơ đã gửi (không còn sửa được) tính tuổi ảnh tới lúc gửi:
+// ảnh đạt lúc gửi thì vẫn đạt, không thành "quá cũ" (0 ảnh đạt, 0đ) chỉ vì hôm nay đã qua MaxAgeDays.
+func fillFor(h *model.House, ps []model.Photo, now time.Time) int {
+	ageAt := now
+	if !model.Editable(h.Status) && h.SubmittedAt != nil {
+		ageAt = *h.SubmittedAt
+	}
+	return fillProblemsAt(ps, now, ageAt)
+}
+
+func fillProblemsAt(ps []model.Photo, now, ageAt time.Time) int {
 	valid := 0
 	for i := range ps {
-		ps[i].Problems = PhotoProblems(&ps[i], now)
+		ps[i].Problems = photoProblemsAt(&ps[i], now, ageAt)
 		if len(ps[i].Problems) == 0 {
 			valid++
 		}
