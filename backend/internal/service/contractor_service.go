@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"vuathau/backend/internal/integration/lark"
 	"vuathau/backend/internal/pkg/safe"
@@ -37,6 +38,7 @@ type ContractorRow struct {
 	Registered bool      `json:"registered"` // có đăng ký qua form
 	FromApp    bool      `json:"from_app"`   // tự đăng ký trong app (admin xác minh trên web)
 	Photo      bool      `json:"photo"`      // có công trình từ ảnh CTV
+	NoName     bool      `json:"no_name"`    // chưa điền Tên công ty / Cá nhân (tên trống / chỉ là SĐT)
 	Joined     time.Time `json:"joined"`
 	Updated    time.Time `json:"updated"`
 }
@@ -272,39 +274,60 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	out, raw, prof := mergeContractors(regs, photo)
+	return out, raw, prof, nil
+}
+
+// hasName: tên có ít nhất 1 chữ cái. Tên trống hay chỉ là SĐT là chưa điền Tên công ty / Cá nhân (vd Cá nhân bấm
+// "Để sau" khi đăng ký trong app được tạm lấy SĐT làm tên, dòng đó còn được ghi sang form Lark).
+func hasName(name string) bool {
+	for _, r := range name {
+		if unicode.IsLetter(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeContractors: gộp đăng ký (regs, mới trước) với nhà thầu trích từ ảnh CTV theo SĐT, rồi xếp thứ tự hiển thị.
+func mergeContractors(regs []repository.RegContractor, photo []repository.Contractor) ([]ContractorRow, map[string][]string, map[string]*repository.RegContractor) {
 	byKey := map[string]*ContractorRow{}
 	order := []string{}
 	raw := map[string][]string{}
 	prof := map[string]*repository.RegContractor{}
-	for i := range regs {
-		c := &regs[i]
-		k := ntKey(c.Phone)
-		if len(k) < 9 {
-			k = "nt:" + strconv.FormatInt(c.ID, 10)
-		}
-		if cur, dup := byKey[k]; dup {
-			// cùng SĐT đăng ký nhiều lần: giữ lần mới nhất (List xếp mới trước); 1 lần tự đăng ký trong app / 1 lần
-			// được xác minh là đủ (nhà thầu đăng ký trong app có thêm dòng trên bảng Lark)
-			cur.FromApp = cur.FromApp || strings.HasPrefix(c.LarkRecord, appRecordPrefix)
-			if c.Verified {
-				cur.Status = NTVerified
+	// 2 lượt: lần đăng ký có tên trước, chưa có tên sau, để 1 lần đăng ký mới chỉ có SĐT không che lần cũ đã điền tên.
+	for _, named := range []bool{true, false} {
+		for i := range regs {
+			c := &regs[i]
+			if hasName(c.Name) != named {
+				continue
 			}
-			continue
+			k := ntKey(c.Phone)
+			if len(k) < 9 {
+				k = "nt:" + strconv.FormatInt(c.ID, 10)
+			}
+			if cur, dup := byKey[k]; dup {
+				// cùng SĐT đăng ký nhiều lần: giữ lần mới nhất (List xếp mới trước); 1 lần tự đăng ký trong app / 1 lần
+				// được xác minh là đủ (nhà thầu đăng ký trong app có thêm dòng trên bảng Lark)
+				cur.FromApp = cur.FromApp || strings.HasPrefix(c.LarkRecord, appRecordPrefix)
+				if c.Verified {
+					cur.Status = NTVerified
+				}
+				continue
+			}
+			st := NTUnverified
+			if c.Verified {
+				st = NTVerified
+			}
+			// chưa điền cột Tên công ty / Cá nhân (góp ý 03/12/2026 và #63: các dòng chỉ có SĐT bị đẩy lên đầu danh sách):
+			// NoName, danh sách mặc định không hiện (lọc "Chưa có tên" mới thấy). Vẫn lưu trong bảng contractors để
+			// tạo / khoá tài khoản app theo cột Xác minh.
+			byKey[k] = &ContractorRow{Key: k, Name: c.Name, Kind: c.Kind, Role: c.Role, Phone: c.Phone, Areas: c.Areas, Exp: c.Exp,
+				ValueRange: c.ValueRange, Rating: c.Rating, Status: st, Registered: true, FromApp: strings.HasPrefix(c.LarkRecord, appRecordPrefix),
+				NoName: !named, Joined: c.JoinedAt, Updated: c.UpdatedAt}
+			prof[k] = c
+			order = append(order, k)
 		}
-		// form Lark chưa điền cột Tên công ty / Cá nhân: chưa đủ hồ sơ, không hiện (góp ý 03/12/2026: các dòng chỉ có SĐT
-		// bị đẩy lên đầu danh sách). Vẫn lưu trong bảng contractors để tạo / khoá tài khoản app theo cột Xác minh.
-		// Đăng ký trong app luôn có tên công ty nên không bị ẩn.
-		if strings.TrimSpace(c.Name) == "" {
-			continue
-		}
-		st := NTUnverified
-		if c.Verified {
-			st = NTVerified
-		}
-		byKey[k] = &ContractorRow{Key: k, Name: c.Name, Kind: c.Kind, Role: c.Role, Phone: c.Phone, Areas: c.Areas, Exp: c.Exp,
-			ValueRange: c.ValueRange, Rating: c.Rating, Status: st, Registered: true, FromApp: strings.HasPrefix(c.LarkRecord, appRecordPrefix), Joined: c.JoinedAt, Updated: c.UpdatedAt}
-		prof[k] = c
-		order = append(order, k)
 	}
 	for _, p := range photo {
 		k := contractorKey(p.Key)
@@ -317,9 +340,10 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 		}
 		r.Photo = true
 		r.Total += p.Total
-		if r.Name == "" {
-			r.Name = p.Name
+		if !hasName(r.Name) && hasName(p.Name) {
+			r.Name = p.Name // tên trên biển hiệu ảnh CTV
 		}
+		r.NoName = !hasName(r.Name)
 		if r.Areas == "" {
 			r.Areas = provNames(p.Provinces)
 		}
@@ -334,19 +358,46 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 	for _, k := range order {
 		out = append(out, *byKey[k])
 	}
-	// 4 sao lên trước, giảm dần về 1 sao, chưa chấm sau cùng; cùng số sao: mới cập nhật trước
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].Rating != out[j].Rating {
-			return out[i].Rating > out[j].Rating
-		}
-		return out[i].Updated.After(out[j].Updated)
-	})
-	return out, raw, prof, nil
+	sortContractors(out)
+	return out, raw, prof
 }
 
-func (s *ContractorService) List(ctx context.Context) ([]ContractorRow, error) {
+// sortContractors (góp ý #63: dòng chỉ có SĐT đứng đầu, nhà thầu đã xác minh bị đẩy xuống cuối trang): có tên trước
+// chưa có tên; độ phối hợp 4 sao -> 1 sao -> chưa chấm (góp ý 03/12); đã xác minh trước; nhiều công trình trước;
+// còn lại mới cập nhật trước.
+func sortContractors(out []ContractorRow) {
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := &out[i], &out[j]
+		if a.NoName != b.NoName {
+			return !a.NoName
+		}
+		if a.Rating != b.Rating {
+			return a.Rating > b.Rating
+		}
+		if av, bv := a.Status == NTVerified, b.Status == NTVerified; av != bv {
+			return av
+		}
+		if a.Total != b.Total {
+			return a.Total > b.Total
+		}
+		return a.Updated.After(b.Updated)
+	})
+}
+
+// List: danh sách trang Nhà thầu. Mặc định bỏ dòng chưa có Tên công ty / Cá nhân (NoName);
+// withNoName: trả cả các dòng đó (bộ lọc "Chưa có tên" của web), xếp sau cùng.
+func (s *ContractorService) List(ctx context.Context, withNoName bool) ([]ContractorRow, error) {
 	rs, _, _, err := s.rows(ctx)
-	return rs, err
+	if err != nil || withNoName {
+		return rs, err
+	}
+	out := make([]ContractorRow, 0, len(rs))
+	for _, r := range rs {
+		if !r.NoName {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 func (s *ContractorService) Get(ctx context.Context, key string) (*ContractorDetail, error) {

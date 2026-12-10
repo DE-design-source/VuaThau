@@ -20,6 +20,8 @@ type AuthRepository interface {
 	FindByGoogle(ctx context.Context, sub string) (*model.User, error)
 	// PhoneDeleted: SĐT này từng có tài khoản tự xoá (đồng bộ Lark không tự tạo lại)
 	PhoneDeleted(ctx context.Context, phone string) (bool, error)
+	// ForgetDeletedPhone: chủ số tự đăng ký lại trong app: bỏ dấu đã xoá để tạo được tài khoản mới
+	ForgetDeletedPhone(ctx context.Context, phone string) error
 	LinkGoogle(ctx context.Context, id int64, sub, email string) error
 	// SetInfo: khu vực / loại / ghi chú của CTV mới đăng ký (tổ đội: loại "Tổ đội", công ty + hạng mục ở ghi chú)
 	SetInfo(ctx context.Context, id int64, region, kind, note string) error
@@ -68,6 +70,11 @@ func (r *authRepository) PhoneDeleted(ctx context.Context, phone string) (bool, 
 	var ok bool
 	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_phones WHERE phone_hash = encode(sha256(convert_to($1::text, 'UTF8')), 'hex'))`, phone).Scan(&ok)
 	return ok, err
+}
+
+func (r *authRepository) ForgetDeletedPhone(ctx context.Context, phone string) error {
+	_, err := r.db.Exec(ctx, `DELETE FROM deleted_phones WHERE phone_hash = encode(sha256(convert_to($1::text, 'UTF8')), 'hex')`, phone)
+	return err
 }
 
 func (r *authRepository) FindByGoogle(ctx context.Context, sub string) (*model.User, error) {

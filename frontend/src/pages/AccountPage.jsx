@@ -6,6 +6,7 @@ import useAuth from '@/hooks/useAuth'
 import userApi from '@/api/userApi'
 import { Button, PageHead, PageState } from '@/components/ui'
 import { ROLE_LABEL } from '@/utils/format'
+import { STAFF_PASSWORD_HINT, staffPasswordOk } from '@/utils/password'
 
 export default function AccountPage() {
   const { data: d, err, reload } = usePage(() => userApi.getMe())
@@ -38,10 +39,10 @@ export default function AccountPage() {
           <input className="input" type="password" autoComplete="current-password" value={pw.old} onChange={(e) => setPw({ ...pw, old: e.target.value })} />
         </label>
         <label className="field">
-          <span>Mật khẩu mới (từ 6 ký tự)</span>
+          <span>Mật khẩu mới ({STAFF_PASSWORD_HINT})</span>
           <input className="input" type="password" autoComplete="new-password" value={pw.new} onChange={(e) => setPw({ ...pw, new: e.target.value })} />
         </label>
-        <Button type="submit" disabled={!pw.old || pw.new.length < 6} loading={busy === 'pw'}>
+        <Button type="submit" disabled={!pw.old || !staffPasswordOk(pw.new)} loading={busy === 'pw'}>
           Đổi mật khẩu
         </Button>
       </form>

@@ -96,7 +96,13 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 	if err := s.repo.UpsertLark(ctx, c); err != nil {
 		return "", err
 	}
-	// vào app ngay: tạo tài khoản nhà thầu (mã gắn "app-<SĐT>": lượt đồng bộ Lark không khoá)
+	// vào app ngay: tạo tài khoản nhà thầu (mã gắn "app-<SĐT>": lượt đồng bộ Lark không khoá).
+	// SĐT từng tự xoá tài khoản: EnsureFromLark bỏ qua số đó, nên bỏ dấu trước (chính chủ số đang đăng ký lại).
+	if s.users != nil {
+		if err := s.users.ForgetDeletedPhone(ctx, phone); err != nil {
+			return "", err
+		}
+	}
 	if s.accounts != nil {
 		if _, err := s.accounts(ctx, c); err != nil {
 			return "", err

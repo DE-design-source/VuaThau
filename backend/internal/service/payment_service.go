@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -57,6 +58,34 @@ type PayInput struct {
 type BatchList struct {
 	Rows      []model.Batch `json:"rows"`
 	TotalPaid int64         `json:"total_paid"`
+	// Limit: số phiếu tối đa trả về; Truncated: còn phiếu cũ hơn không hiện.
+	Limit     int  `json:"limit"`
+	Truncated bool `json:"truncated"`
+	// Owed: hồ sơ đã duyệt chưa trả (chờ thanh toán), để trang Phiếu chi chỉ đường sang lập phiếu.
+	Owed OwedSummary `json:"owed"`
+}
+
+// OwedSummary: tổng đang chờ thanh toán (hồ sơ đã duyệt chưa vào phiếu chi, kèm thưởng/trừ).
+type OwedSummary struct {
+	Houses      int   `json:"houses"`       // số hồ sơ chờ thanh toán
+	Amount      int64 `json:"amount"`       // tổng tiền cần trả (mọi CTV)
+	CTVs        int   `json:"ctvs"`         // số CTV có tiền chờ
+	ReadyCTVs   int   `json:"ready_ctvs"`   // CTV đủ điều kiện trả ngay
+	ReadyAmount int64 `json:"ready_amount"` // tổng tiền của CTV đủ điều kiện
+}
+
+func owedSummary(ready, waiting []model.PayRow) OwedSummary {
+	o := OwedSummary{ReadyCTVs: len(ready), CTVs: len(ready) + len(waiting)}
+	for _, r := range ready {
+		o.Houses += r.HouseCount
+		o.Amount += r.Total
+		o.ReadyAmount += r.Total
+	}
+	for _, r := range waiting {
+		o.Houses += r.HouseCount
+		o.Amount += r.Total
+	}
+	return o
 }
 
 type BatchDetail struct {
@@ -74,6 +103,20 @@ type Flow struct {
 	Rejected  int `json:"rejected"`
 }
 
+// FlowPeriod: luồng hồ sơ trong 1 ngày / tuần / tháng (theo lúc thao tác).
+type FlowPeriod struct {
+	Key string `json:"key"`
+	Flow
+}
+
+// FlowCTV: luồng hồ sơ của 1 CTV (chủ hồ sơ) trong khoảng.
+type FlowCTV struct {
+	CTVID    *int64 `json:"ctv_id"`
+	Name     string `json:"name"`
+	Username string `json:"username"`
+	Flow
+}
+
 type Report struct {
 	From    string              `json:"from"`
 	To      string              `json:"to"`
@@ -85,6 +128,10 @@ type Report struct {
 	Total   int64               `json:"total"`
 	Batches int                 `json:"batches"`
 	Houses  int                 `json:"houses"`
+	// Luồng hồ sơ (gửi / duyệt / trả lại / từ chối) theo nhóm thời gian và theo CTV:
+	// web vẽ khi khoảng này chưa chi khoản nào.
+	FlowPeriods []FlowPeriod `json:"flow_periods"`
+	FlowPerCTV  []FlowCTV    `json:"flow_per_ctv"`
 }
 
 // Config: hằng số chung cho app và web (GET /config).
@@ -412,12 +459,23 @@ func (s *paymentService) Pay(ctx context.Context, by *model.User, ctvID int64, i
 }
 
 func (s *paymentService) Batches(ctx context.Context) (*BatchList, error) {
-	rows, err := s.payments.Batches(ctx, ListLimit)
+	rows, err := s.payments.Batches(ctx, ListLimit+1) // lấy dư 1 để biết còn phiếu cũ hơn
 	if err != nil {
 		return nil, err
 	}
-	total, err := s.payments.TotalPaid(ctx)
-	return &BatchList{Rows: rows, TotalPaid: total}, err
+	res := &BatchList{Rows: rows, Limit: ListLimit}
+	if len(rows) > ListLimit {
+		res.Rows, res.Truncated = rows[:ListLimit], true
+	}
+	if res.TotalPaid, err = s.payments.TotalPaid(ctx); err != nil {
+		return nil, err
+	}
+	ready, waiting, _, err := s.split(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res.Owed = owedSummary(ready, waiting)
+	return res, nil
 }
 
 // batchOf: phiếu chi + quyền xem. Nhân viên xem cả phiếu đã huỷ, CTV chỉ phiếu chưa huỷ có hồ sơ của mình.
@@ -618,6 +676,76 @@ var groupSQL = map[string]string{
 	"month": `to_char(b.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM')`,
 }
 
+// Như groupSQL nhưng theo lúc thao tác trên hồ sơ (house_logs l).
+var flowGroupSQL = map[string]string{
+	"day":   `to_char(l.at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')`,
+	"week":  `to_char(l.at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'IYYY-"W"IW')`,
+	"month": `to_char(l.at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM')`,
+}
+
+var flowActions = []string{ActSubmit, ActApprove, ActReturn, ActReject}
+
+// addFlow: cộng n hồ sơ của thao tác action vào f (thao tác khác bỏ qua).
+func addFlow(f *Flow, action string, n int) {
+	switch action {
+	case ActSubmit:
+		f.Submitted += n
+	case ActApprove:
+		f.Approved += n
+	case ActReturn:
+		f.Returned += n
+	case ActReject:
+		f.Rejected += n
+	}
+}
+
+// pivotFlowPeriods: gộp các dòng (nhóm, thao tác, số) thành 1 dòng mỗi nhóm, mới nhất trước (như Periods).
+func pivotFlowPeriods(rows []repository.FlowCount) []FlowPeriod {
+	idx := map[string]int{}
+	out := []FlowPeriod{}
+	for _, r := range rows {
+		i, ok := idx[r.Key]
+		if !ok {
+			i = len(out)
+			idx[r.Key] = i
+			out = append(out, FlowPeriod{Key: r.Key})
+		}
+		addFlow(&out[i].Flow, r.Action, r.N)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key > out[j].Key })
+	return out
+}
+
+// pivotFlowCTVs: 1 dòng mỗi CTV, nhiều hồ sơ gửi + duyệt + từ chối nhất trước.
+func pivotFlowCTVs(rows []repository.FlowCTVCount) []FlowCTV {
+	key := func(id *int64) int64 {
+		if id == nil {
+			return 0
+		}
+		return *id
+	}
+	idx := map[int64]int{}
+	out := []FlowCTV{}
+	for _, r := range rows {
+		k := key(r.CTVID)
+		i, ok := idx[k]
+		if !ok {
+			i = len(out)
+			idx[k] = i
+			out = append(out, FlowCTV{CTVID: r.CTVID, Name: r.Name, Username: r.Username})
+		}
+		addFlow(&out[i].Flow, r.Action, r.N)
+	}
+	sum := func(f Flow) int { return f.Submitted + f.Approved + f.Returned + f.Rejected }
+	sort.SliceStable(out, func(i, j int) bool {
+		if a, b := sum(out[i].Flow), sum(out[j].Flow); a != b {
+			return a > b
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
 // reportRange: mặc định từ đầu tháng tới hôm nay. Trả chuỗi ngày và khoảng [from, to+1 ngày).
 func (s *paymentService) reportRange(from, to string) (string, string, time.Time, time.Time) {
 	today := s.now().In(VN)
@@ -648,11 +776,21 @@ func (s *paymentService) Report(ctx context.Context, from, to, group string) (*R
 	if r.PerCTV, err = s.payments.PerCTV(ctx, f, t); err != nil {
 		return nil, err
 	}
-	flow, err := s.logs.Flow(ctx, []string{ActSubmit, ActApprove, ActReturn, ActReject}, f, t)
+	flow, err := s.logs.Flow(ctx, flowActions, f, t)
 	if err != nil {
 		return nil, err
 	}
 	r.Flow = Flow{Submitted: flow[ActSubmit], Approved: flow[ActApprove], Returned: flow[ActReturn], Rejected: flow[ActReject]}
+	byKey, err := s.logs.FlowBy(ctx, flowGroupSQL[group], flowActions, f, t)
+	if err != nil {
+		return nil, err
+	}
+	r.FlowPeriods = pivotFlowPeriods(byKey)
+	byCTV, err := s.logs.FlowByCTV(ctx, flowActions, f, t)
+	if err != nil {
+		return nil, err
+	}
+	r.FlowPerCTV = pivotFlowCTVs(byCTV)
 	if r.NewCTVs, err = s.users.CountNewCTVs(ctx, f, t); err != nil {
 		return nil, err
 	}

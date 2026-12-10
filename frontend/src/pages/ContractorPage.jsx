@@ -10,7 +10,7 @@ import contractorApi from '@/api/contractorApi'
 import { Icon, PageState } from '@/components/ui'
 import SiteCard from '@/components/explore/SiteCard'
 import { cardProps } from '@/utils/siteTip'
-import { gmapUrl, initials, nameCase, vnDate } from '@/utils/format'
+import { displayCompanyName, gmapUrl, initials, vnDate } from '@/utils/format'
 
 const DONE = 'Bàn giao'
 const STEPS = ['Chuẩn bị mặt bằng', 'Ép cọc, đào móng', 'Thi công móng', 'Xây phần thô', 'Xây tường, đổ mái', 'Điện nước âm tường', 'Hoàn thiện', 'Bàn giao']
@@ -54,9 +54,9 @@ export default function ContractorPage() {
       <div className="card nt-hero">
         <div className="nt-band" />
         <div className="nt-hero-main">
-          <span className={`nt-logo ${d.status === 'Đã xác minh' ? 'on' : ''}`}>{initials(nameCase(d.name))}</span>
+          <span className={`nt-logo ${d.status === 'Đã xác minh' ? 'on' : ''}`}>{initials(displayCompanyName(d.name))}</span>
           <div className="nt-hero-info">
-            <h1>{nameCase(d.name) || d.phone || 'Nhà thầu'}</h1>
+            <h1>{displayCompanyName(d.name) || d.phone || 'Nhà thầu'}</h1>
             <p className="nt-meta">
               <span className={`badge tone-${d.status === 'Đã xác minh' ? 'ok' : d.registered ? 'draft' : 'wait'}`}>{d.status}</span>
               {d.kind && <span>{d.kind}</span>}

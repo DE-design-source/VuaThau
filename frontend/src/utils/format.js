@@ -130,29 +130,29 @@ export function agoLabel(s) {
   return `${Math.floor(n / 365)} năm trước`
 }
 
-// Viết tắt pháp lý / ngành giữ chữ hoa khi chuẩn hoá tên viết HOA TOÀN BỘ.
-const UP_WORDS = new Set(
-  'TNHH MTV CP TM DV XD SX XNK ĐT KT TK KTS PCCC TP HCM VN JSC CO LTD TMDV TMXD XDTM DVTM SXTM TMSX ĐTXD XDDD NT KTXD'.split(' '),
-)
-const cap = (w) => (w ? w[0].toLocaleUpperCase('vi') + w.slice(1) : w)
+// Viết tắt pháp lý / ngành luôn viết hoa. Chữ không có nguyên âm (TNHH, CP, XD, HCM, PCCC...) cũng coi là viết tắt,
+// bộ này chỉ cần thêm viết tắt có nguyên âm.
+const UP_WORDS = new Set(['TNHH', 'MTV', 'CP', 'CTCP', 'TM', 'DV', 'XD', 'SX', 'XNK', 'ĐT', 'KT', 'TK', 'KTS', 'PCCC', 'TP', 'HCM', 'HN', 'VN', 'JSC', 'LTD', 'DNTN', 'HTX', 'TMDV', 'TMXD', 'XDTM', 'DVTM', 'SXTM', 'TMSX', 'ĐTXD', 'XDDD', 'KTXD', 'NT', 'MEP', 'ICT', 'ID', 'IT'])
+const noVowel = (w) => !/[aeiouy]/i.test(w.normalize('NFD').replace(/\p{M}/gu, ''))
 
 /**
- * Tên nhà thầu / công ty để hiển thị (quy tắc web 03/12/2026: không lúc viết hoa lúc viết thường).
- * Tên viết HOA (gần như) TOÀN BỘ -> "Công ty TNHH Thi Công Xây Dựng Đăng Khoa" (viết tắt pháp lý giữ hoa, "và" viết thường);
- * tên đã có chữ thường thì giữ như người nhập, chỉ viết hoa chữ cái đầu. Không đổi dữ liệu gốc.
+ * Tên nhà thầu / công ty để hiển thị (quy tắc đã thống nhất: viết hoa chữ cái đầu mỗi chữ, góp ý #64).
+ * "CÔNG TY XÂY DỰNG AN CƯ VIỆT" -> "Công Ty Xây Dựng An Cư Việt", "Xây Dựng Tư Nhân PHÚ QUÍ" -> "Xây Dựng Tư Nhân Phú Quí",
+ * "công ty tnhh xd hùng phát" -> "Công Ty TNHH XD Hùng Phát" (viết tắt giữ hoa, "Cty" -> "Công Ty").
+ * Chỉ đổi cách hiển thị, không đổi dữ liệu gốc. Tên không có chữ cái (chỉ là SĐT) trả nguyên.
  */
-export const nameCase = (s) => {
-  const t = String(s || '').trim().replace(/\s+/g, ' ')
-  if (!t) return t
-  const letters = t.replace(/[^\p{L}]/gu, '')
-  const lower = letters.replace(/[^p{Ll}]/gu, '').length
-  if (!letters || lower > letters.length * 0.2) return cap(t) // lẫn 1 vài chữ thường ("Và") vẫn coi là viết hoa toàn bộ
-  const out = t.split(' ').map((w, i) => {
-    const bare = w.replace(/[^\p{L}]/gu, '')
-    if (UP_WORDS.has(bare) || (bare.length >= 2 && !/[AĂÂEÊIOÔƠUƯYÁÀẢÃẠẮẰẲẴẶẤẦẨẪẬÉÈẺẼẸẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌỐỒỔỖỘỚỜỞỠỢÚÙỦŨỤỨỪỬỮỰÝỲỶỸỴ]/.test(bare.toLocaleUpperCase('vi')))) return w // không nguyên âm: viết tắt
-    const lo = w.toLocaleLowerCase('vi')
-    if (i > 0 && (lo === 'và' || lo === '&')) return lo
-    return cap(lo)
-  })
-  return out.join(' ').replace(/^Công Ty\b/, 'Công ty').replace(/^Cty\b/i, 'Công ty')
+export const displayCompanyName = (s) => {
+  const t = String(s ?? '').normalize('NFC').trim().replace(/\s+/g, ' ')
+  if (!/\p{L}/u.test(t)) return t
+  return t
+    .replace(/[\p{L}\p{M}]+/gu, (w) => {
+      const up = w.toLocaleUpperCase('vi')
+      if (up === 'CTY') return 'Công Ty'
+      if (UP_WORDS.has(up) || (w.length >= 2 && noVowel(w))) return up
+      const lo = w.toLocaleLowerCase('vi')
+      return lo[0].toLocaleUpperCase('vi') + lo.slice(1)
+    })
 }
+
+/** Tên cũ của displayCompanyName (thẻ bản đồ, trang nhà thầu đang dùng). */
+export const nameCase = displayCompanyName

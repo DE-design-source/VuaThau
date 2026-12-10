@@ -1042,6 +1042,22 @@ input[type='checkbox'] {
   color: var(--color-subtle);
   font-size: 12px;
   min-height: 44px;
+  overflow: hidden; /* chữ / biểu tượng không tràn ra hàng bên cạnh */
+}
+
+/* ảnh tải hỏng: biểu tượng ảnh hỏng + chữ (ô nhỏ như ảnh bìa trong bảng: chỉ biểu tượng, chữ ở title / aria-label) */
+.img-bad {
+  place-content: center;
+  gap: 4px;
+  text-align: center;
+  line-height: 1.3;
+  padding: 4px;
+}
+.img-bad.thumb {
+  padding: 0;
+}
+.img-bad.thumb .img-bad-text {
+  display: none;
 }
 
 .pager {
@@ -4425,6 +4441,21 @@ button.site-tip-ctv {
   font-size: 11px;
   padding: 3px 10px;
 }
+/* số lần chụp đã gộp vào thẻ (góp ý #56): góc dưới phải ảnh */
+.ex-count {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgb(17 17 17 / 0.72);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
 
 /* Hàng ô lọc dùng chung 3 tab (góp ý 23-24/11/2026): 1 hàng, các ô cùng cao 32px, cách đều 8px;
    hẹp thì xuống dòng (mỗi ô tối thiểu 128px); "Bỏ lọc" luôn ở cuối hàng, cùng cao, căn giữa theo ô. */
@@ -5236,4 +5267,10 @@ html.no-scroll body {
   align-items: center;
   gap: 8px 12px;
   font-size: 13px;
+}
+
+/* Dấu * ô bắt buộc trong form (góp ý #69) */
+.req {
+  color: var(--color-danger);
+  font-weight: 700;
 }

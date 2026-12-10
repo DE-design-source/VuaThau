@@ -1,7 +1,8 @@
 import axiosClient, { cleanParams } from './axiosClient'
 
 const ctvApi = {
-  /** Lọc: q, region (mã tỉnh, "-" = chưa rõ), kind (chức năng), bank ("co" | "chua") -> { rows, found, page, pages, facets } */
+  /** Lọc: q, region (mã tỉnh, "-" = chưa rõ), kind (chức năng), bank ("co" | "chua") -> { rows, found, page, pages, facets }
+   *  Mỗi dòng: bank đã che số TK (••••9152), phone (SĐT gọi được, '' = chưa có), messenger, region_src ('admin' | 'cong_trinh' | 'dia_chi') */
   /** status: 'tich_cuc' (từ 10 công trình trong 30 ngày) | 'dang_ky' */
   /** from, to: ngày đăng ký (YYYY-MM-DD, giờ Việt Nam); danh sách xếp mới đăng ký lên trước */
   list: ({ q, region, kind, bank, status, from, to, page } = {}) =>
@@ -9,6 +10,9 @@ const ctvApi = {
 
   /** Admin: khu vực (mã tỉnh, '' = tự tính), chức năng, ghi chú -> { message } */
   setProfile: (id, { region, kind, note }) => axiosClient.put(`/ctvs/${id}/profile`, { region, kind, note }),
+
+  /** Admin sửa nhanh khu vực ở bảng danh sách (mã tỉnh, '' = tự tính), giữ chức năng + ghi chú -> { message } */
+  setRegion: (id, region) => axiosClient.put(`/ctvs/${id}/profile`, { region, only_region: true }),
 
   /** Admin tạo tài khoản CTV (đăng nhập app bằng SĐT) -> { message, user } */
   add: ({ name, phone, password, bank_name, bank_no, bank_owner }) =>

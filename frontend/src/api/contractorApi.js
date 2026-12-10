@@ -2,8 +2,11 @@ import axiosClient from './axiosClient'
 
 // Nhà thầu (admin, kế toán): đăng ký qua form Lark + trích từ ảnh CTV chụp công trình.
 const contractorApi = {
-  /** { rows: [{ key, name, kind, role, phone, areas, exp, value_range, total, status, registered, photo, joined, updated }], form_url } */
-  list: () => axiosClient.get('/contractors'),
+  /**
+   * { rows: [{ key, name, kind, role, phone, areas, exp, value_range, total, status, registered, photo, no_name, joined, updated }], form_url }.
+   * params.no_name=1: trả cả dòng chưa có Tên công ty / Cá nhân (no_name: true, xếp cuối); mặc định máy chủ bỏ các dòng đó.
+   */
+  list: (params) => axiosClient.get('/contractors', { params }),
 
   /** { ...row, profile: { contact, email, staff, fields, note... } | null, projects: [{ id, address, province_name, stage, at, cover_id, photos }] } */
   get: (key) => axiosClient.get(`/contractors/${encodeURIComponent(key)}`),

@@ -64,45 +64,63 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 	if err != nil {
 		return nil, err
 	}
-	type count struct{ total, recent int }
-	byProv, byCTV := map[string]count{}, map[int64]int{}
-	res.Points, res.NoPos = []repository.MapPoint{}, []MapNoPos{}
-	sites := make([]sitePos, len(all))
-	// nhà thầu: cùng cách đếm với trang Nhà thầu (hồ sơ bị từ chối không tính, trừ khi đang lọc đúng trạng thái đó)
-	inContractor := func(p repository.MapPoint) bool {
-		return q.ContractorKey == "" || (p.ContractorKey == q.ContractorKey && (p.Status != model.StatusRejected || q.Status != ""))
+	// Màu theo lần chụp gần nhất của công trình; VIP: chụp công trình đầu tiên. Cũng dùng để gộp thẻ cùng công trình.
+	idx, _, err := s.sites(ctx)
+	if err != nil {
+		return nil, err
 	}
-	for i, p := range all {
-		sites[i] = sitePos{p.Lat, p.Lng}
-		p.ContractorKey = contractorKey(p.ContractorKey)
-		if !inContractor(p) {
+	res.Points, res.NoPos = []repository.MapPoint{}, []MapNoPos{}
+	// nhà thầu: cùng cách đếm với trang Nhà thầu (hồ sơ bị từ chối đã bỏ ở mapVisible)
+	inContractor := func(p repository.MapPoint) bool { return q.ContractorKey == "" || p.ContractorKey == q.ContractorKey }
+	inCTV := func(p repository.MapPoint) bool { return q.CTV <= 0 || p.CTVID == q.CTV }
+	inProv := func(p repository.MapPoint) bool { return q.Province == "" || p.Province == q.Province }
+	sites := make([]sitePos, 0, len(all))
+	pool := make([]repository.MapPoint, 0, len(all))
+	for _, p := range all {
+		if !mapVisible(p, q.Status) {
 			continue
 		}
-		inCTV, inProv := q.CTV <= 0 || p.CTVID == q.CTV, q.Province == "" || p.Province == q.Province
-		if inCTV {
-			c := byProv[p.Province]
-			c.total++
-			if p.Status != model.StatusRejected && !p.At.Before(since) {
-				c.recent++
-			}
-			byProv[p.Province] = c
-		}
-		if inProv {
-			byCTV[p.CTVID]++
-		}
-		if inCTV && inProv {
-			res.Points = append(res.Points, p)
+		sites = append(sites, sitePos{p.Lat, p.Lng})
+		p.ContractorKey = contractorKey(p.ContractorKey)
+		if inContractor(p) {
+			pool = append(pool, p)
 		}
 	}
+	// Mỗi công trình 1 thẻ (góp ý #56): số trong ô Tỉnh / ô CTV đếm công trình (nhóm), khớp số thẻ.
+	group := siteGroups(pool, idx)
+	type count struct{ total, recent map[int]bool }
+	byProv, byCTV := map[string]count{}, map[int64]map[int]bool{}
+	for i, p := range pool {
+		g := group[i]
+		if inCTV(p) {
+			c, ok := byProv[p.Province]
+			if !ok {
+				c = count{map[int]bool{}, map[int]bool{}}
+				byProv[p.Province] = c
+			}
+			c.total[g] = true
+			if p.Status != model.StatusRejected && !p.At.Before(since) {
+				c.recent[g] = true
+			}
+		}
+		if inProv(p) {
+			if byCTV[p.CTVID] == nil {
+				byCTV[p.CTVID] = map[int]bool{}
+			}
+			byCTV[p.CTVID][g] = true
+		}
+	}
+	res.Points = oneCardPerGroup(pool, group, func(i int) bool { return inCTV(pool[i]) && inProv(pool[i]) })
 	if q.CTV > 0 || q.ContractorKey != "" {
 		f.CTVID = q.CTV
 		rest, err := s.houses.MapNoPos(ctx, f)
 		if err != nil {
 			return nil, err
 		}
+		// chưa có toạ độ: không đủ để biết cùng công trình, mỗi hồ sơ 1 thẻ
 		for _, p := range rest {
 			p.ContractorKey = contractorKey(p.ContractorKey)
-			if inContractor(p) && (q.Province == "" || p.Province == q.Province) && (p.Status != model.StatusRejected || q.Status != "") {
+			if mapVisible(p, q.Status) && inContractor(p) && inProv(p) {
 				res.NoPos = append(res.NoPos, MapNoPos{MapPoint: p})
 			}
 		}
@@ -115,12 +133,7 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 	}
 	for _, p := range province.All() {
 		c := byProv[p.Code]
-		res.Provinces = append(res.Provinces, ProvinceSites{Code: p.Code, Name: p.Name, Merged: p.Merged, Total: c.total, Recent: c.recent, Dezon: dz[p.Code]})
-	}
-	// Màu theo lần chụp gần nhất của công trình; VIP: chụp công trình đầu tiên
-	idx, _, err := s.sites(ctx)
-	if err != nil {
-		return nil, err
+		res.Provinces = append(res.Provinces, ProvinceSites{Code: p.Code, Name: p.Name, Merged: p.Merged, Total: len(c.total), Recent: len(c.recent), Dezon: dz[p.Code]})
 	}
 	list := make([]*repository.MapPoint, 0, len(res.Points)+len(res.NoPos))
 	for i := range res.Points {
@@ -142,9 +155,12 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 			p.CoverID = ptr(c)
 		}
 		in, ok := idx[p.ID]
-		p.LastAt, p.VIP = p.At, ok && in.VIP
-		if ok {
-			p.LastAt = in.LastAt
+		p.VIP = ok && in.VIP
+		if p.LastAt.Before(p.At) {
+			p.LastAt = p.At
+		}
+		if ok && in.LastAt.After(p.LastAt) {
+			p.LastAt = in.LastAt // lần chụp gần nhất ở công trình (kể cả hồ sơ ngoài bộ lọc)
 		}
 		if q.ContractorKey != "" && res.ContractorName == "" {
 			res.ContractorName = p.Contractor
@@ -153,12 +169,11 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 			p.ContractorKey = "" // hồ sơ bị từ chối không có trong trang Nhà thầu
 		}
 	}
-	res.Points = oneCardPerSite(res.Points, func(p *repository.MapPoint) int64 { return p.ID }, idx)
 	if res.CTVs, err = s.houses.SiteCounts(ctx, since); err != nil {
 		return nil, err
 	}
 	for i := range res.CTVs {
-		res.CTVs[i].OnMap = byCTV[res.CTVs[i].ID]
+		res.CTVs[i].OnMap = len(byCTV[res.CTVs[i].ID])
 	}
 	if res.CTVPins, err = s.ctvPins(ctx, st.DupDays); err != nil {
 		return nil, err

@@ -444,14 +444,24 @@ func (h *HouseHandler) SavePhotoOrder(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"message": m, "order": in.Order})
 }
 
-// Queue handles GET /api/v1/admin/queue
+// Queue handles GET /api/v1/admin/queue[?limit=&offset=&sort=moi|cu] -> { rows, total[, offset, more] }
+// Không tham số: như cũ (200 hồ sơ mới nhất, gửi trước lên trước) kèm total. Có limit / offset / sort: phân trang
+// theo ngày tạo (sort=cu: cũ nhất trước, mặc định mới nhất trước); more: còn hồ sơ sau trang này.
 func (h *HouseHandler) Queue(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.svc.Queue(r.Context())
+	qs := r.URL.Query()
+	q := service.QueueQuery{Paged: qs.Has("limit") || qs.Has("offset") || qs.Has("sort"),
+		Limit: queryInt(r, "limit", 0), Offset: queryInt(r, "offset", 0), Asc: qs.Get("sort") == "cu"}
+	rows, total, err := h.svc.Queue(r.Context(), q)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-	ok(w, map[string]any{"rows": rows})
+	if !q.Paged {
+		ok(w, map[string]any{"rows": rows, "total": total})
+		return
+	}
+	offset := max(q.Offset, 0)
+	ok(w, map[string]any{"rows": rows, "total": total, "offset": offset, "more": offset+len(rows) < total})
 }
 
 // ApproveMany handles POST /api/v1/admin/approve {ids}

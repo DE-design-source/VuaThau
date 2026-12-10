@@ -41,6 +41,9 @@ func TestCTVProfileAndFilters(t *testing.T) {
 		ID         int64  `json:"id"`
 		Region     string `json:"region"`
 		RegionAuto bool   `json:"region_auto"`
+		RegionSrc  string `json:"region_src"`
+		Phone      string `json:"phone"`
+		Messenger  bool   `json:"messenger"`
 		Kind       string `json:"kind"`
 		Note       string `json:"note"`
 		Bank       string `json:"bank"`
@@ -96,6 +99,38 @@ func TestCTVProfileAndFilters(t *testing.T) {
 		t.Fatalf("filter no bank: %+v", l.Rows)
 	}
 
+	// #62: số tài khoản trong danh sách chỉ còn 4 số cuối
+	if rb.Bank != "Vietcombank · ••••6789 · CTV KHU B" || strings.Contains(string(e.do(t, http.MethodGet, "/api/v1/ctvs", admin.AccessToken, nil).Raw), "0123456789") {
+		t.Fatalf("bank not masked: %q", rb.Bank)
+	}
+	if ra.RegionSrc != "cong_trinh" {
+		t.Fatalf("region_src A: %+v", ra)
+	}
+	// #60, #61: CTV từ Messenger chưa có SĐT (đăng nhập "mess_..."), địa chỉ chỉ ghi "ĐÀ LẠT": khu vực đoán theo địa chỉ,
+	// lọc theo khu vực có CTV này; không hiện mã mess_ làm SĐT
+	c := e.register(t, "CTV Messenger")
+	ld := province.Guess("Đà Lạt").Code
+	exec(`UPDATE users SET username = 'mess_97b882d6f2f7', inbox_contact = 'ct-1',
+		inbox_info = '{"phone": "", "fields": {"dia_chi": "phường 5, ĐÀ LẠT"}}' WHERE id = $1`, c.User.ID)
+	rc := find(get(admin.AccessToken, "region="+ld), c.User.ID)
+	if rc == nil || rc.Region != ld || rc.RegionSrc != "dia_chi" || !rc.RegionAuto || rc.Phone != "" || !rc.Messenger {
+		t.Fatalf("messenger CTV: %+v", rc)
+	}
+	if l := get(admin.AccessToken, "region=-"); find(l, c.User.ID) != nil {
+		t.Fatalf("guessed region still counted as unknown")
+	}
+	found := false
+	for _, f := range get(admin.AccessToken, "").Facets.Regions {
+		found = found || (f.Value == ld && f.Count >= 1)
+	}
+	if !found {
+		t.Fatalf("region facet missing guessed region")
+	}
+	exec(`UPDATE users SET inbox_info = '{"phone": "0933.547.039", "fields": {"dia_chi": "phường 5, ĐÀ LẠT"}}' WHERE id = $1`, c.User.ID)
+	if rc := find(get(admin.AccessToken, "q=0933547039"), c.User.ID); rc == nil || rc.Phone != "0933547039" {
+		t.Fatalf("messenger phone: %+v", rc)
+	}
+
 	// danh sách chức năng: chỉ admin sửa; bỏ trùng, bỏ ô trống; trống hết: 400
 	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/ctv-kinds", kt.AccessToken, map[string]any{"kinds": []string{"CTV"}}), http.StatusForbidden)
 	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/ctv-kinds", admin.AccessToken, map[string]any{"kinds": []string{" ", ""}}), http.StatusBadRequest)
@@ -127,6 +162,12 @@ func TestCTVProfileAndFilters(t *testing.T) {
 	if l := get(admin.AccessToken, "q=Th%E1%BB%A7%20%C4%90%E1%BB%A9c"); find(l, b.User.ID) == nil {
 		t.Fatalf("search note: %+v", l.Rows)
 	}
+	// sửa nhanh khu vực ở bảng (only_region): giữ chức năng, ghi chú
+	expectStatus(t, e.do(t, http.MethodPut, path, admin.AccessToken, map[string]any{"region": p1, "only_region": true}), http.StatusOK)
+	if rb := find(get(admin.AccessToken, "region="+p1), b.User.ID); rb == nil || rb.RegionSrc != "admin" || rb.Kind != "Môi giới" || rb.Note != body["note"] {
+		t.Fatalf("only_region: %+v", rb)
+	}
+	expectStatus(t, e.do(t, http.MethodPut, path, admin.AccessToken, map[string]any{"region": p2, "only_region": true}), http.StatusOK)
 	// trang 1 CTV có profile; ghi chú không lộ ra app CTV (/me)
 	var d struct {
 		Profile struct {

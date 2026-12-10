@@ -12,12 +12,24 @@ export function splitAddr(addr, prov = '') {
   return [parts.slice(0, -n).join(', '), parts.slice(-n).join(', ')]
 }
 
+// Giai đoạn không rõ / chung chung: không hiện nhãn giai đoạn
+const NO_STAGE = new Set(['cong trinh', 'khac', 'khong ro', 'chua ro', 'chua xac dinh', 'chua ro giai doan', 'khong xac dinh'])
+
+/** Giai đoạn thi công thật của công trình ('' khi trống hoặc chung chung như "Công trình", "Khác"). */
+export function realStage(stage) {
+  const s = (stage || '').trim()
+  const k = s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return !k || NO_STAGE.has(k) ? '' : s
+}
+
 /** Props SiteCard của 1 công trình. o: { to, prov, staleDays, fresh (Set id mới) } */
 export function cardProps(p, { to, prov = '', staleDays = 30, fresh } = {}) {
   const [street, area] = splitAddr(p.address, prov)
   return {
     to,
-    tag: (fresh?.has(p.id) ? 'Mới · ' : '') + ((p.stage || '').trim() || 'Công trình'),
+    // nhãn giai đoạn chỉ khi là giai đoạn thật (góp ý #56: "Công trình" không phải giai đoạn)
+    tag: [fresh?.has(p.id) && 'Mới', realStage(p.stage)].filter(Boolean).join(' · '),
+    captures: p.captures || 1, // bản đồ admin gộp các lần chụp cùng công trình thành 1 thẻ
     street,
     area,
     contractor: p.contractor,
@@ -50,7 +62,8 @@ export function siteTip(p, { staleDays = 30, prov = '', status = '', ctvLink = f
     (ntLink && p.contractor_key
       ? `<div class="site-tip-row"><span>Nhà thầu</span><button type="button" class="site-tip-ctv" title="Xem chi tiết nhà thầu (mở tab mới)" data-new="1" data-to="/contractors/${esc(encodeURIComponent(p.contractor_key))}">${esc(nameCase(p.contractor) || 'Xem chi tiết')}</button></div>`
       : row('Nhà thầu', nameCase(p.contractor))) +
-    row('Giai đoạn', p.stage) +
+    row('Giai đoạn', realStage(p.stage)) +
+    (p.captures > 1 ? row('Lần chụp', `${p.captures} lần (gộp 1 công trình)`) : '') +
     (p.approx ? '<div class="site-tip-approx">Vị trí gần đúng, tra từ địa chỉ</div>' : '') +
     (ctvLink && p.ctv_id && p.ctv_name
       ? `<div class="site-tip-row"><span>CTV</span><a class="site-tip-ctv" href="/ctvs/${p.ctv_id}" data-to="/ctvs/${p.ctv_id}">${esc(p.ctv_name)}</a></div>`

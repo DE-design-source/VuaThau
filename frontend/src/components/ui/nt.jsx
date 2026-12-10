@@ -117,34 +117,86 @@ export function Pager({ page, pages, onGo }) {
   )
 }
 
-/** Ảnh cần đăng nhập (ảnh hồ sơ, biên lai): tải qua axiosClient (Bearer) dạng Blob rồi hiện. path: đường dẫn API, vd /photos/101. */
+// Tải ảnh cần đăng nhập: tối đa IMG_SLOTS ảnh cùng lúc. Máy chủ giới hạn mỗi tài khoản ~10 yêu cầu/giây (dồn được 40):
+// trang 200 hồ sơ bắn 200 ảnh một lúc thì phần lớn bị 429 và hiện "ảnh hỏng" hàng loạt. Bị 429 thì chờ rồi thử lại.
+const IMG_SLOTS = 6
+let imgBusy = 0
+const imgWait = []
+function imgSlot(run) {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      imgBusy++
+      run()
+        .then(resolve, reject)
+        .finally(() => {
+          imgBusy--
+          imgWait.shift()?.()
+        })
+    }
+    if (imgBusy < IMG_SLOTS) start()
+    else imgWait.push(start)
+  })
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+async function loadImage(path, alive) {
+  for (let i = 0; ; i++) {
+    try {
+      // ảnh đã rời trang trong lúc xếp hàng: bỏ, nhường chỗ ảnh khác
+      return await imgSlot(() => (alive() ? getBlob(path) : Promise.reject(new Error('bỏ'))))
+    } catch (e) {
+      if (e.status !== 429 || i >= 4 || !alive()) throw e
+      await sleep(1000 * (i + 1) + Math.random() * 500)
+    }
+  }
+}
+const canObserve = typeof IntersectionObserver !== 'undefined'
+
+/**
+ * Ảnh cần đăng nhập (ảnh hồ sơ, biên lai): tải qua axiosClient (Bearer) dạng Blob rồi hiện. path: đường dẫn API, vd /photos/101.
+ * Chỉ tải khi ảnh sắp cuộn tới; tải hỏng thì hiện biểu tượng ảnh hỏng gọn trong khung (ô nhỏ không tràn chữ).
+ */
 export function AuthImage({ path, alt = '', className = '', onClick, onLoad }) {
-  const [src, setSrc] = useState(null)
-  const [failed, setFailed] = useState(false)
+  const [st, setSt] = useState({ path: null, src: null, failed: false })
+  const [el, setEl] = useState(null)
+  const [seen, setSeen] = useState(!canObserve)
   useEffect(() => {
+    if (seen || !el) return
+    const io = new IntersectionObserver((es) => es.some((x) => x.isIntersecting) && setSeen(true), { rootMargin: '400px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [el, seen])
+  useEffect(() => {
+    if (!seen) return
     let url = null
     let dead = false
-    getBlob(path).then(
+    loadImage(path, () => !dead).then(
       (b) => {
         url = URL.createObjectURL(b)
         if (dead) URL.revokeObjectURL(url)
-        else setSrc(url)
+        else setSt({ path, src: url, failed: false })
       },
-      () => !dead && setFailed(true),
+      () => !dead && setSt({ path, src: null, failed: true }),
     )
     return () => {
       dead = true
       if (url) URL.revokeObjectURL(url)
     }
-  }, [path])
-  if (failed) return <div className={`img-ph ${className}`}>Không tải được ảnh</div>
-  if (!src) return <div className={`img-ph ${className}`} />
-  return <img src={src} alt={alt} className={className} onClick={onClick} onLoad={onLoad} loading="lazy" />
+  }, [path, seen])
+  const cur = st.path === path ? st : { src: null, failed: false }
+  if (cur.failed)
+    return (
+      <div className={`img-ph img-bad ${className}`} role="img" aria-label="Không tải được ảnh" title="Không tải được ảnh">
+        <Icon name="imageOff" size={20} />
+        <span className="img-bad-text">Không tải được ảnh</span>
+      </div>
+    )
+  if (!cur.src) return <div ref={setEl} className={`img-ph ${className}`} />
+  return <img src={cur.src} alt={alt} className={className} onClick={onClick} onLoad={onLoad} loading="lazy" />
 }
 
-/** Ảnh bìa nhỏ của hồ sơ trong danh sách. */
+/** Ảnh bìa nhỏ của hồ sơ trong danh sách (bản cỡ thẻ: nhẹ hơn ảnh thu nhỏ 1568px). */
 export function Cover({ id }) {
-  return id ? <AuthImage path={`/photos/${id}`} className="thumb" /> : <div className="thumb img-ph" />
+  return id ? <AuthImage path={`/photos/${id}?size=card`} className="thumb" /> : <div className="thumb img-ph" />
 }
 
 /** Tải ảnh gốc về máy. */
@@ -310,7 +362,23 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                     </Link>
                   )}
                 </td>
-                <td className="num mono">{r.amount ? `${r.amount.toLocaleString('vi-VN')}đ` : '—'}</td>
+                <td className="num mono">
+                  {r.status === 'tu_choi' ? (
+                    // Từ chối: không trả tiền. Giữ số gốc gạch ngang để tra cứu, tiền thực trả 0đ.
+                    <span title="Hồ sơ bị từ chối: không trả tiền cho CTV">
+                      0đ
+                      {r.amount ? (
+                        <s className="muted d-block">
+                          <small>{`${r.amount.toLocaleString('vi-VN')}đ`}</small>
+                        </s>
+                      ) : null}
+                    </span>
+                  ) : r.amount ? (
+                    `${r.amount.toLocaleString('vi-VN')}đ`
+                  ) : (
+                    '—'
+                  )}
+                </td>
                 <td className="muted mono">{vnDate(r.created_at)}</td>
               </tr>
             )

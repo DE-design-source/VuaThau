@@ -500,3 +500,28 @@ func TestRegisterNTPersonal(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", map[string]any{"phone": "123", "kind": "ca_nhan"}), http.StatusBadRequest)
 	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", map[string]any{"name": "B", "phone": e.newPhone()}), http.StatusBadRequest)
 }
+
+// SĐT từng tự xoá tài khoản rồi đăng ký lại trong app: phải có token vào app ngay (trước đây chỉ trả câu
+// "Đã tạo tài khoản" mà không có tài khoản, app đứng ở màn Bước 2/2).
+func TestRegisterNTAfterSelfDelete(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t, func(s *envSettings) { s.ntLark = &fakeLarkWriter{cols: larkCols(t)} })
+	phone := e.newPhone()
+	reg := map[string]any{"name": "Mai", "phone": phone, "kind": "ca_nhan", "needs": []string{"Chụp ảnh công trình"}}
+	var rg struct {
+		AccessToken string `json:"access_token"`
+	}
+	rr := e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", reg)
+	expectStatus(t, rr, http.StatusCreated)
+	decodeData(t, rr, &rg)
+	expectStatus(t, e.do(t, http.MethodDelete, "/api/v1/me", rg.AccessToken, nil), http.StatusOK)
+
+	rg.AccessToken = ""
+	rr = e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", reg)
+	expectStatus(t, rr, http.StatusCreated)
+	decodeData(t, rr, &rg)
+	if rg.AccessToken == "" {
+		t.Fatalf("đăng ký lại sau khi xoá: không có token: %s", rr.Raw)
+	}
+	expectStatus(t, e.do(t, http.MethodGet, "/api/v1/me", rg.AccessToken, nil), http.StatusOK)
+}

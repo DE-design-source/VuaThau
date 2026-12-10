@@ -874,6 +874,11 @@ func TestNghiemThuFlow(t *testing.T) {
 	if rep.Total != 60000 || rep.Batches != 1 || rep.Houses != 1 || rep.Flow.Approved != 1 || rep.Flow.Returned != 1 {
 		t.Fatalf("report: %s", r.Raw)
 	}
+	// Luồng hồ sơ theo tháng / theo CTV khớp tổng.
+	if len(rep.FlowPeriods) != 1 || rep.FlowPeriods[0].Flow != rep.Flow || len(rep.FlowPerCTV) != 1 ||
+		rep.FlowPerCTV[0].CTVID == nil || *rep.FlowPerCTV[0].CTVID != ctv.User.ID || rep.FlowPerCTV[0].Approved != 1 {
+		t.Fatalf("report flow series: %s", r.Raw)
+	}
 	if x := e.getRaw(t, "/api/v1/reports/export", admin.AccessToken); x.Status != 200 || !bytes.HasPrefix(x.Raw, []byte("PK")) {
 		t.Fatalf("excel export: status %d", x.Status)
 	}

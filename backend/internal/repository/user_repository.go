@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"vuathau/backend/internal/model"
+	"vuathau/backend/internal/province"
 )
 
 // CTVRow: 1 CTV trong danh sách quản lý, kèm số liệu hồ sơ và tiền.
@@ -27,14 +28,18 @@ type CTVRow struct {
 	Paid      int64      `json:"paid"`
 	Owed      int64      `json:"owed"`
 	LastAt    *time.Time `json:"last_at"`
-	Bank      string     `json:"bank"`        // "Ngân hàng · Số TK · CHỦ TK" (cột Số tài khoản)
-	Region    string     `json:"region"`      // mã tỉnh: admin chọn, không thì tỉnh CTV chụp nhiều nhất ('' = chưa rõ)
+	Bank      string     `json:"bank"`        // "Ngân hàng · Số TK · CHỦ TK"; danh sách trả số TK đã che (••••9152), xem service
+	Region    string     `json:"region"`      // mã tỉnh: admin chọn, không thì tỉnh CTV chụp nhiều nhất, không thì theo địa chỉ ('' = chưa rõ)
 	RegionAut bool       `json:"region_auto"` // Region là tự tính (admin chưa chọn)
+	RegionSrc string     `json:"region_src"`  // nguồn Region: "admin" | "cong_trinh" (tỉnh chụp nhiều nhất) | "dia_chi" (đoán từ địa chỉ) | ""
 	Kind      string     `json:"kind"`        // chức năng / loại CTV
 	Note      string     `json:"note"`        // ghi chú nội bộ của admin
 	Address   string     `json:"address"`     // địa chỉ: bên Messenger / form tuyển, không thì công trình gần nhất, khu vực
 	Recent    int        `json:"recent"`      // hồ sơ gửi trong ActiveDays ngày
 	Active    bool       `json:"active"`      // tích cực: Recent >= ActiveHouses
+	Phone     string     `json:"phone"`       // SĐT gọi được: tên đăng nhập nếu là SĐT, không thì SĐT bên Messenger ('' = chưa có)
+	Messenger bool       `json:"messenger"`   // CTV đã ghép với người gửi bên Messenger
+	InboxTel  string     `json:"-"`           // SĐT bên Messenger (thô), service chuẩn hoá vào Phone
 }
 
 // CTV tích cực (góp ý 21/11/2026): từ ActiveHouses công trình trong ActiveDays ngày gần nhất; còn lại là "đã đăng ký".
@@ -211,21 +216,53 @@ func autoRegionSQL(ctv string) string {
 		AND h.status NOT IN ('nhap', 'tu_choi') GROUP BY h.province ORDER BY COUNT(*) DESC, MAX(h.id) DESC LIMIT 1)`
 }
 
-// ctvCTE: bảng tạm c = CTV kèm khu vực đang dùng (reg) và cờ admin đã chọn (manual).
-var ctvCTE = `WITH c AS (
+// ctvBase: bảng tạm c0 = CTV kèm khu vực admin chọn / tự tính theo công trình (reg0), cờ admin đã chọn (manual), địa chỉ.
+var ctvBase = `c0 AS (
 	SELECT u.id, u.username, u.name, COALESCE(u.email, '') AS email, u.locked, u.created_at, u.bank, u.kind, u.note,
-		u.region <> '' AS manual, COALESCE(NULLIF(u.region, ''), ` + autoRegionSQL("u.id") + `, '') AS reg,
+		u.region <> '' AS manual, COALESCE(NULLIF(u.region, ''), ` + autoRegionSQL("u.id") + `, '') AS reg0,
 		COALESCE(NULLIF(u.inbox_info->'fields'->>'dia_chi', ''),
 			(SELECT h.address FROM houses h WHERE h.ctv_id = u.id AND h.address <> '' AND h.status NOT IN ('nhap', 'tu_choi')
 				ORDER BY h.submitted_at DESC NULLS LAST, h.id DESC LIMIT 1),
 			NULLIF(u.inbox_info->'fields'->>'khu_vuc', ''), '') AS addr,
 		(SELECT COUNT(*) FROM houses h WHERE h.ctv_id = u.id AND h.status NOT IN ('nhap', 'tu_choi')
-			AND h.submitted_at >= NOW() - make_interval(days => ` + fmt.Sprint(ActiveDays) + `))::int AS recent
-	FROM users u WHERE u.role = 'ctv') `
+			AND h.submitted_at >= NOW() - make_interval(days => ` + fmt.Sprint(ActiveDays) + `))::int AS recent,
+		u.inbox_contact IS NOT NULL AS messenger, COALESCE(u.inbox_info->>'phone', '') AS inbox_tel
+	FROM users u WHERE u.role = 'ctv')`
+
+// ctvCTE: bảng tạm c = c0 + khu vực đang dùng (reg): admin chọn, không thì tỉnh chụp nhiều nhất, không thì tỉnh đoán
+// từ địa chỉ (góp ý #61; $p = mảng id CTV, $p+1 = mảng mã tỉnh tương ứng, xem addrRegions); by_addr: reg đoán từ địa chỉ.
+func ctvCTE(p int) string {
+	return `WITH ` + ctvBase + `, c AS (
+	SELECT c0.*, CASE WHEN c0.reg0 <> '' THEN c0.reg0 ELSE COALESCE(g.code, '') END AS reg,
+		c0.reg0 = '' AND COALESCE(g.code, '') <> '' AS by_addr
+	FROM c0 LEFT JOIN unnest($` + fmt.Sprint(p) + `::bigint[], $` + fmt.Sprint(p+1) + `::text[]) AS g(id, code) ON g.id = c0.id) `
+}
+
+// addrRegions: tỉnh đoán từ địa chỉ (province.Guess: "Đà Lạt", "quận 12", "Biên Hòa"...) cho các CTV chưa có khu vực.
+// Địa chỉ gõ tự do, có dấu / không dấu nên đoán bằng Go rồi đưa vào SQL dạng 2 mảng.
+func (r *userRepository) addrRegions(ctx context.Context) ([]int64, []string, error) {
+	rows, err := r.db.Query(ctx, `WITH `+ctvBase+` SELECT id, addr FROM c0 WHERE reg0 = '' AND addr <> ''`)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	ids, codes := []int64{}, []string{}
+	for rows.Next() {
+		var id int64
+		var addr string
+		if err := rows.Scan(&id, &addr); err != nil {
+			return nil, nil, err
+		}
+		if p := province.Guess(addr); p != nil {
+			ids, codes = append(ids, id), append(codes, p.Code)
+		}
+	}
+	return ids, codes, rows.Err()
+}
 
 func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offset int) ([]CTVRow, int, error) {
 	where := `($1 = '' OR c.name ILIKE '%' || $1 || '%' OR c.email ILIKE '%' || $1 || '%' OR c.note ILIKE '%' || $1 || '%' OR c.addr ILIKE '%' || $1 || '%'
-		OR c.username LIKE '%' || $2 || '%')
+		OR c.username LIKE '%' || $2 || '%' OR regexp_replace(c.inbox_tel, '[\s.-]', '', 'g') LIKE '%' || $2 || '%')
 		AND ($3 = '' OR c.reg = $3 OR ($3 = '-' AND c.reg = ''))
 		AND ($4 = '' OR c.kind = $4)
 		AND ($5 = '' OR ($5 = 'co') = (c.bank <> ''))
@@ -236,24 +273,29 @@ func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offse
 	if digits == "" {
 		digits = q
 	}
-	args := []any{q, digits, f.Region, f.Kind, f.Bank, f.Status, f.From, f.To}
+	ids, codes, err := r.addrRegions(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	args := []any{q, digits, f.Region, f.Kind, f.Bank, f.Status, f.From, f.To, ids, codes}
 	var found int
-	if err := r.db.QueryRow(ctx, ctvCTE+`SELECT COUNT(*) FROM c WHERE `+where, args...).Scan(&found); err != nil {
+	if err := r.db.QueryRow(ctx, ctvCTE(9)+`SELECT COUNT(*) FROM c WHERE `+where, args...).Scan(&found); err != nil {
 		return nil, 0, err
 	}
 	paid := strings.ReplaceAll(adjPaidSQL, "u.id", "c.id")
 	pend := strings.ReplaceAll(adjPendSQL, "u.id", "c.id")
-	rows, err := r.db.Query(ctx, ctvCTE+`
+	rows, err := r.db.Query(ctx, ctvCTE(9)+`
 		SELECT c.id, c.username, c.name, c.email, c.locked, c.created_at, COUNT(h.id),
 			COUNT(h.id) FILTER (WHERE h.status = 'cho_duyet'), COUNT(h.id) FILTER (WHERE h.status = 'da_duyet'),
 			COALESCE(SUM(h.amount) FILTER (WHERE h.status = 'da_chi'), 0) + `+paid+`,
 			COALESCE(SUM(h.amount) FILTER (WHERE h.status = 'da_duyet'), 0) + `+pend+`,
-			MAX(h.created_at), c.bank, c.reg, NOT c.manual AND c.reg <> '', c.kind, c.note, c.addr, c.recent
+			MAX(h.created_at), c.bank, c.reg, c.manual, c.by_addr, c.kind, c.note, c.addr, c.recent, c.messenger, c.inbox_tel
 		FROM c LEFT JOIN houses h ON h.ctv_id = c.id
 		WHERE `+where+`
-		GROUP BY c.id, c.username, c.name, c.email, c.locked, c.created_at, c.bank, c.reg, c.manual, c.kind, c.note, c.addr, c.recent
+		GROUP BY c.id, c.username, c.name, c.email, c.locked, c.created_at, c.bank, c.reg, c.manual, c.by_addr, c.kind, c.note,
+			c.addr, c.recent, c.messenger, c.inbox_tel
 		ORDER BY c.created_at DESC, c.id DESC -- mới đăng ký lên trước (góp ý 01/12/2026)
-		LIMIT $9 OFFSET $10`, append(args, limit, offset)...)
+		LIMIT $11 OFFSET $12`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -261,19 +303,30 @@ func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offse
 	out := make([]CTVRow, 0)
 	for rows.Next() {
 		var c CTVRow
+		var manual, byAddr bool
 		if err := rows.Scan(&c.ID, &c.Username, &c.Name, &c.Email, &c.Locked, &c.CreatedAt, &c.Houses, &c.Waiting,
-			&c.Approved, &c.Paid, &c.Owed, &c.LastAt, &c.Bank, &c.Region, &c.RegionAut, &c.Kind, &c.Note, &c.Address, &c.Recent); err != nil {
+			&c.Approved, &c.Paid, &c.Owed, &c.LastAt, &c.Bank, &c.Region, &manual, &byAddr, &c.Kind, &c.Note, &c.Address, &c.Recent,
+			&c.Messenger, &c.InboxTel); err != nil {
 			return nil, 0, err
 		}
 		c.Active = c.Recent >= ActiveHouses
+		c.RegionAut = !manual && c.Region != ""
+		switch {
+		case manual:
+			c.RegionSrc = "admin"
+		case byAddr:
+			c.RegionSrc = "dia_chi"
+		case c.Region != "":
+			c.RegionSrc = "cong_trinh"
+		}
 		out = append(out, c)
 	}
 	return out, found, rows.Err()
 }
 
 func (r *userRepository) CTVFacets(ctx context.Context) (map[string]int, map[string]int, error) {
-	count := func(q string) (map[string]int, error) {
-		rows, err := r.db.Query(ctx, q)
+	count := func(q string, args ...any) (map[string]int, error) {
+		rows, err := r.db.Query(ctx, q, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -289,7 +342,11 @@ func (r *userRepository) CTVFacets(ctx context.Context) (map[string]int, map[str
 		}
 		return m, rows.Err()
 	}
-	regions, err := count(ctvCTE + `SELECT reg, COUNT(*) FROM c GROUP BY reg`)
+	ids, codes, err := r.addrRegions(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	regions, err := count(ctvCTE(1)+`SELECT reg, COUNT(*) FROM c GROUP BY reg`, ids, codes)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -216,7 +216,7 @@ func TestInboxSync(t *testing.T) {
 			det.House.AIState, det.Photos[0].ExifTime, det.House.VIP)
 	}
 
-	// Bản đồ: 4 điểm, bảng CTV (A: 2 công trình, B: 0 + 1 trùng)
+	// Bản đồ: 3 điểm (h2 bị từ chối không lên bản đồ, góp ý #77), bảng CTV (A: 2 công trình, B: 0 + 1 trùng)
 	r = e.do(t, http.MethodGet, "/api/v1/map", admin.AccessToken, nil)
 	expectStatus(t, r, http.StatusOK)
 	var m struct {
@@ -224,7 +224,7 @@ func TestInboxSync(t *testing.T) {
 		CTVs   []repository.CTVSites `json:"ctvs"`
 	}
 	decodeData(t, r, &m)
-	if len(m.Points) != 4 {
+	if len(m.Points) != 3 {
 		t.Fatalf("map points: %s", r.Raw)
 	}
 	for _, p := range m.Points {
@@ -260,7 +260,7 @@ func TestInboxSync(t *testing.T) {
 	}
 	r = e.do(t, http.MethodGet, "/api/v1/map?province=VN79", admin.AccessToken, nil)
 	decodeData(t, r, &pm)
-	if len(pm.Provinces) != 34 || len(pm.Points) != 2 { // h1 + h2 (bị từ chối vẫn hiện trên bản đồ)
+	if len(pm.Provinces) != 34 || len(pm.Points) != 1 { // h1 (h2 bị từ chối không lên bản đồ)
 		t.Fatalf("map tỉnh: %d tỉnh, %d điểm", len(pm.Provinces), len(pm.Points))
 	}
 	for _, p := range pm.Provinces {

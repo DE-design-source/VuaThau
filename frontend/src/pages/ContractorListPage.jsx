@@ -9,7 +9,7 @@ import useAct from '@/hooks/useAct'
 import contractorApi from '@/api/contractorApi'
 import { Button, Filters, PageHead, PageState, Select } from '@/components/ui'
 import { facet } from '@/utils/mapLayers'
-import { initials, nameCase, vnDate } from '@/utils/format'
+import { displayCompanyName, initials, vnDate } from '@/utils/format'
 
 const fold = (s) =>
   (s || '')
@@ -19,7 +19,8 @@ const fold = (s) =>
     .replace(/Đ/g, 'd')
     .toLowerCase()
 
-const NO_F = { rating: '', role: '', area: '', exp: '', value: '', status: '' }
+// name: '' = đã điền Tên công ty / Cá nhân (mặc định, góp ý #63), 'none' = chỉ dòng chưa có tên (chỉ có SĐT), 'all' = tất cả
+const NO_F = { name: '', rating: '', role: '', area: '', exp: '', value: '', status: '' }
 // Độ phối hợp: cột "Độ nhiệt tình" (1..4 sao) trên form đăng ký nhà thầu; máy chủ đã xếp 4 sao lên trước
 const RATING_OPTS = [
   { value: '', label: 'Tất cả' },
@@ -42,14 +43,22 @@ const PAGE = 50
 const month = (s) => vnDate(s).slice(3)
 
 export default function ContractorListPage() {
-  const { data: d, err, reload } = usePage(() => contractorApi.list())
+  const { data: d, err, reload } = usePage(() => contractorApi.list({ no_name: 1 }))
   const [act, busy] = useAct(reload)
   const [q, setQ] = useState('')
   const [f, setF] = useState(NO_F)
   const [dr, setDr, dirty] = useDraft({ q, ...f })
   const [n, setN] = useState(PAGE)
   const nav = useNavigate()
-  const all = useMemo(() => d?.rows || [], [d])
+  const every = useMemo(() => d?.rows || [], [d])
+  // dòng chưa điền Tên công ty / Cá nhân (máy chủ đánh no_name, xếp cuối): ẩn mặc định, lọc "Chưa có tên" mới thấy
+  const all = useMemo(() => every.filter((r) => !r.no_name), [every])
+  const noName = every.length - all.length
+  const NAME_OPTS = [
+    { value: '', label: 'Đã có tên' },
+    { value: 'none', label: `Chưa có tên (${noName})` },
+    { value: 'all', label: 'Tất cả' },
+  ]
   // khu vực: tách theo dấu phẩy (form ghi 1 tỉnh, ảnh CTV có thể nhiều tỉnh)
   const areaOf = (r) => (r.areas || '').split(',').map((x) => x.trim()).filter(Boolean)
   const opts = useMemo(
@@ -70,7 +79,8 @@ export default function ContractorListPage() {
   const fq = fold(q.trim())
   const digits = q.replace(/\D/g, '')
   const eq = (v, want) => !want || (v || '') === (want === '-' ? '' : want)
-  const rows = all.filter(
+  const base = f.name === 'all' ? every : f.name === 'none' ? every.filter((r) => r.no_name) : all
+  const rows = base.filter(
     (r) =>
       (!f.rating || String(r.rating || 0) === f.rating) &&
       eq(r.role, f.role) &&
@@ -87,7 +97,7 @@ export default function ContractorListPage() {
     <section className="stack">
       <PageHead
         title="Nhà thầu"
-        sub={`${all.length} nhà thầu · ${reg} đăng ký qua form Vua Thầu, ${all.length - reg} trích từ ảnh CTV chụp công trình.`}
+        sub={`${all.length} nhà thầu · ${reg} đăng ký qua form Vua Thầu, ${all.length - reg} trích từ ảnh CTV chụp công trình.${noName ? ` Ẩn ${noName} dòng chưa có tên công ty / cá nhân (lọc Tên nhà thầu để xem).` : ''}`}
       >
         <Button variant="ghost" loading={busy === 'sync'} onClick={() => act('sync', () => contractorApi.sync())}>
           Đồng bộ form
@@ -118,6 +128,7 @@ export default function ContractorListPage() {
           setN(PAGE)
         }}
       >
+        <Select label="Tên nhà thầu" value={dr.name} options={NAME_OPTS} onChange={(v) => setDr({ name: v })} />
         <Select label="Độ phối hợp" value={dr.rating} options={RATING_OPTS} onChange={(v) => setDr({ rating: v })} />
         <Select label="Vai trò" value={dr.role} options={[{ value: '', label: 'Tất cả' }, ...opts.role]} onChange={(v) => setDr({ role: v })} />
         <Select label="Khu vực" value={dr.area} options={[{ value: '', label: 'Tất cả' }, ...opts.area]} onChange={(v) => setDr({ area: v })} />
@@ -149,10 +160,10 @@ export default function ContractorListPage() {
                 <tr key={r.key} className="nt-row" onClick={() => nav(`/contractors/${encodeURIComponent(r.key)}`)}>
                   <td>
                     <span className="nt-who">
-                      <span className={`nt-av ${r.status === 'Đã xác minh' ? 'on' : ''}`}>{initials(nameCase(r.name))}</span>
+                      <span className={`nt-av ${r.status === 'Đã xác minh' ? 'on' : ''}`}>{r.no_name ? '?' : initials(displayCompanyName(r.name))}</span>
                       <span>
                         <b className="nt-name" title={r.name || undefined}>
-                          {nameCase(r.name) || r.phone || 'Chưa rõ tên'}
+                          {(r.no_name ? '' : displayCompanyName(r.name)) || r.phone || 'Chưa rõ tên'}
                         </b>
                         <small className="muted">
                           {r.kind || (r.registered ? 'Đăng ký' : 'Từ ảnh CTV')} · {r.registered ? `Tham gia ${month(r.joined)}` : `Chụp từ ${vnDate(r.joined)}`}

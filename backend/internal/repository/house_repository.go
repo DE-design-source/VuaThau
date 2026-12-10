@@ -23,6 +23,7 @@ type HouseFilter struct {
 	Q        string     // mã hồ sơ, địa chỉ, nhà thầu, tên / SĐT CTV
 	Province string     // mã tỉnh mới
 	From, To *time.Time // created_at trong [From, To)
+	Asc      bool       // List: cũ nhất trước (mặc định mới nhất trước)
 }
 
 // SiteCandidate: hồ sơ đã gửi duyệt, đem so để chặn chụp trùng công trình.
@@ -55,6 +56,8 @@ type MapPoint struct {
 	LastAt        time.Time `json:"last_at"`  // lần chụp gần nhất ở công trình này (service điền)
 	VIP           bool      `json:"vip"`      // chụp công trình này đầu tiên (service điền)
 	CoverID       *int64    `json:"cover_id"` // hình đại diện: ảnh đầu của lần chụp gần nhất ở công trình (service điền)
+	// Captures: bản đồ admin gộp các lần chụp cùng 1 công trình thành 1 thẻ: số hồ sơ đã gộp (service điền, >= 1)
+	Captures int `json:"captures,omitempty"`
 }
 
 // CTVSites: số công trình 1 CTV đã chụp.
@@ -107,6 +110,7 @@ type HouseRepository interface {
 	List(ctx context.Context, f HouseFilter, limit, offset int) ([]model.House, error)
 	Count(ctx context.Context, f HouseFilter) (int, error)
 	CountByStatus(ctx context.Context, f HouseFilter) (map[string]int, error)
+	// AmountByStatus: tổng tiền theo trạng thái; hồ sơ từ chối luôn 0 (không trả tiền, số tiền gốc chỉ để tra cứu).
 	AmountByStatus(ctx context.Context) (map[string]int64, error)
 
 	UpdateFields(ctx context.Context, id int64, f model.HouseFields) error
@@ -244,7 +248,7 @@ func (r *houseRepository) List(ctx context.Context, f HouseFilter, limit, offset
 	args = append(args, limit, offset)
 	rows, err := r.db.Query(ctx, `SELECT `+houseCols+houseFrom+`WHERE `+where+
 		// mới nhất trước theo ngày CTV gửi (cột "Ngày tạo"); hồ sơ Messenger nhập muộn nằm đúng ngày của nó
-		fmt.Sprintf(` ORDER BY h.created_at DESC, h.id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
+		fmt.Sprintf(` ORDER BY h.created_at %[1]s, h.id %[1]s LIMIT $%[2]d OFFSET $%[3]d`, map[bool]string{false: "DESC", true: "ASC"}[f.Asc], len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +291,8 @@ func (r *houseRepository) CountByStatus(ctx context.Context, f HouseFilter) (map
 }
 
 func (r *houseRepository) AmountByStatus(ctx context.Context) (map[string]int64, error) {
-	rows, err := r.db.Query(ctx, `SELECT status, COALESCE(SUM(amount), 0) FROM houses GROUP BY status`)
+	rows, err := r.db.Query(ctx, `SELECT status, CASE WHEN status = 'tu_choi' THEN 0 ELSE COALESCE(SUM(amount), 0) END
+		FROM houses GROUP BY status`)
 	if err != nil {
 		return nil, err
 	}

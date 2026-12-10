@@ -7,6 +7,7 @@ import adminApi from '@/api/adminApi'
 import userApi from '@/api/userApi'
 import { Button, PageHead, PageState, Pill, Select } from '@/components/ui'
 import { ROLE_LABEL } from '@/utils/format'
+import { STAFF_PASSWORD_HINT, staffPasswordOk } from '@/utils/password'
 
 const EMPTY = { login: '', name: '', role: 'ketoan', password: '' }
 
@@ -46,13 +47,13 @@ export default function StaffPage() {
                     <div className="row-wrap">
                       <input
                         className="input"
-                        placeholder="từ 6 ký tự"
+                        placeholder={STAFF_PASSWORD_HINT}
                         value={pwFor[r.id] || ''}
                         onChange={(e) => setPwFor({ ...pwFor, [r.id]: e.target.value })}
                       />
                       <Button
                         variant="secondary"
-                        disabled={(pwFor[r.id] || '').length < 6}
+                        disabled={!staffPasswordOk(pwFor[r.id])}
                         loading={busy === `pw${r.id}`}
                         onClick={() => act(`pw${r.id}`, () => userApi.setPassword(r.id, pwFor[r.id])).then((j) => j && setPwFor({ ...pwFor, [r.id]: '' }))}
                       >
@@ -112,11 +113,11 @@ export default function StaffPage() {
             />
           </label>
           <label className="field">
-            <span>Mật khẩu (từ 8 ký tự)</span>
+            <span>Mật khẩu ({STAFF_PASSWORD_HINT})</span>
             <input className="input" type="text" value={f.password} onChange={set('password')} autoComplete="new-password" />
           </label>
         </div>
-        <Button type="submit" loading={busy === 'add'} disabled={!f.login || !f.name || f.password.length < 8}>
+        <Button type="submit" loading={busy === 'add'} disabled={!f.login || !f.name || !staffPasswordOk(f.password)}>
           Thêm nhân viên
         </Button>
       </form>

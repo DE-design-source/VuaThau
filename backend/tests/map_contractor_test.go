@@ -67,13 +67,13 @@ func TestMapByContractorAndCTV(t *testing.T) {
 		return fmt.Sprint(m)
 	}
 
-	// không lọc: như cũ, không kèm công trình chưa có toạ độ; hồ sơ bị từ chối không có khoá nhà thầu
+	// không lọc: như cũ, không kèm công trình chưa có toạ độ; hồ sơ bị từ chối (h5) không lên bản đồ (góp ý #77)
 	m := get("")
-	if ids(m.Points) != set(h1, h2, h4, h5) || len(m.NoPos) != 0 {
+	if ids(m.Points) != set(h1, h2, h4) || len(m.NoPos) != 0 {
 		t.Fatalf("không lọc: %+v", m)
 	}
 	for _, p := range m.Points {
-		want := map[int64]string{h1: "0901234501", h2: "0901234501", h4: "0909999999", h5: ""}[p.ID]
+		want := map[int64]string{h1: "0901234501", h2: "0901234501", h4: "0909999999"}[p.ID]
 		if p.ContractorKey != want {
 			t.Fatalf("khoá nhà thầu của #%d: %q, cần %q", p.ID, p.ContractorKey, want)
 		}

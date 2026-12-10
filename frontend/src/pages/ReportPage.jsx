@@ -1,4 +1,5 @@
 // Báo cáo (/reports): tiền đã chi theo ngày / tuần / tháng, theo CTV, luồng hồ sơ, CTV mới; xuất Excel chi tiết.
+// Khoảng chưa chi khoản nào: 2 bảng chuyển sang số hồ sơ gửi / duyệt / trả lại / từ chối (flow_periods, flow_per_ctv).
 // Bộ lọc trên URL (?from=&to=&group=day|week|month), trùng tham số của GET /reports.
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -8,12 +9,57 @@ import { Button, DateRange, Empty, Kpi, PageHead, PageState } from '@/components
 import { money } from '@/utils/format'
 import { saveBlob } from '@/utils/download'
 
+// [khoá, nhãn ô số, tông, giải thích khi rê chuột, tên cột ngắn]
 const FLOW = [
-  ['submitted', 'CTV gửi duyệt', 'wait'],
-  ['approved', 'Admin duyệt', 'ok'],
-  ['returned', 'Trả lại', 'warn'],
-  ['rejected', 'Từ chối', 'bad'],
+  ['submitted', 'CTV gửi duyệt', 'wait', 'Số hồ sơ CTV bấm Gửi duyệt trong khoảng này (mỗi hồ sơ tính 1 lần, kể cả gửi lại sau khi sửa).', 'Gửi'],
+  [
+    'approved',
+    'Admin duyệt',
+    'ok',
+    'Số hồ sơ admin duyệt trong khoảng này, tính theo ngày duyệt. Gồm cả hồ sơ CTV gửi từ trước khoảng này, nên có thể lớn hơn số CTV gửi duyệt.',
+    'Duyệt',
+  ],
+  ['returned', 'Trả lại', 'warn', 'Số hồ sơ admin trả lại cho CTV sửa trong khoảng này, tính theo ngày trả lại.', 'Trả lại'],
+  [
+    'rejected',
+    'Từ chối',
+    'bad',
+    'Số hồ sơ bị từ chối trong khoảng này, tính theo ngày từ chối (gồm cả hồ sơ gửi từ trước và hồ sơ hệ thống tự từ chối vì trùng). Hồ sơ từ chối không được trả tiền.',
+    'Từ chối',
+  ],
 ]
+
+const MAX_FLOW_CTV = 30
+
+/** Bảng số hồ sơ theo luồng duyệt (dùng khi khoảng này chưa chi khoản nào). */
+function FlowTable({ head, rows, cell }) {
+  return (
+    <table className="table">
+      <thead>
+        <tr>
+          <th>{head}</th>
+          {FLOW.map(([k, , , hint, short]) => (
+            <th key={k} className="num" title={hint}>
+              {short}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key ?? r.ctv_id ?? r.name}>
+            <td>{cell(r)}</td>
+            {FLOW.map(([k]) => (
+              <td key={k} className="num">
+                {r[k] || 0}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
 
 const GROUP = { day: 'Ngày', week: 'Tuần', month: 'Tháng' }
 
@@ -23,6 +69,15 @@ export default function ReportPage() {
   const { data: d, err, busy, reload } = usePage(() => reportApi.get(cur), [cur.from, cur.to, cur.group])
   if (!d) return <PageState err={err} retry={reload} />
   const group = d.group || cur.group || 'day'
+  const groupWord = (GROUP[group] || 'ngày').toLowerCase()
+  const flowPeriods = d.flow_periods || []
+  const flowCTVs = d.flow_per_ctv || []
+  const ctvCell = (c) => (
+    <>
+      {c.ctv_id ? <Link to={`/ctvs/${c.ctv_id}`}>{c.name}</Link> : c.name || 'Không rõ CTV'}
+      <small className="muted d-block">{c.username}</small>
+    </>
+  )
   const go = (chg) => {
     const next = { from: d.from || '', to: d.to || '', group, ...chg }
     setSp(Object.fromEntries(Object.entries(next).filter(([, v]) => v)))
@@ -54,18 +109,22 @@ export default function ReportPage() {
       </div>
 
       <div className="kpis">
-        <Kpi label="Đã chi" value={money(d.total)} tone="done" />
-        <Kpi label="Số lần chi" value={d.batches ?? 0} />
-        <Kpi label="Hồ sơ được trả" value={d.houses ?? 0} />
-        <Kpi label="CTV mới đăng ký" value={d.new_ctvs ?? 0} />
-        {FLOW.map(([k, label, tone]) => (
-          <Kpi key={k} label={label} value={d.flow?.[k] || 0} tone={tone} sub="hồ sơ" />
+        <Kpi label="Đã chi" value={money(d.total)} tone="done" hint="Tổng tiền các phiếu chi đã chi xong, tạo trong khoảng này." />
+        <Kpi label="Số lần chi" value={d.batches ?? 0} hint="Số phiếu chi đã chi xong trong khoảng này." />
+        <Kpi label="Hồ sơ được trả" value={d.houses ?? 0} hint="Số hồ sơ nằm trong các phiếu chi đã chi trong khoảng này." />
+        <Kpi label="CTV mới đăng ký" value={d.new_ctvs ?? 0} hint="Số tài khoản cộng tác viên tạo trong khoảng này." />
+        {FLOW.map(([k, label, tone, hint]) => (
+          <Kpi key={k} label={label} value={d.flow?.[k] || 0} tone={tone} sub="hồ sơ" hint={hint} />
         ))}
       </div>
+      <p className="muted">
+        Số hồ sơ gửi / duyệt / trả lại / từ chối tính theo ngày thao tác, không theo ngày CTV gửi: hồ sơ gửi trước khoảng này mà
+        duyệt trong khoảng này vẫn được đếm ở ô Admin duyệt.
+      </p>
 
       <div className="grid-2">
         <div className="card stack">
-          <h2>Theo {(GROUP[group] || 'ngày').toLowerCase()}</h2>
+          <h2>Theo {groupWord}</h2>
           {d.periods?.length ? (
             <table className="table">
               <thead>
@@ -89,8 +148,13 @@ export default function ReportPage() {
                 ))}
               </tbody>
             </table>
+          ) : flowPeriods.length ? (
+            <>
+              <p className="muted">Chưa chi khoản nào trong khoảng này. Số hồ sơ theo {groupWord}:</p>
+              <FlowTable head={GROUP[group] || 'Ngày'} rows={flowPeriods} cell={(p) => p.key} />
+            </>
           ) : (
-            <Empty title="Chưa chi khoản nào trong khoảng này" />
+            <Empty title="Chưa chi khoản nào, chưa có hồ sơ gửi hay duyệt trong khoảng này" />
           )}
         </div>
         <div className="card stack">
@@ -108,10 +172,7 @@ export default function ReportPage() {
               <tbody>
                 {d.per_ctv.map((c) => (
                   <tr key={c.ctv_id ?? c.name}>
-                    <td>
-                      {c.ctv_id ? <Link to={`/ctvs/${c.ctv_id}`}>{c.name}</Link> : c.name}
-                      <small className="muted d-block">{c.username}</small>
-                    </td>
+                    <td>{ctvCell(c)}</td>
                     <td className="num">{c.batches}</td>
                     <td className="num">{c.houses}</td>
                     <td className="num">{money(c.total)}</td>
@@ -119,6 +180,14 @@ export default function ReportPage() {
                 ))}
               </tbody>
             </table>
+          ) : flowCTVs.length ? (
+            <>
+              <p className="muted">Chưa chi khoản nào trong khoảng này. Số hồ sơ của từng CTV:</p>
+              <FlowTable head="CTV" rows={flowCTVs.slice(0, MAX_FLOW_CTV)} cell={ctvCell} />
+              {flowCTVs.length > MAX_FLOW_CTV && (
+                <small className="muted">Hiện {MAX_FLOW_CTV} CTV nhiều hồ sơ nhất, còn {flowCTVs.length - MAX_FLOW_CTV} CTV khác.</small>
+              )}
+            </>
           ) : (
             <Empty title="Không có dữ liệu" />
           )}

@@ -5,13 +5,35 @@ import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import ntApi from '@/api/ntApi'
 import { Button, PageHead, PageState, Pill } from '@/components/ui'
-import { vnDate, vnTime } from '@/utils/format'
+import { displayCompanyName, vnDate, vnTime } from '@/utils/format'
+
+const EMPTY = { phone: '', name: '', company: '' }
+// SĐT như máy chủ nhận (ValidPhone): 0 + 9..10 số, "+84" / "84" đổi về 0
+const phoneDigits = (s) => {
+  const d = String(s || '').replace(/\D/g, '')
+  return d.startsWith('84') && d.length === 11 ? '0' + d.slice(2) : d
+}
+/** Lỗi từng ô của form Thêm nhà thầu (góp ý #69: nói rõ thiếu gì thay vì khoá nút im lặng). */
+const checkNT = (f) => {
+  const d = phoneDigits(f.phone)
+  return {
+    phone: !d ? 'Nhập số điện thoại nhà thầu dùng để đăng nhập app.' : !/^0\d{9,10}$/.test(d) ? 'Số điện thoại chưa đúng: cần 10 số, bắt đầu bằng 0.' : '',
+    name: f.name.trim() ? '' : 'Nhập tên người liên hệ.',
+    company: '',
+  }
+}
 
 export default function NtPage() {
   const { data: d, err, reload } = usePage(() => ntApi.list())
   const [act, busy] = useAct(reload)
-  const [f, setF] = useState({ phone: '', name: '', company: '' })
+  const [f, setF] = useState(EMPTY)
+  const [seen, setSeen] = useState({}) // ô đã rời (blur) hoặc đã bấm Thêm: mới hiện lỗi
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const errs = checkNT(f)
+  const errOf = (k) => (seen[k] || seen.all ? errs[k] : '')
+  const blur = (k) => () => setSeen((x) => ({ ...x, [k]: true }))
+  const errProps = (k) => ({ onBlur: blur(k), 'aria-invalid': Boolean(errOf(k)), 'aria-describedby': errOf(k) ? `nt-add-${k}-err` : undefined, className: `input ${errOf(k) ? 'input-error' : ''}`.trim() })
+  const errLine = (k) => (errOf(k) ? <small id={`nt-add-${k}-err`} className="field-error">{errOf(k)}</small> : null)
   if (!d) return <PageState err={err} retry={reload} />
   const rows = d.rows || []
   return (
@@ -19,28 +41,50 @@ export default function NtPage() {
       <PageHead title="Nhà thầu dùng app" sub={`${rows.length} nhà thầu · tự đăng dự án và chụp nhật ký thi công trên app Vua Thầu Map`} />
       <form
         className="card stack narrow"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          act('add', () => ntApi.add(f)).then((j) => j && setF({ phone: '', name: '', company: '' }))
+          const bad = Object.keys(errs).find((k) => errs[k])
+          if (bad) {
+            setSeen({ all: true })
+            e.currentTarget.elements[bad]?.focus()
+            return
+          }
+          act('add', () => ntApi.add(f)).then((j) => {
+            if (!j) return
+            setF(EMPTY)
+            setSeen({})
+          })
         }}
       >
         <h2>Thêm nhà thầu</h2>
-        <p className="muted">Nhà thầu mở app Vua Thầu Map, nhập số điện thoại này là vào giao diện nhà thầu (không cần mật khẩu).</p>
+        <p className="muted">
+          Nhà thầu mở app Vua Thầu Map, nhập số điện thoại này là vào giao diện nhà thầu (không cần mật khẩu). Ô có dấu <b className="req">*</b> là bắt
+          buộc.
+        </p>
         <div className="grid-2 tight">
           <label className="field">
-            <span>Số điện thoại</span>
-            <input className="input" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="0908 111 222" />
+            <span>
+              Số điện thoại <b className="req">*</b>
+            </span>
+            <input name="phone" inputMode="tel" autoComplete="off" value={f.phone} onChange={set('phone')} placeholder="Nhập SĐT 10 số" {...errProps('phone')} />
+            {errLine('phone')}
           </label>
           <label className="field">
-            <span>Người liên hệ</span>
-            <input className="input" value={f.name} onChange={set('name')} placeholder="Anh Hùng" />
+            <span>
+              Người liên hệ <b className="req">*</b>
+            </span>
+            <input name="name" autoComplete="off" value={f.name} onChange={set('name')} placeholder="Tên người liên hệ" {...errProps('name')} />
+            {errLine('name')}
           </label>
         </div>
         <label className="field">
-          <span>Tên công ty</span>
-          <input className="input" value={f.company} onChange={set('company')} placeholder="Công ty TNHH Xây dựng Hùng Phát" />
+          <span>
+            Tên công ty / cá nhân <small className="muted">(không bắt buộc)</small>
+          </span>
+          <input name="company" autoComplete="off" value={f.company} onChange={set('company')} placeholder="Tên công ty hoặc cá nhân" {...errProps('company')} />
         </label>
-        <Button type="submit" loading={busy === 'add'} disabled={f.phone.replace(/\D/g, '').length < 10 || !f.name.trim()}>
+        <Button type="submit" loading={busy === 'add'}>
           Thêm nhà thầu
         </Button>
       </form>
@@ -62,7 +106,7 @@ export default function NtPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <strong>{r.company || r.name}</strong> {r.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
+                    <strong>{displayCompanyName(r.company) || r.name}</strong> {r.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
                     {r.company && <small className="muted d-block">{r.name}</small>}
                   </td>
                   <td className="nowrap">{r.phone}</td>

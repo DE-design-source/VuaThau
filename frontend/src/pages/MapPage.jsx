@@ -11,7 +11,7 @@ import dezonApi from '@/api/dezonApi'
 import Explorer from '@/components/explore/Explorer'
 import { cardProps, gmapBtn, siteGmap, siteTip } from '@/utils/siteTip'
 import { Button, DateRange, Kpi, PageState, Pill, Select } from '@/components/ui'
-import { isStale, vnDate } from '@/utils/format'
+import { displayCompanyName, isStale, vnDate } from '@/utils/format'
 
 const LIVE_MS = 15000 // thời gian thực: tự tải lại mỗi 15 giây
 
@@ -72,7 +72,7 @@ export default function MapPage() {
   const days = d.dup_days
   // đang xem riêng 1 CTV / 1 nhà thầu: nhãn có nút bỏ lọc trên danh sách
   const scopes = [
-    cur.contractor && { key: 'contractor', id: cur.contractor, label: 'Nhà thầu', name: (!busy && d.contractor_name) || 'đang chọn', onClear: () => set({ contractor: '' }) },
+    cur.contractor && { key: 'contractor', id: cur.contractor, label: 'Nhà thầu', name: (!busy && displayCompanyName(d.contractor_name)) || 'đang chọn', onClear: () => set({ contractor: '' }) },
     cur.ctv && {
       key: 'ctv',
       id: cur.ctv,
@@ -93,7 +93,7 @@ export default function MapPage() {
         {sel('Trạng thái hồ sơ', cur.status, (v) => set({ status: v }), [
           { value: '', label: 'Tất cả' },
           ...Object.entries(statuses)
-            .filter(([k]) => k !== 'nhap')
+            .filter(([k]) => k !== 'nhap' && k !== 'tu_choi') // hồ sơ bị từ chối không lên bản đồ (góp ý #77)
             .map(([k, st]) => ({ value: k, label: st.label })),
         ])}
       </div>

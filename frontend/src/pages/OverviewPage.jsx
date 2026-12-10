@@ -37,7 +37,14 @@ export default function OverviewPage() {
 
       <div className="kpis">
         {statuses.map((s) => (
-          <Kpi key={s} label={label(s)} value={d.counts?.[s] ?? 0} sub={money(d.amounts?.[s])} tone={cfg?.statuses?.[s]?.tone} />
+          <Kpi
+            key={s}
+            label={label(s)}
+            value={d.counts?.[s] ?? 0}
+            sub={s === 'tu_choi' ? 'không trả tiền' : money(d.amounts?.[s])}
+            tone={cfg?.statuses?.[s]?.tone}
+            hint={s === 'tu_choi' ? 'Hồ sơ bị từ chối không được trả tiền cho CTV.' : undefined}
+          />
         ))}
       </div>
 

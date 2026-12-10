@@ -65,7 +65,7 @@ function Go({ to, href, className, label, children }) {
 }
 
 /** id: khoá thẻ (trùng khoá ghim trên bản đồ); img: ảnh công khai (Dezon) thay cho ảnh hồ sơ cần đăng nhập; dz: thẻ Dezon. */
-export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, street, area, contractor, ctv, source, date, stale, dist, on, onHover, onLocate }) {
+export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, street, area, contractor, ctv, source, date, stale, dist, captures, on, onHover, onLocate }) {
   const ini = (ctv || '').trim().split(/\s+/).pop()?.[0]?.toUpperCase()
   return (
     <article className={`ex-card ${on ? 'on' : ''}`} onMouseEnter={() => onHover?.(id)} onMouseLeave={() => onHover?.(null)}>
@@ -84,6 +84,12 @@ export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, st
         {/* hồ sơ chưa duyệt nhưng đã lên bản đồ: gắn nhãn để phân biệt (góp ý 01/12/2026) */}
         {p?.status === 'cho_duyet' && <span className="ex-wait">Chờ duyệt</span>}
         {tag && <span className={`ex-badge ex-stage ${dz ? 'dz' : ''}`}>{tag}</span>}
+        {/* góp ý #56: các lần chụp cùng 1 công trình gộp thành 1 thẻ */}
+        {captures > 1 && (
+          <span className="ex-count" title={`${captures} hồ sơ chụp cùng công trình này, thẻ mở lần chụp gần nhất`}>
+            {captures} lần chụp
+          </span>
+        )}
         {onLocate && (
           <button type="button" className="ex-gmap" onClick={onLocate} title="Xem trên bản đồ" aria-label="Xem trên bản đồ">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">

@@ -217,7 +217,7 @@ type HouseService interface {
 	// VideoFile: đường dẫn file + kiểu của video theo link có chữ ký.
 	VideoFile(ctx context.Context, vid int64, exp, sig string) (string, string, error)
 
-	Queue(ctx context.Context) ([]model.House, error)
+	Queue(ctx context.Context, q QueueQuery) ([]model.House, int, error)
 	ApproveMany(ctx context.Context, by *model.User, ids []int64) (string, int, error)
 	Review(ctx context.Context, by *model.User, id int64, action, reason string) (*ReviewResult, error)
 	Undo(ctx context.Context, by *model.User, id int64) (string, error)
@@ -1418,13 +1418,39 @@ func MergeReads(rs []*ai.Read) model.HouseFields {
 
 // ---------- Admin ----------
 
-func (s *houseService) Queue(ctx context.Context) ([]model.House, error) {
-	rows, err := s.houses.List(ctx, repository.HouseFilter{Statuses: []string{model.StatusPending}}, ListLimit, 0)
+// QueueQuery: trang hàng chờ duyệt. Paged = false: kiểu cũ (app / web cũ): ListLimit hồ sơ mới nhất, xếp gửi trước
+// lên trước. Paged = true: Limit hồ sơ từ vị trí Offset theo ngày tạo (Asc: cũ nhất trước, không thì mới nhất trước).
+type QueueQuery struct {
+	Paged         bool
+	Limit, Offset int
+	Asc           bool
+}
+
+// QueueMaxLimit: số hồ sơ tối đa mỗi trang hàng chờ.
+const QueueMaxLimit = 500
+
+// Queue: hồ sơ chờ duyệt theo q + tổng số hồ sơ đang chờ (để web hiện đúng số và tải tiếp).
+func (s *houseService) Queue(ctx context.Context, q QueueQuery) ([]model.House, int, error) {
+	f := repository.HouseFilter{Statuses: []string{model.StatusPending}}
+	total, err := s.houses.Count(ctx, f)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	slices.Reverse(rows) // hồ sơ gửi trước duyệt trước
-	return rows, withStats(ctx, s.photos, rows)
+	limit, offset := ListLimit, 0
+	if q.Paged {
+		limit, offset, f.Asc = min(max(q.Limit, 1), QueueMaxLimit), max(q.Offset, 0), q.Asc
+		if q.Limit <= 0 {
+			limit = ListLimit
+		}
+	}
+	rows, err := s.houses.List(ctx, f, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !q.Paged {
+		slices.Reverse(rows) // hồ sơ gửi trước duyệt trước
+	}
+	return rows, total, withStats(ctx, s.photos, rows)
 }
 
 func (s *houseService) ApproveMany(ctx context.Context, by *model.User, ids []int64) (string, int, error) {

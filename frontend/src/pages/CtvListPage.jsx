@@ -1,5 +1,6 @@
 // Danh sách cộng tác viên (/ctvs): tìm theo tên, SĐT, email, ghi chú; lọc theo khu vực, chức năng, tài khoản ngân hàng, ngày đăng ký.
-// Cột: SĐT, khu vực (admin chọn hoặc tỉnh chụp nhiều nhất), chức năng, số tài khoản, số hồ sơ, tiền, ghi chú.
+// Cột: SĐT (CTV Messenger chưa có SĐT: "Chưa có SĐT" + thẻ Messenger), khu vực (admin chọn / sửa nhanh tại bảng, không thì
+// tỉnh chụp nhiều nhất, không thì đoán theo địa chỉ), chức năng, số tài khoản (chỉ 4 số cuối), số hồ sơ, tiền, ghi chú.
 // Admin: tạo tài khoản CTV (đăng nhập app bằng SĐT + mật khẩu admin đặt).
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -134,6 +135,72 @@ const BANK_OPTS = [
 ]
 const PHONE_RE = /^\+?\d[\d\s.]{7,}$/
 
+/** Che số tài khoản, chỉ để 4 số cuối: "••••9152" (góp ý #62; máy chủ đã che, che thêm phòng dữ liệu cũ). */
+const maskNo = (s = '') =>
+  String(s).replace(/\d[\d\s.-]{3,}\d/g, (m) => {
+    const d = m.replace(/\D/g, '')
+    return d.length < 5 ? m : `••••${d.slice(-4)}`
+  })
+
+/** SĐT gọi được; CTV Messenger chưa có SĐT (đăng nhập "mess_..."): "Chưa có SĐT" + thẻ Messenger, không hiện mã mess_ (góp ý #60). */
+function PhoneCell({ r }) {
+  const login = String(r.username || '')
+  const phone = r.phone ?? (PHONE_RE.test(login) ? login : '')
+  const mess = r.messenger || login.startsWith('mess_')
+  const tel = String(phone).replace(/[^\d+]/g, '')
+  if (phone) {
+    return (
+      <>
+        {tel ? <a href={`tel:${tel}`}>{phone}</a> : phone}
+        {mess && !PHONE_RE.test(login) && <small className="muted d-block">SĐT bên Messenger</small>}
+      </>
+    )
+  }
+  return (
+    <>
+      <span className="muted">Chưa có SĐT</span>
+      {mess && (
+        <Link className="d-block" to={`/ctvs/${r.id}`} title="CTV liên hệ qua Messenger. Mở trang CTV để xem thông tin Messenger và nhập SĐT.">
+          <Pill tone="wait">Messenger</Pill>
+        </Link>
+      )}
+    </>
+  )
+}
+
+const REGION_HINT = { cong_trinh: 'Tự tính: tỉnh CTV chụp nhiều công trình nhất', dia_chi: 'Tự tính: đoán theo địa chỉ', admin: 'Admin chọn' }
+const REGION_SUB = { cong_trinh: 'tự tính', dia_chi: 'theo địa chỉ' }
+
+/** Khu vực: admin chọn, không thì tỉnh chụp nhiều nhất, không thì đoán theo địa chỉ (góp ý #61). Admin sửa nhanh tại bảng. */
+function RegionCell({ r, provName, provOpts, admin, act, busy }) {
+  const src = r.region_src || (r.region ? (r.region_auto ? 'cong_trinh' : 'admin') : '')
+  const name = provName[r.region] || r.region
+  if (!admin) {
+    return r.region ? (
+      <span title={REGION_HINT[src]}>
+        {name}
+        {REGION_SUB[src] && <small className="muted d-block">{REGION_SUB[src]}</small>}
+      </span>
+    ) : (
+      <span className="muted">—</span>
+    )
+  }
+  const auto = src === 'admin' ? 'Tự tính' : r.region ? `${name} (${REGION_SUB[src] || 'tự tính'})` : 'Chưa rõ'
+  return (
+    <span title={REGION_HINT[src]}>
+      <Select
+        variant="cell"
+        ariaLabel={`Khu vực của ${r.name}`}
+        value={src === 'admin' ? r.region : ''}
+        options={[{ value: '', label: auto }, ...provOpts]}
+        disabled={busy === `reg${r.id}`}
+        onChange={(v) => v !== (src === 'admin' ? r.region : '') && act(`reg${r.id}`, () => ctvApi.setRegion(r.id, v))}
+      />
+      {src !== 'admin' && REGION_SUB[src] && <small className="muted d-block">{REGION_SUB[src]}</small>}
+    </span>
+  )
+}
+
 export default function CtvListPage() {
   const [sp, setSp] = useSearchParams()
   const cur = { q: sp.get('q') || '', region: sp.get('region') || '', kind: sp.get('kind') || '', bank: sp.get('bank') || '', status: sp.get('status') || '', from: sp.get('from') || '', to: sp.get('to') || '', page: sp.get('page') || '' }
@@ -142,10 +209,12 @@ export default function CtvListPage() {
   const { role } = useAuth()
   const cfg = useCfg()
   const [adding, setAdding] = useState(false)
+  const [act, actBusy] = useAct(reload)
   if (!d) return <PageState err={err} retry={reload} />
   const rows = d.rows || []
   const facets = d.facets || {}
   const provName = Object.fromEntries((cfg?.provinces || []).map((p) => [p.code, p.name]))
+  const provOpts = (cfg?.provinces || []).map((p) => ({ value: p.code, label: p.name })).sort((a, b) => a.label.localeCompare(b.label, 'vi'))
   // đổi bộ lọc: về trang 1
   const go = (patch) => {
     const next = { ...cur, page: '', ...patch }
@@ -234,7 +303,9 @@ export default function CtvListPage() {
                         {r.locked === 2 && <Pill>Đã xoá</Pill>}
                         {r.email && <small className="muted d-block">{r.email}</small>}
                       </td>
-                      <td className="nowrap">{PHONE_RE.test(r.username) ? r.username : <span className="muted">{r.username}</span>}</td>
+                      <td className="nowrap">
+                        <PhoneCell r={r} />
+                      </td>
                       <td className="nowrap">
                         {r.active ? <Pill tone="ok">Tích cực</Pill> : <Pill>Đã đăng ký</Pill>}
                         <small className="muted d-block">{r.recent} hồ sơ / 30 ngày</small>
@@ -244,24 +315,16 @@ export default function CtvListPage() {
                       </td>
                       <td className="nowrap">{vnDate(r.created_at) || '—'}</td>
                       <td className="nowrap">
-                        {r.region ? (
-                          <span title={r.region_auto ? 'Tự tính: tỉnh CTV chụp nhiều công trình nhất' : 'Admin chọn'}>
-                            {provName[r.region] || r.region}
-                            {r.region_auto && <small className="muted d-block">tự tính</small>}
-                          </span>
-                        ) : (
-                          <span className="muted">—</span>
-                        )}
+                        <RegionCell r={r} provName={provName} provOpts={provOpts} admin={role === 'admin'} act={act} busy={actBusy} />
                       </td>
                       <td className="nowrap">{r.kind || '—'}</td>
-                      <td className="nowrap">
+                      <td className="nowrap" title={r.bank ? 'Số tài khoản đầy đủ: mở trang CTV' : undefined}>
                         {b.no ? (
                           <>
-                            {b.no}
-                            <small className="muted d-block">{b.name}</small>
+                            {maskNo(b.no)} · {b.name}
                           </>
                         ) : r.bank ? (
-                          <small>{r.bank}</small>
+                          <small>{maskNo(r.bank)}</small>
                         ) : (
                           <span className="muted">Chưa có</span>
                         )}

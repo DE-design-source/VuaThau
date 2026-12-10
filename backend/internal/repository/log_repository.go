@@ -16,6 +16,26 @@ type LogRepository interface {
 	ForBatch(ctx context.Context, batchID int64) ([]model.Log, error)
 	// Flow: số hồ sơ có thao tác trong khoảng thời gian, theo tên thao tác.
 	Flow(ctx context.Context, actions []string, from, to time.Time) (map[string]int, error)
+	// FlowBy: như Flow nhưng chia theo nhóm thời gian (keySQL là biểu thức trên l.at, đã kiểm, không lấy từ người dùng).
+	FlowBy(ctx context.Context, keySQL string, actions []string, from, to time.Time) ([]FlowCount, error)
+	// FlowByCTV: như Flow nhưng chia theo CTV chủ hồ sơ (không phải người bấm duyệt).
+	FlowByCTV(ctx context.Context, actions []string, from, to time.Time) ([]FlowCTVCount, error)
+}
+
+// FlowCount: số hồ sơ (không trùng) có thao tác Action trong nhóm Key.
+type FlowCount struct {
+	Key    string
+	Action string
+	N      int
+}
+
+// FlowCTVCount: số hồ sơ (không trùng) của 1 CTV có thao tác Action.
+type FlowCTVCount struct {
+	CTVID    *int64
+	Name     string
+	Username string
+	Action   string
+	N        int
 }
 
 type logRepository struct {
@@ -78,6 +98,44 @@ func (r *logRepository) Flow(ctx context.Context, actions []string, from, to tim
 			return nil, err
 		}
 		out[a] = n
+	}
+	return out, rows.Err()
+}
+
+func (r *logRepository) FlowBy(ctx context.Context, keySQL string, actions []string, from, to time.Time) ([]FlowCount, error) {
+	rows, err := r.db.Query(ctx, `SELECT `+keySQL+` AS k, l.action, COUNT(DISTINCT l.house_id) FROM house_logs l
+		WHERE l.at >= $1 AND l.at < $2 AND l.action = ANY($3) AND l.house_id IS NOT NULL GROUP BY k, l.action`, from, to, actions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []FlowCount{}
+	for rows.Next() {
+		var c FlowCount
+		if err := rows.Scan(&c.Key, &c.Action, &c.N); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (r *logRepository) FlowByCTV(ctx context.Context, actions []string, from, to time.Time) ([]FlowCTVCount, error) {
+	rows, err := r.db.Query(ctx, `SELECT h.ctv_id, COALESCE(u.name, ''), COALESCE(u.username, ''), l.action, COUNT(DISTINCT l.house_id)
+		FROM house_logs l JOIN houses h ON h.id = l.house_id LEFT JOIN users u ON u.id = h.ctv_id
+		WHERE l.at >= $1 AND l.at < $2 AND l.action = ANY($3)
+		GROUP BY h.ctv_id, u.name, u.username, l.action`, from, to, actions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []FlowCTVCount{}
+	for rows.Next() {
+		var c FlowCTVCount
+		if err := rows.Scan(&c.CTVID, &c.Name, &c.Username, &c.Action, &c.N); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
 	}
 	return out, rows.Err()
 }

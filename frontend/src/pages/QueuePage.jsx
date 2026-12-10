@@ -1,12 +1,14 @@
 // Admin: hồ sơ chờ duyệt (/queue). Duyệt nhiều một lúc; trả lại / từ chối làm trong từng hồ sơ vì cần lý do.
 // Lọc (tìm mã / địa chỉ / nhà thầu / CTV, nguồn App / Messenger, ngày tạo từ - đến) và sắp xếp theo ngày tạo
 // (mặc định mới nhất trước). Bộ lọc nằm trên URL: ?q=&src=&from=&to=&sort=cu
+// Tải từng trang PAGE hồ sơ (máy chủ sắp theo ngày tạo, trả total): đầu trang hiện đúng tổng số, cuối bảng có "Xem thêm".
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
 import adminApi from '@/api/adminApi'
+import { toast } from '@/services/toast'
 import { Button, DateRange, Empty, Filters, HouseTable, PageHead, PageState, Select, hsId } from '@/components/ui'
 
 /** Ngày (giờ Việt Nam) dạng YYYY-MM-DD, để so với ô chọn ngày. */
@@ -18,12 +20,16 @@ const norm = (s) =>
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
 
+/** Số hồ sơ mỗi lần tải (trang đầu + mỗi lần "Xem thêm"). */
+const PAGE = 200
+
 export default function QueuePage() {
-  const { data: d, err, reload } = usePage(() => adminApi.queue())
-  const [act, busy] = useAct(reload)
-  const [sel, setSel] = useState(() => new Set())
   const [sp, setSp] = useSearchParams()
   const f = { q: sp.get('q') || '', src: sp.get('src') || '', from: sp.get('from') || '', to: sp.get('to') || '', sort: sp.get('sort') || 'moi' }
+  // trang đầu theo thứ tự đang chọn; các trang sau tải thêm bằng "Xem thêm" (máy chủ trả total = tổng số đang chờ)
+  const { data: d, err, reload } = usePage(() => adminApi.queue({ limit: PAGE, sort: f.sort }), [f.sort])
+  const [act, busy] = useAct(reload)
+  const [sel, setSel] = useState(() => new Set())
   const [dr, setDr, dirty] = useDraft({ q: f.q, src: f.src, from: f.from, to: f.to })
   const set = (chg) => {
     const next = { ...f, ...chg }
@@ -32,7 +38,32 @@ export default function QueuePage() {
     setSel(new Set())
   }
 
-  const all = useMemo(() => d?.rows || [], [d])
+  // trang tải thêm gắn với lần tải trang đầu (d): tải lại / đổi sắp xếp là bỏ
+  const [ext, setExt] = useState({ base: null, rows: [], got: 0, more: false, total: 0 })
+  const [moreBusy, setMoreBusy] = useState(false)
+  const extra = ext.base === d ? ext : { base: d, rows: [], got: d?.rows?.length || 0, more: !!d?.more, total: d?.total ?? 0 }
+  const all = useMemo(() => {
+    const seen = new Set()
+    return [...(d?.rows || []), ...extra.rows].filter((r) => !seen.has(r.id) && seen.add(r.id))
+  }, [d, extra.rows])
+  const total = Math.max(extra.total, all.length)
+  /** Tải trang kế tiếp; everything: tải đến hết (để lọc trên toàn bộ hồ sơ). */
+  const loadMore = async (everything = false) => {
+    setMoreBusy(true)
+    let cur = extra
+    try {
+      do {
+        const { data } = await adminApi.queue({ limit: PAGE, offset: cur.got, sort: f.sort })
+        const got = data?.rows || []
+        cur = { ...cur, rows: [...cur.rows, ...got], got: cur.got + got.length, more: !!data?.more && got.length > 0, total: data?.total ?? cur.total }
+        setExt(cur)
+      } while (everything && cur.more)
+    } catch (e) {
+      toast(e.message)
+    } finally {
+      setMoreBusy(false)
+    }
+  }
   const rows = useMemo(() => {
     const k = norm(f.q.trim()).replace(/^hs-0*/, '')
     const out = all.filter((r) => {
@@ -68,7 +99,10 @@ export default function QueuePage() {
 
   return (
     <section className="stack">
-      <PageHead title="Duyệt công trình" sub={`${all.length} hồ sơ đang chờ. Mở từng hồ sơ để xem ảnh, trả lại hoặc từ chối kèm lý do.`}>
+      <PageHead
+        title="Duyệt công trình"
+        sub={`${total} hồ sơ đang chờ${all.length < total ? ` (đang hiện ${all.length})` : ''}. Mở từng hồ sơ để xem ảnh, trả lại hoặc từ chối kèm lý do.`}
+      >
         {rows.length > 0 && (
           <>
             <Link className="btn btn-secondary" to={`/houses/${rows[0].id}`}>
@@ -132,7 +166,27 @@ export default function QueuePage() {
               </span>
             )}
           </div>
+          {filtered && extra.more && (
+            <div className="pager">
+              <span className="muted">
+                Bộ lọc mới áp dụng cho {all.length}/{total} hồ sơ đã tải.
+              </span>
+              <Button variant="secondary" onClick={() => loadMore(true)} loading={moreBusy}>
+                Tải hết {total} hồ sơ để lọc
+              </Button>
+            </div>
+          )}
           <HouseTable rows={rows} selectable selected={sel} onToggle={toggle} />
+          {extra.more && (
+            <div className="pager">
+              <span className="muted">
+                Đang hiện {all.length}/{total} hồ sơ
+              </span>
+              <Button variant="secondary" onClick={() => loadMore()} loading={moreBusy}>
+                Xem thêm {Math.min(PAGE, total - all.length)} hồ sơ
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="card">

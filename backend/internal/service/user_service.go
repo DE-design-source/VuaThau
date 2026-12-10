@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -103,6 +104,8 @@ type CTVProfileInput struct {
 	Region string `json:"region"`
 	Kind   string `json:"kind"`
 	Note   string `json:"note"`
+	// OnlyRegion: chỉ đổi khu vực, giữ chức năng + ghi chú (sửa nhanh ở bảng danh sách CTV, góp ý #61)
+	OnlyRegion bool `json:"only_region"`
 }
 
 type userService struct {
@@ -200,9 +203,32 @@ func (s *userService) SetCTVBank(ctx context.Context, by *model.User, id int64, 
 	return fmt.Sprintf("Đã đổi tài khoản nhận tiền của %s.", u.Name), nil
 }
 
+// MinStaffPassword: mật khẩu nhân viên web (admin, kế toán, sale) đặt mới cần ít nhất ngần này ký tự.
+// Chỉ kiểm khi đặt / đổi mật khẩu, không kiểm lúc đăng nhập: tài khoản cũ mật khẩu ngắn hơn vẫn vào được.
+const MinStaffPassword = 8
+
+// minAppPassword: CTV, nhà thầu dùng app (app cũ vẫn gợi ý "từ 6 ký tự").
+const minAppPassword = 6
+
+// MinPassword: độ dài tối thiểu của mật khẩu mới theo vai trò chủ tài khoản.
+func MinPassword(role string) int {
+	if role == model.RoleCTV || role == model.RoleNhaThau {
+		return minAppPassword
+	}
+	return MinStaffPassword
+}
+
+// validNewPassword: đủ độ dài tối thiểu theo vai trò, không quá 72 byte (giới hạn bcrypt).
+func validNewPassword(role, pw string) bool {
+	return utf8.RuneCountInString(pw) >= MinPassword(role) && len(pw) <= 72
+}
+
 func (s *userService) ChangePassword(ctx context.Context, u *model.User, old, new string) (*model.User, error) {
-	if !checkPassword(u.PasswordHash, old) || utf8.RuneCountInString(new) < 6 || len(new) > 72 {
-		return nil, fail(ErrInvalidInput, "Chưa đổi được: mật khẩu hiện tại sai, hoặc mật khẩu mới dưới 6 ký tự.")
+	if !checkPassword(u.PasswordHash, old) {
+		return nil, fail(ErrInvalidInput, "Chưa đổi được: mật khẩu hiện tại sai.")
+	}
+	if !validNewPassword(u.Role, new) {
+		return nil, fail(ErrInvalidInput, "Chưa đổi được: mật khẩu mới cần ít nhất %d ký tự.", MinPassword(u.Role))
 	}
 	hash, err := hashPassword(new)
 	if err != nil {
@@ -255,7 +281,7 @@ var roleLabel = map[string]string{model.RoleCTV: "cộng tác viên", model.Role
 
 func (s *userService) AddStaff(ctx context.Context, by *model.User, in AddStaffInput) (*model.User, string, error) {
 	login, name := LoginID(in.Login), truncate(in.Name, 100)
-	if (in.Role != model.RoleAdmin && in.Role != model.RoleKetoan && in.Role != model.RoleSale) || name == "" || len(in.Password) < 8 || len(in.Password) > 72 ||
+	if (in.Role != model.RoleAdmin && in.Role != model.RoleKetoan && in.Role != model.RoleSale) || name == "" || !validNewPassword(in.Role, in.Password) ||
 		!(ValidPhone(login) || staffLogin.MatchString(login)) {
 		return nil, "", fail(ErrInvalidInput, "Chưa thêm: tên đăng nhập 3-30 ký tự a-z, 0-9, _ (hoặc SĐT), có họ tên, mật khẩu từ 8 ký tự.")
 	}
@@ -344,8 +370,8 @@ func (s *userService) ResetPassword(ctx context.Context, by *model.User, id int6
 	if err != nil {
 		return "", err
 	}
-	if utf8.RuneCountInString(pw) < 6 || len(pw) > 72 {
-		return "", fail(ErrInvalidInput, "Mật khẩu mới cần ít nhất 6 ký tự.")
+	if !validNewPassword(x.Role, pw) {
+		return "", fail(ErrInvalidInput, "Mật khẩu mới cần ít nhất %d ký tự.", MinPassword(x.Role))
 	}
 	hash, err := hashPassword(pw)
 	if err != nil {
@@ -370,7 +396,39 @@ func (s *userService) ListCTVs(ctx context.Context, f repository.CTVFilter, page
 		f.Status = ""
 	}
 	rows, found, err := s.repo.ListCTVs(ctx, f, PageSize, (page-1)*PageSize)
+	for i := range rows {
+		rows[i].Bank = MaskBankNo(rows[i].Bank)
+		rows[i].Phone = ctvPhone(rows[i].Username, rows[i].InboxTel)
+	}
 	return rows, found, page, err
+}
+
+// ctvPhone: SĐT gọi được của CTV trong danh sách (góp ý #60): tên đăng nhập nếu là SĐT (CTV Messenger chưa có SĐT
+// đăng nhập bằng mã "mess_..."), không thì SĐT bên Messenger; không có: "".
+func ctvPhone(login, inboxTel string) string {
+	if p := normPhone(login); ValidPhone(p) {
+		return login
+	}
+	for _, s := range phoneSep.Split(inboxTel, -1) {
+		if p := normPhone(s); ValidPhone(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+var longDigits = regexp.MustCompile(`\d[\d\s.-]{3,}\d`)
+
+// MaskBankNo: che số tài khoản trong chuỗi ngân hàng, chỉ để 4 số cuối ("Agribank · ••••9152 · NGUYEN VAN A").
+// Danh sách CTV dùng (góp ý #62: mở trang / chụp màn hình là lộ số TK); số đầy đủ chỉ ở trang 1 CTV và lúc lập phiếu chi.
+func MaskBankNo(bank string) string {
+	return longDigits.ReplaceAllStringFunc(bank, func(m string) string {
+		d := CleanPhone(m)
+		if len(d) < 5 {
+			return m
+		}
+		return "••••" + d[len(d)-4:]
+	})
 }
 
 func (s *userService) CTVFacets(ctx context.Context) (*CTVFacets, error) {
@@ -419,6 +477,9 @@ func (s *userService) SetCTVProfile(ctx context.Context, by *model.User, id int6
 	old, err := s.repo.Profile(ctx, id)
 	if err != nil {
 		return "", err
+	}
+	if in.OnlyRegion {
+		in.Kind, in.Note = old.Kind, old.Note
 	}
 	in.Region, in.Kind, in.Note = strings.TrimSpace(in.Region), strings.TrimSpace(in.Kind), strings.TrimSpace(in.Note)
 	if in.Region != "" && province.ByCode(in.Region) == nil {

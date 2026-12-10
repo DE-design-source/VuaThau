@@ -21,9 +21,10 @@ func NewContractorHandler(svc *service.ContractorService, formURL string) *Contr
 	return &ContractorHandler{svc: svc, formURL: formURL}
 }
 
-// List handles GET /api/v1/contractors -> { rows, form_url }
+// List handles GET /api/v1/contractors[?no_name=1] -> { rows, form_url }. Mặc định bỏ dòng chưa có Tên công ty /
+// Cá nhân (chỉ có SĐT); no_name=1: trả cả các dòng đó (no_name: true, xếp cuối) cho bộ lọc "Chưa có tên".
 func (h *ContractorHandler) List(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.svc.List(r.Context())
+	rows, err := h.svc.List(r.Context(), r.URL.Query().Get("no_name") == "1")
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -70,10 +71,18 @@ func (h *ContractorHandler) RegisterApp(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	out := map[string]any{"message": m}
+	// không cấp được phiên thì báo lỗi: trả câu "Đã tạo tài khoản" mà không có token làm app đứng ở màn đăng ký
 	if h.login != nil {
-		if res, err := h.login(r.Context(), in.Phone, model.RoleNhaThau); err == nil && res.AuthResult != nil {
-			out["user"], out["access_token"], out["expires_in"] = res.User, res.AccessToken, res.ExpiresIn
+		res, err := h.login(r.Context(), in.Phone, model.RoleNhaThau)
+		if err != nil {
+			writeServiceError(w, err)
+			return
 		}
+		if res.AuthResult == nil {
+			response.Error(w, http.StatusInternalServerError, "Chưa tạo được tài khoản cho số này. Thử lại sau ít phút hoặc liên hệ Vua Thầu.")
+			return
+		}
+		out["user"], out["access_token"], out["expires_in"] = res.User, res.AccessToken, res.ExpiresIn
 	}
 	response.Success(w, http.StatusCreated, out)
 }

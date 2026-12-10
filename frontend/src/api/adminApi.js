@@ -1,8 +1,11 @@
 import axiosClient from './axiosClient'
 
 const adminApi = {
-  /** { rows: [HouseRow] } hồ sơ chờ duyệt */
-  queue: () => axiosClient.get('/admin/queue'),
+  /**
+   * Hồ sơ chờ duyệt -> { rows: [HouseRow], total, offset, more }. params { limit, offset, sort: 'moi' | 'cu' }:
+   * phân trang theo ngày tạo; không truyền: kiểu cũ (200 hồ sơ mới nhất).
+   */
+  queue: (params) => axiosClient.get('/admin/queue', { params }),
 
   /** Duyệt nhiều -> { message, approved } */
   approve: (ids) => axiosClient.post('/admin/approve', { ids }),
