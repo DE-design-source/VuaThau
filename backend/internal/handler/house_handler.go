@@ -179,14 +179,46 @@ func (h *HouseHandler) AddVideos(w http.ResponseWriter, r *http.Request) {
 	if !valid {
 		return
 	}
+	next, valid := videoParts(w, r)
+	if !valid {
+		return
+	}
+	res, err := h.svc.AddVideos(r.Context(), me(r), id, next)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, res)
+}
+
+// AdminAddVideos handles POST /api/v1/houses/{id}/videos/admin (admin, multipart "files"): thêm video vào hồ sơ.
+func (h *HouseHandler) AdminAddVideos(w http.ResponseWriter, r *http.Request) {
+	id, valid := idOr400(w, r, "id")
+	if !valid {
+		return
+	}
+	next, valid := videoParts(w, r)
+	if !valid {
+		return
+	}
+	res, err := h.svc.AdminAddVideos(r.Context(), me(r), id, next)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, res)
+}
+
+// videoParts: đọc dần từng video trong multipart "files" (không giữ trong RAM).
+func videoParts(w http.ResponseWriter, r *http.Request) (func() (*service.VideoPart, error), bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, int64(model.MaxVideos+1)*(service.MaxVideoBytes+1<<20))
 	mr, err := r.MultipartReader()
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "Không đọc được video gửi lên.")
-		return
+		return nil, false
 	}
 	var part *multipart.Part
-	next := func() (*service.VideoPart, error) {
+	return func() (*service.VideoPart, error) {
 		if part != nil {
 			_ = part.Close()
 		}
@@ -202,13 +234,7 @@ func (h *HouseHandler) AddVideos(w http.ResponseWriter, r *http.Request) {
 			part = p
 			return &service.VideoPart{Name: p.FileName(), Mime: p.Header.Get("Content-Type"), Body: p}, nil
 		}
-	}
-	res, err := h.svc.AddVideos(r.Context(), me(r), id, next)
-	if err != nil {
-		writeServiceError(w, err)
-		return
-	}
-	ok(w, res)
+	}, true
 }
 
 // DeleteVideo handles DELETE /api/v1/houses/{id}/videos/{vid}

@@ -406,13 +406,28 @@ function Split({ id, ps, videos, act, busy }) {
   )
 }
 
-/** Admin thêm ảnh vào hồ sơ (04/12/2026: có xoá thì có thêm), vd CTV gửi bổ sung qua Zalo hay thêm lại ảnh xoá nhầm.
- *  Máy chủ vẫn kiểm trùng ảnh, AI đọc ảnh mới; hồ sơ chờ duyệt / đã duyệt tự tính lại tiền (trừ tiền sửa tay), đã chi giữ nguyên. */
+/** Admin thêm ảnh / video vào hồ sơ (04/12/2026: có xoá thì có thêm; 10/12/2026: thêm cả video), vd CTV gửi bổ sung qua Zalo
+ *  hay thêm lại ảnh xoá nhầm. Máy chủ vẫn kiểm trùng, AI đọc ảnh mới; hồ sơ chờ duyệt / đã duyệt tự tính lại tiền
+ *  (trừ tiền sửa tay), đã chi giữ nguyên. */
 function AddPhotos({ id, n, status, act, busy }) {
   const input = useRef(null)
   const send = (files) => {
+    const imgs = files.filter((f) => !f.type.startsWith('video/'))
+    const vids = files.filter((f) => f.type.startsWith('video/'))
     if (!files.length) return
-    act('add', () => houseApi.adminAddPhotos(id, files)).then((j) => {
+    act('add', async () => {
+      const out = { data: { message: '', messages: [] } }
+      for (const [list, call] of [
+        [imgs, houseApi.adminAddPhotos],
+        [vids, houseApi.adminAddVideos],
+      ]) {
+        if (!list.length) continue
+        const d = (await call(id, list))?.data ?? {}
+        out.data.message = [out.data.message, d.message].filter(Boolean).join(' ')
+        out.data.messages.push(...(d.messages || []))
+      }
+      return out
+    }).then((j) => {
       for (const m of j?.messages || []) toast(m)
     })
   }
@@ -422,7 +437,7 @@ function AddPhotos({ id, n, status, act, busy }) {
       <input
         ref={input}
         type="file"
-        accept="image/*"
+        accept="image/*,video/*"
         multiple
         hidden
         onChange={(e) => {
@@ -431,10 +446,10 @@ function AddPhotos({ id, n, status, act, busy }) {
         }}
       />
       <Button variant="ghost" loading={busy === 'add'} onClick={() => input.current?.click()}>
-        <Icon name="plus" size={15} /> Thêm ảnh
+        <Icon name="plus" size={15} /> Thêm ảnh / video
       </Button>
       <span className="muted">
-        Hồ sơ có {n} ảnh. Ảnh thêm vẫn được kiểm trùng và AI đọc lại, CTV thấy trong lịch sử.{money}
+        Hồ sơ có {n} ảnh. Ảnh, video thêm vẫn được kiểm trùng, CTV thấy trong lịch sử.{money}
       </span>
     </div>
   )

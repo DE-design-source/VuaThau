@@ -227,6 +227,7 @@ type HouseService interface {
 	// RemovePhoto: admin xoá 1 ảnh không đạt tiêu chuẩn khỏi hồ sơ (có lý do), tính lại tiền nếu chưa chi.
 	RemovePhoto(ctx context.Context, by *model.User, id, pid int64, reason string) (string, error)
 	AdminAddPhotos(ctx context.Context, by *model.User, id int64, files []Upload, meta string) (*UploadResult, error)
+	AdminAddVideos(ctx context.Context, by *model.User, id int64, next func() (*VideoPart, error)) (*UploadResult, error)
 	Split(ctx context.Context, by *model.User, id int64, in SplitInput) (*SplitResult, error)
 	Overview(ctx context.Context, q OverviewQuery) (*Overview, error)
 

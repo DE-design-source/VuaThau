@@ -199,6 +199,94 @@ func (s *houseService) AddVideos(ctx context.Context, u *model.User, id int64, n
 	return &UploadResult{Message: m, Messages: msgs, HouseID: ptr(id), Added: ok}, nil
 }
 
+// AdminAddVideos: admin thêm video vào hồ sơ ở mọi trạng thái (góp ý 10/12/2026: thêm ảnh thì cũng thêm được video).
+// Tiền như AdminAddPhotos: chờ duyệt / đã duyệt tính lại (thưởng video), trừ khi tiền đang sửa tay; đã chi giữ nguyên.
+func (s *houseService) AdminAddVideos(ctx context.Context, by *model.User, id int64, next func() (*VideoPart, error)) (*UploadResult, error) {
+	h, err := s.load(ctx, by, id)
+	if err != nil {
+		return nil, err
+	}
+	st, err := s.settings.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	auto := func() (int64, error) {
+		ps, err := s.photos.ListByHouse(ctx, id)
+		if err != nil {
+			return 0, err
+		}
+		return s.priceOf(ctx, st, id, fillFor(h, ps, s.now()), h.EffScope())
+	}
+	old, err := auto()
+	if err != nil {
+		return nil, err
+	}
+	have, err := s.photos.Videos(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	room := model.MaxVideos - len(have)
+	ok, msgs := 0, []string{}
+	for k := 0; ; k++ {
+		p, err := next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, fail(ErrInvalidInput, "Không đọc được video gửi lên, thử lại.")
+		}
+		name := p.Name
+		if name == "" {
+			name = fmt.Sprintf("Video %d", k+1)
+		}
+		if ok >= room {
+			_, _ = io.Copy(io.Discard, p.Body)
+			msgs = append(msgs, fmt.Sprintf("%s: mỗi hồ sơ tối đa %d video", name, model.MaxVideos))
+			continue
+		}
+		why, err := s.saveVideo(ctx, id, *p, false)
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			msgs = append(msgs, name+": "+why)
+			continue
+		}
+		ok++
+	}
+	if ok == 0 {
+		if len(msgs) == 0 {
+			return nil, fail(ErrInvalidInput, "Chưa chọn video nào.")
+		}
+		return &UploadResult{Message: "Không video nào được nhận.", Messages: msgs, HouseID: ptr(id)}, nil
+	}
+	now, err := auto()
+	if err != nil {
+		return nil, err
+	}
+	money := ""
+	switch {
+	case h.Status != model.StatusPending && h.Status != model.StatusApproved:
+		if h.Status == model.StatusPaid {
+			money = ", hồ sơ đã chi, giữ nguyên tiền"
+		}
+	case h.Amount != old:
+		money = ", tiền đang sửa tay, giữ nguyên"
+	case now != old:
+		set, err := s.houses.RepriceIf(ctx, id, old, now)
+		if err != nil {
+			return nil, err
+		}
+		if set {
+			money = fmt.Sprintf(", tiền %s → %s", Money(old), Money(now))
+		}
+	}
+	n := len(have) + ok
+	s.note(ctx, by, ActAdminAddVideo, id, truncate(fmt.Sprintf("Thêm %d video, có %d video%s", ok, n, money), 500))
+	return &UploadResult{Message: fmt.Sprintf("Đã thêm %d video vào hồ sơ #%d, có %d video%s.", ok, id, n, money), Messages: msgs,
+		HouseID: ptr(id), Added: ok}, nil
+}
+
 func (s *houseService) DeleteVideo(ctx context.Context, u *model.User, id, vid int64) (string, error) {
 	h, err := s.load(ctx, u, id)
 	if err != nil {

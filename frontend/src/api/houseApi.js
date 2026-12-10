@@ -32,6 +32,11 @@ const houseApi = {
     for (const f of files) fd.append('files', f)
     return postForm(`/houses/${id}/photos/admin`, fd)
   },
+  adminAddVideos: (id, files) => {
+    const fd = new FormData()
+    for (const f of files) fd.append('files', f)
+    return axiosClient.post(`/houses/${id}/videos/admin`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600_000 })
+  },
   split: (id, { photos, videos, address }) => axiosClient.post(`/houses/${id}/split`, { photos, videos, address }),
 
   /** Ảnh JPEG (Blob); original: ảnh gốc. */
