@@ -38,23 +38,29 @@ func TestInboxMergeLoose(t *testing.T) {
 	put("g/near1.jpg", 9310, "10.799347°N, 106.736523°E") // cách hồ sơ ~10 m
 	put("g/near2.jpg", 9311, "chữ nhiễu")                 // cùng đợt, không toạ độ: theo ảnh trước
 	put("g/far.jpg", 9312, "10.830610°N, 106.759187°E")   // ~4 km: công trình khác
+	imgs["g/v1.mp4"], imgs["g/v2.mp4"] = fakeVideo(9313, 50_000), fakeVideo(9314, 50_000)
 
 	logs := []any{map[string]any{"id": "log-merge-1", "conversation_id": "cccccccc-0000-4000-8000-0000000000bb",
 		"created_at": at(6 * time.Hour), "updated_at": at(6 * time.Hour),
 		"fields": []map[string]string{{"key": "dia_chi", "value": "81 Đường Số 7, Thủ Đức"},
 			{"key": "toa_do", "value": "10.799390°N, 106.736436°E"}, {"key": "sdt_nha_thau", "value": "0911777888"}},
 		"contact": contact, "images": logImages, "videos": []any{}}}
-	msg := func(id, sent string, keys ...string) map[string]any {
-		ims := []map[string]string{}
+	msg := func(id, sent string, vids []string, keys ...string) map[string]any {
+		ims, vs := []map[string]string{}, []map[string]string{}
 		for _, k := range keys {
 			ims = append(ims, map[string]string{"key": k, "mime": "image/jpeg"})
 		}
+		for _, k := range vids {
+			vs = append(vs, map[string]string{"key": k, "mime": "video/mp4"})
+		}
 		return map[string]any{"id": id, "conversation_id": "cccccccc-0000-4000-8000-0000000000bb", "sent_at": sent,
-			"in_project_log": false, "contact": contact, "images": ims}
+			"in_project_log": false, "contact": contact, "images": ims, "videos": vs}
 	}
 	msgs := []any{
-		msg("bcbcbcbc-0000-4000-8000-000000000001", at(6*time.Hour+40*time.Minute), "g/near1.jpg", "g/near2.jpg"),
-		msg("bcbcbcbc-0000-4000-8000-000000000002", at(4*time.Hour), "g/far.jpg"),
+		msg("bcbcbcbc-0000-4000-8000-000000000001", at(6*time.Hour+40*time.Minute), []string{"g/v1.mp4"}, "g/near1.jpg", "g/near2.jpg"),
+		// chỉ có video, đợt riêng: gắn vào hồ sơ chatbot duy nhất của CTV ghi trong 2 giờ
+		msg("bcbcbcbc-0000-4000-8000-000000000003", at(5*time.Hour), []string{"g/v2.mp4"}),
+		msg("bcbcbcbc-0000-4000-8000-000000000002", at(4*time.Hour), nil, "g/far.jpg"),
 	}
 	mux := http.NewServeMux()
 	page := func(items []any) http.HandlerFunc {
@@ -104,6 +110,9 @@ func TestInboxMergeLoose(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM photos p JOIN houses h ON h.id = p.house_id WHERE h.ext_id = 'log-merge-1'`); n != 7 {
 		t.Fatalf("hồ sơ chatbot có %d ảnh (muốn 5 + 2 ảnh lẻ gộp vào)", n)
+	}
+	if n := count(`SELECT count(*) FROM videos v JOIN houses h ON h.id = v.house_id WHERE h.ext_id = 'log-merge-1'`); n != 2 {
+		t.Fatalf("hồ sơ chatbot có %d video (muốn 2: video cùng đợt ảnh + video gửi riêng)", n)
 	}
 	if n := count(`SELECT count(*) FROM house_logs l JOIN houses h ON h.id = l.house_id WHERE h.ext_id = 'log-merge-1' AND l.note LIKE 'Gộp 2 ảnh Messenger%'`); n != 1 {
 		t.Fatalf("lịch sử gộp: %d", n)

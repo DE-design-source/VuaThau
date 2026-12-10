@@ -154,6 +154,9 @@ type apiPhotoMsg struct {
 		Key  string `json:"key"`
 		Mime string `json:"mime"`
 	} `json:"images"`
+	Videos []struct {
+		Key string `json:"key"`
+	} `json:"videos"`
 }
 
 func (c *apiClient) PhotoMessages(ctx context.Context, since, afterAt time.Time, afterID string, limit int) ([]PhotoMessage, error) {
@@ -172,6 +175,11 @@ func (c *apiClient) PhotoMessages(ctx context.Context, since, afterAt time.Time,
 			Contact: Contact{ID: x.Contact.ID, Name: x.Contact.Name, Phone: x.Contact.Phone, Profile: x.Contact.Profile.values()}}
 		for _, im := range x.Images {
 			m.Images = append(m.Images, Image{Key: im.Key, Mime: im.Mime, SentAt: x.SentAt})
+		}
+		for _, v := range x.Videos {
+			if v.Key != "" {
+				m.Videos = append(m.Videos, v.Key)
+			}
 		}
 		out = append(out, m)
 	}

@@ -67,6 +67,7 @@ type PhotoMessage struct {
 	InLog   bool // đã nằm trong 1 nhật ký công trình (nhập theo Logs)
 	Contact Contact
 	Images  []Image
+	Videos  []string // khoá file video (UniInbox gửi kèm từ 10/12/2026; bản cũ không có)
 }
 
 // PhotoSource: nguồn liệt kê được mọi tin có ảnh trên fanpage CTV (chỉ API UniInbox có; nguồn đọc DB cũ thì không).

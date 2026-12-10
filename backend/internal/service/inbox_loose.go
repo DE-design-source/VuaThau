@@ -165,11 +165,11 @@ func (s *houseService) syncLoose(ctx context.Context, res *SyncStatus) error {
 
 // dropSeen: bỏ ảnh đã nhập ở lượt trước (đọc lùi); tin không còn ảnh nào thì bỏ, trừ tin thuộc nhật ký (để ngắt đợt).
 func (s *houseService) dropSeen(ctx context.Context, msgs []inbox.PhotoMessage) ([]inbox.PhotoMessage, error) {
-	all := []inbox.Image{}
+	keys := []string{}
 	for _, m := range msgs {
-		all = append(all, m.Images...)
+		keys = append(append(keys, imageKeys(m.Images)...), m.Videos...)
 	}
-	seen, err := s.inbox.state.SeenMedia(ctx, imageKeys(all))
+	seen, err := s.inbox.state.SeenMedia(ctx, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -179,14 +179,19 @@ func (s *houseService) dropSeen(ctx context.Context, msgs []inbox.PhotoMessage) 
 			out = append(out, m)
 			continue
 		}
-		ims := []inbox.Image{}
+		ims, vids := []inbox.Image{}, []string{}
 		for _, im := range m.Images {
 			if _, ok := seen[im.Key]; !ok {
 				ims = append(ims, im)
 			}
 		}
-		if len(ims) > 0 {
-			m.Images = ims
+		for _, v := range m.Videos {
+			if _, ok := seen[v]; !ok {
+				vids = append(vids, v)
+			}
+		}
+		if len(ims) > 0 || len(vids) > 0 {
+			m.Images, m.Videos = ims, vids
 			out = append(out, m)
 		}
 	}
@@ -304,14 +309,18 @@ func (s *houseService) createLoose(ctx context.Context, msgs []inbox.PhotoMessag
 		return 0, 0, err
 	}
 	sites := splitSites(shots)
+	target := int64(0) // hồ sơ nhận ảnh của công trình đầu đợt: video của đợt gắn vào đây
 	for i := len(sites) - 1; i >= 0; i-- {
 		ext := primary
 		if i > 0 {
 			ext = fmt.Sprintf("%s#%d", primary, i+1)
 		}
-		a, r, err := s.looseHouse(ctx, ctv, ext, sites[i], len(sites))
+		hid, a, r, err := s.looseHouse(ctx, ctv, ext, sites[i], len(sites))
 		if err != nil {
 			return added, rejected, err
+		}
+		if i == 0 {
+			target = hid
 		}
 		if a {
 			added++
@@ -320,18 +329,28 @@ func (s *houseService) createLoose(ctx context.Context, msgs []inbox.PhotoMessag
 			rejected++
 		}
 	}
-	return added, rejected, nil
+	return added, rejected, s.looseVideos(ctx, ctv, msgs, target)
 }
 
 // looseHouse: ảnh 1 công trình -> hồ sơ chờ duyệt. Ảnh có toạ độ in trên ảnh lấy toạ độ đó làm vị trí; địa chỉ hồ sơ
 // tra ngược từ toạ độ đầu tiên (admin kiểm lại).
-func (s *houseService) looseHouse(ctx context.Context, ctv *model.User, ext string, shots []looseShot, sites int) (added, rejected bool, err error) {
+func (s *houseService) looseHouse(ctx context.Context, ctv *model.User, ext string, shots []looseShot, sites int) (hid int64, added, rejected bool, err error) {
 	if done, err := s.houses.HasExt(ctx, ext); err != nil || done {
-		return false, false, err
+		return 0, false, false, err
 	}
-	if merged, err := s.mergeLoose(ctx, ctv, shots); err != nil || merged {
-		return false, false, err
+	if xid, err := s.mergeLoose(ctx, ctv, shots); err != nil || xid > 0 {
+		return xid, false, false, err
 	}
+	added, rejected, err = s.looseCreate(ctx, ctv, ext, shots, sites)
+	if err != nil || !added {
+		return 0, false, false, err
+	}
+	hid, _, err = s.houses.CreateInbox(ctx, ctv.ID, ext, shots[0].sent) // đã tạo ở trên: chỉ lấy mã
+	return hid, added, rejected, err
+}
+
+// looseCreate: tạo hồ sơ chờ phân loại cho ảnh 1 công trình.
+func (s *houseService) looseCreate(ctx context.Context, ctv *model.User, ext string, shots []looseShot, sites int) (added, rejected bool, err error) {
 	hid, created, err := s.houses.CreateInbox(ctx, ctv.ID, ext, shots[0].sent)
 	if err != nil || !created {
 		return false, false, err
