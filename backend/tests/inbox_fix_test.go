@@ -65,8 +65,11 @@ func TestInboxFixes(t *testing.T) {
 	}
 
 	// --- hồ sơ đang chờ duyệt có thêm ảnh: tính lại tiền, ghi lịch sử ---
-	// (hạ tạm về 1 ảnh để thấy tiền đổi)
+	// (hạ tạm về 1 ảnh để thấy tiền đổi: 5 ảnh coi như tới trễ, chưa nhập lần nào; ảnh đã nhập thì không nhập lại)
 	if _, err := e.db.Exec(ctx, `DELETE FROM photos WHERE house_id = $1 AND id NOT IN (SELECT min(id) FROM photos WHERE house_id = $1)`, a.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(ctx, `DELETE FROM inbox_media WHERE k NOT IN ('media/dup-a-0.jpg')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.db.Exec(ctx, `UPDATE houses SET amount = 0 WHERE id = $1`, a.id); err != nil {

@@ -34,7 +34,34 @@ const (
 	syncCursorKey = "inbox_cursor"
 	syncStatusKey = "inbox_status"
 	syncBatch     = 20
+	// syncLookback: mỗi lượt đọc lùi lại chừng này trước con trỏ (10/12/2026): UniInbox có hồ sơ / ảnh tới trễ (ảnh tải
+	// lại sau, tin lưu chậm hơn giờ gửi); ảnh đã nhập (bảng inbox_media) bỏ qua. Hồ sơ lỗi được thử lại trong khoảng này.
+	syncLookback = 24 * time.Hour
 )
+
+// imageKeys: khoá file của các ảnh.
+func imageKeys(ims []inbox.Image) []string {
+	out := make([]string, 0, len(ims))
+	for _, im := range ims {
+		out = append(out, im.Key)
+	}
+	return out
+}
+
+// unseenImages: ảnh chưa nhập lần nào; seen: khoá ảnh đã nhập -> hồ sơ đã nhận.
+func (s *houseService) unseenImages(ctx context.Context, ims []inbox.Image) ([]inbox.Image, map[string]int64, error) {
+	seen, err := s.inbox.state.SeenMedia(ctx, imageKeys(ims))
+	if err != nil {
+		return nil, nil, err
+	}
+	out := []inbox.Image{}
+	for _, im := range ims {
+		if _, ok := seen[im.Key]; !ok {
+			out = append(out, im)
+		}
+	}
+	return out, seen, nil
+}
 
 // SyncStatus: lần đồng bộ Messenger gần nhất (trang admin).
 type SyncStatus struct {
@@ -257,6 +284,9 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 	if err != nil {
 		return false, false, err
 	}
+	if h.Status == model.StatusDraft { // lượt trước lỗi giữa chừng (vd 1 ảnh chưa tải được): làm tiếp như hồ sơ mới
+		created = true
+	}
 	newVideos := 0
 	if len(l.Videos) > 0 { // video kéo về ở mọi trạng thái; hồ sơ đang chờ duyệt có thêm video thì tính lại tiền (thưởng video)
 		if newVideos, err = s.inboxVideos(ctx, hid, l.Videos); err != nil {
@@ -269,8 +299,33 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 	lat, lng := parseCoord(l.Fields["toa_do"])
 	addr := truncate(l.Fields["dia_chi"], MaxAddressLen)
 	sent := l.CreatedAt.In(VN).Format("2006-01-02 15:04") // giờ CTV gửi tin: dùng làm giờ chụp (không cho AI đọc giờ in trên ảnh)
+	todo, seen := l.Images, map[string]int64{}
+	if !x.prune { // lượt gỡ ảnh cần đủ bộ ảnh của bản ghi
+		if todo, seen, err = s.unseenImages(ctx, l.Images); err != nil {
+			return false, false, err
+		}
+	}
+	if len(todo) == 0 { // ảnh đã nhập ở lượt trước (đọc lùi) hoặc ở hồ sơ chờ phân loại
+		if created {
+			if err := s.houses.Delete(ctx, hid); err != nil {
+				return false, false, err
+			}
+			for _, im := range l.Images {
+				if xid := seen[im.Key]; xid > 0 && xid != hid {
+					s.betterAddress(ctx, xid, ctv.ID, addr)
+					break
+				}
+			}
+			return false, false, nil
+		}
+		if newVideos > 0 && h.Status == model.StatusPending {
+			return false, false, s.repriceInbox(ctx, h, 0)
+		}
+		return false, false, nil
+	}
+	picked := pickImages(todo, model.MaxPhotos)
 	files, metas := []Upload{}, []Meta{}
-	for i, im := range pickImages(l.Images, model.MaxPhotos) {
+	for i, im := range picked {
 		b, err := x.src.Image(ctx, im.Key)
 		if err != nil {
 			return false, false, fmt.Errorf("tải ảnh %s: %w", im.Key, err)
@@ -280,6 +335,16 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 	}
 	ok, _, err := s.takeFiles(ctx, hid, files, metas, saveDirect)
 	if err != nil {
+		return false, false, err
+	}
+	owner := hid
+	if created && ok == 0 { // hồ sơ sắp xoá: ghi ảnh theo hồ sơ đã có ảnh đó
+		owner = 0
+		if xid, err := s.photos.HouseOfSHA(ctx, shaOf(files[0].Data)); err == nil && xid != hid {
+			owner = xid
+		}
+	}
+	if err := x.state.MarkMedia(ctx, imageKeys(picked), owner); err != nil {
 		return false, false, err
 	}
 	if x.prune && !created && h.Status == model.StatusPending {
@@ -516,15 +581,24 @@ func (s *houseService) syncAll(ctx context.Context, res *SyncStatus) error {
 			at, id = p, rest
 		}
 	}
+	// đọc lùi syncLookback trước con trỏ; con trỏ chỉ tiến (giữ mốc mới nhất đã đọc)
+	top, topID := at, id
+	pa, pid := time.Time{}, ""
+	if !at.IsZero() {
+		pa = at.Add(-syncLookback)
+	}
+	var failed []string
 	for {
-		logs, err := x.src.Logs(ctx, at, id, syncBatch)
+		logs, err := x.src.Logs(ctx, pa, pid, syncBatch)
 		if err != nil {
 			return fmt.Errorf("đọc dezon-inbox: %w", err)
 		}
 		for _, l := range logs {
+			// 1 hồ sơ lỗi (vd 1 ảnh không tải được) không chặn các hồ sơ sau; lượt sau thử lại (còn trong khoảng đọc lùi)
 			added, rejected, err := s.syncOne(ctx, l)
 			if err != nil {
-				return fmt.Errorf("hồ sơ Messenger %s: %w", l.ID, err)
+				log.Printf("Đồng bộ Messenger: hồ sơ %s: %v", l.ID, err)
+				failed = append(failed, l.ID)
 			}
 			if added {
 				res.Added++
@@ -532,15 +606,22 @@ func (s *houseService) syncAll(ctx context.Context, res *SyncStatus) error {
 			if rejected {
 				res.Rejected++
 			}
-			at, id = l.UpdatedAt, l.ID
-			if err := x.state.Set(ctx, syncCursorKey, at.Format(time.RFC3339Nano)+"|"+id); err != nil {
-				return err
+			pa, pid = l.UpdatedAt, l.ID
+			if l.UpdatedAt.After(top) || (l.UpdatedAt.Equal(top) && l.ID > topID) {
+				top, topID = l.UpdatedAt, l.ID
+				if err := x.state.Set(ctx, syncCursorKey, top.Format(time.RFC3339Nano)+"|"+topID); err != nil {
+					return err
+				}
 			}
 		}
 		if len(logs) < syncBatch {
-			return nil
+			break
 		}
 	}
+	if len(failed) > 0 { // báo trên trang admin, các bước sau (ảnh lẻ, thông tin CTV) vẫn chạy
+		res.Error = fmt.Sprintf("%d hồ sơ Messenger chưa nhập được, thử lại lượt sau: %s", len(failed), strings.Join(failed[:min(3, len(failed))], ", "))
+	}
+	return nil
 }
 
 func (s *houseService) InboxStatus(ctx context.Context) (*SyncStatus, error) {

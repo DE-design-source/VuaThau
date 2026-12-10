@@ -106,7 +106,11 @@ func (s *houseService) syncLoose(ctx context.Context, res *SyncStatus) error {
 	}
 	cutoff := s.now().Add(-looseSettle)
 	msgs := []inbox.PhotoMessage{}
-	for pa, pid := at, id; ; {
+	pa, pid := at, id
+	if !at.IsZero() { // đọc lùi như hồ sơ (syncLookback): tin lưu chậm hơn giờ gửi, ảnh tải lại sau
+		pa, pid = at.Add(-syncLookback), ""
+	}
+	for {
 		batch, err := src.PhotoMessages(ctx, looseSince, pa, pid, looseBatch)
 		if err != nil {
 			return fmt.Errorf("đọc tin có ảnh UniInbox: %w", err)
@@ -124,31 +128,74 @@ func (s *houseService) syncLoose(ctx context.Context, res *SyncStatus) error {
 		}
 		pa, pid = batch[len(batch)-1].SentAt, batch[len(batch)-1].ID
 	}
+	if msgs, err = s.dropSeen(ctx, msgs); err != nil {
+		return err
+	}
 	if len(msgs) == 0 {
 		return nil
 	}
 	stopAt := len(msgs) // con trỏ dừng trước tin đầu của đợt chưa khép
+	failed := 0
 	for _, g := range groupLoose(msgs, looseGap) {
 		if g.last.Add(looseGap).After(cutoff) {
 			stopAt = min(stopAt, g.first)
 			continue
 		}
 		added, rejected, err := s.createLoose(ctx, g.msgs)
-		if err != nil {
-			return fmt.Errorf("ảnh Messenger chưa có hồ sơ (tin %s): %w", g.msgs[0].ID, err)
+		if err != nil { // 1 đợt lỗi không chặn đợt sau; lượt sau thử lại (còn trong khoảng đọc lùi)
+			log.Printf("Messenger: ảnh chưa có hồ sơ (tin %s): %v", g.msgs[0].ID, err)
+			failed++
+			continue
 		}
 		res.Added += added
 		res.Rejected += rejected
+	}
+	if failed > 0 && res.Error == "" {
+		res.Error = fmt.Sprintf("%d đợt ảnh Messenger chưa nhập được, thử lại lượt sau", failed)
 	}
 	if stopAt == 0 {
 		return nil
 	}
 	last := msgs[stopAt-1]
+	if last.SentAt.Before(at) || (last.SentAt.Equal(at) && last.ID <= id) {
+		return nil // con trỏ chỉ tiến
+	}
 	return x.state.Set(ctx, looseCursorKey, last.SentAt.Format(time.RFC3339Nano)+"|"+last.ID)
+}
+
+// dropSeen: bỏ ảnh đã nhập ở lượt trước (đọc lùi); tin không còn ảnh nào thì bỏ, trừ tin thuộc nhật ký (để ngắt đợt).
+func (s *houseService) dropSeen(ctx context.Context, msgs []inbox.PhotoMessage) ([]inbox.PhotoMessage, error) {
+	all := []inbox.Image{}
+	for _, m := range msgs {
+		all = append(all, m.Images...)
+	}
+	seen, err := s.inbox.state.SeenMedia(ctx, imageKeys(all))
+	if err != nil {
+		return nil, err
+	}
+	out := msgs[:0:0]
+	for _, m := range msgs {
+		if m.InLog {
+			out = append(out, m)
+			continue
+		}
+		ims := []inbox.Image{}
+		for _, im := range m.Images {
+			if _, ok := seen[im.Key]; !ok {
+				ims = append(ims, im)
+			}
+		}
+		if len(ims) > 0 {
+			m.Images = ims
+			out = append(out, m)
+		}
+	}
+	return out, nil
 }
 
 // looseShot: 1 ảnh của đợt, toạ độ đọc từ dải chữ in trên ảnh (nil: không đọc được).
 type looseShot struct {
+	key      string
 	sent     time.Time
 	data     []byte
 	lat, lng *float64
@@ -198,7 +245,7 @@ func (s *houseService) readShots(ctx context.Context, msgs []inbox.PhotoMessage)
 					mu.Unlock()
 					continue
 				}
-				sh := looseShot{sent: j.sent, data: b}
+				sh := looseShot{key: j.key, sent: j.sent, data: b}
 				if reader != nil {
 					if text, err := reader.Stamp(ctx, b); err == nil {
 						sh.lat, sh.lng = stampCoord(text)
@@ -305,8 +352,22 @@ func (s *houseService) looseHouse(ctx context.Context, ctv *model.User, ext stri
 		_ = s.houses.Delete(ctx, hid)
 		return false, false, err
 	}
+	keys := []string{}
+	for _, sh := range shots[:len(files)] {
+		keys = append(keys, sh.key)
+	}
 	if ok == 0 { // ảnh đều đã có ở hồ sơ khác
+		owner := int64(0)
+		if xid, err := s.photos.HouseOfSHA(ctx, shaOf(files[0].Data)); err == nil && xid != hid {
+			owner = xid
+		}
+		if err := s.inbox.state.MarkMedia(ctx, keys, owner); err != nil {
+			return false, false, err
+		}
 		return false, false, s.houses.Delete(ctx, hid)
+	}
+	if err := s.inbox.state.MarkMedia(ctx, keys, hid); err != nil {
+		return false, false, err
 	}
 	addr := ""
 	if lat != nil {
