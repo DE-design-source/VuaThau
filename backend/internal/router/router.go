@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -246,9 +247,22 @@ func New(d Deps) http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+	// File tĩnh (web, app /app/) và ảnh: mở app / 1 danh sách tải vài chục file cùng lúc, không tính vào giới hạn tốc độ
+	// của API (khách chung 1 IP mạng di động dùng chung 1 xô; vượt là ảnh thành ô trống, app như "không tải được")
+	free := middleware.CORS(d.Config.CORSAllowedOrigins)(middleware.Slow(2 * time.Second)(hd))
 	hd = middleware.RateLimit(d.Config.RateLimitRPS, d.Config.RateLimitBurst)(hd)
 	hd = middleware.Slow(2 * time.Second)(hd) // ghi nhật ký yêu cầu chậm để đo chỗ nghẽn
 	hd = middleware.CORS(d.Config.CORSAllowedOrigins)(hd)
+	if d.Config.RateLimitRPS > 0 {
+		limitedAll := hd
+		hd = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if freeRead(r) {
+				free.ServeHTTP(w, r)
+				return
+			}
+			limitedAll.ServeHTTP(w, r)
+		})
+	}
 
 	// Ô nền bản đồ: 1 lần mở bản đồ tải vài chục ô cùng lúc, không tính vào giới hạn tốc độ của API
 	tiles := http.NewServeMux()
@@ -276,6 +290,18 @@ func New(d Deps) http.Handler {
 		}
 		limited.ServeHTTP(w, r)
 	})
+}
+
+var photoPathRE = regexp.MustCompile(`^/api/v1/(?:[a-z0-9_-]+/)*photos/\d+$`)
+
+// freeRead: GET file tĩnh của web (/assets/) và app (/app/), hoặc file ảnh (.../photos/{id}): không qua giới hạn
+// tốc độ chung. /health, /tai-app và mọi API khác vẫn qua.
+func freeRead(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	p := r.URL.Path
+	return strings.HasPrefix(p, "/app/") || strings.HasPrefix(p, "/assets/") || photoPathRE.MatchString(p)
 }
 
 // spa phục vụ web React đã build: file có thật thì trả file, đường dẫn lạ trả index.html (React Router xử lý).
