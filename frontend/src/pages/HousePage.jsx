@@ -342,6 +342,8 @@ function Split({ id, ps, videos, act, busy }) {
   const [addr, setAddr] = useState('')
   const [made, setMade] = useState(null) // mã hồ sơ vừa tách
   const [at, setAt] = useState(null)
+  const [needAddr, setNeedAddr] = useState(false) // bấm Tách mà chưa nhập địa chỉ
+  const addrRef = useRef(null)
   const toggle = (k) => setPick((x) => ({ ...x, [k]: !x[k] }))
   const photos = ps.filter((p) => pick[`p${p.id}`]).map((p) => p.id)
   const vids = videos.filter((v) => pick[`v${v.id}`]).map((v) => v.id)
@@ -361,6 +363,11 @@ function Split({ id, ps, videos, act, busy }) {
       className="card stack hp-split"
       onSubmit={(e) => {
         e.preventDefault()
+        if (!addr.trim()) {
+          setNeedAddr(true)
+          addrRef.current?.focus()
+          return
+        }
         if (!window.confirm(`Tách ${photos.length} ảnh${vids.length ? `, ${vids.length} video` : ''} sang hồ sơ mới tại "${addr.trim()}"?`)) return
         act('split', () => houseApi.split(id, { photos, videos: vids, address: addr })).then((j) => j?.new_id && setMade(j.new_id))
       }}
@@ -393,10 +400,19 @@ function Split({ id, ps, videos, act, busy }) {
       </div>
       <label className="field">
         <span>Địa chỉ công trình tách ra</span>
-        <input className="input" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="VD: 6 Sơn Thủy 3, P. Ngũ Hành Sơn, Đà Nẵng" maxLength={500} />
+        <input
+          ref={addrRef}
+          className="input"
+          value={addr}
+          onChange={(e) => (setAddr(e.target.value), e.target.value.trim() && setNeedAddr(false))}
+          placeholder="VD: 6 Sơn Thủy 3, P. Ngũ Hành Sơn, Đà Nẵng"
+          maxLength={500}
+          aria-invalid={needAddr || undefined}
+        />
+        {needAddr && <small className="warn-text">Nhập địa chỉ công trình tách ra rồi bấm Tách.</small>}
       </label>
       <div className="row-wrap">
-        <Button type="submit" loading={busy === 'split'} disabled={!photos.length || all || !addr.trim()}>
+        <Button type="submit" loading={busy === 'split'} disabled={!photos.length || all}>
           Tách {photos.length ? `${photos.length} ảnh${vids.length ? `, ${vids.length} video` : ''}` : ''} ra hồ sơ mới
         </Button>
         {all && <small className="warn-text">Không tách hết ảnh: cả hồ sơ là công trình khác thì sửa địa chỉ.</small>}
