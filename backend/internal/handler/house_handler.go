@@ -50,9 +50,9 @@ func readFiles(w http.ResponseWriter, r *http.Request, key string, max int) ([]s
 
 func me(r *http.Request) *model.User { return middleware.UserFromContext(r.Context()) }
 
-// Home handles GET /api/v1/ctv/home?tab=
+// Home handles GET /api/v1/ctv/home?tab=&offset=
 func (h *HouseHandler) Home(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.CTVHome(r.Context(), me(r), r.URL.Query().Get("tab"))
+	res, err := h.svc.CTVHome(r.Context(), me(r), r.URL.Query().Get("tab"), queryInt(r, "offset", 0))
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -125,7 +125,7 @@ func (h *HouseHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !valid {
 		return
 	}
-	res, err := h.svc.Create(r.Context(), me(r), files, r.FormValue("meta"))
+	res, err := h.svc.Create(r.Context(), me(r), files, r.FormValue("meta"), r.FormValue("request_id"))
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -332,7 +332,8 @@ func (h *HouseHandler) Detail(w http.ResponseWriter, r *http.Request) {
 	if !valid {
 		return
 	}
-	res, err := h.svc.Detail(r.Context(), me(r), id)
+	// ?order=desc: admin duyệt lần lượt theo hàng chờ mới nhất trước (web), queue_next là hồ sơ cũ hơn kế tiếp; mặc định cũ -> mới
+	res, err := h.svc.Detail(r.Context(), me(r), id, r.URL.Query().Get("order") == "desc")
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -473,10 +474,20 @@ func (h *HouseHandler) SavePhotoOrder(w http.ResponseWriter, r *http.Request) {
 // Queue handles GET /api/v1/admin/queue[?limit=&offset=&sort=moi|cu] -> { rows, total[, offset, more] }
 // Không tham số: như cũ (200 hồ sơ mới nhất, gửi trước lên trước) kèm total. Có limit / offset / sort: phân trang
 // theo ngày tạo (sort=cu: cũ nhất trước, mặc định mới nhất trước); more: còn hồ sơ sau trang này.
+// after_at=<created_at RFC3339>&after_id=<id> (thay offset): trang sau hồ sơ cuối đã tải, không lệch / bỏ sót khi hồ sơ
+// trang trước bị người khác duyệt giữa hai lần tải.
 func (h *HouseHandler) Queue(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
-	q := service.QueueQuery{Paged: qs.Has("limit") || qs.Has("offset") || qs.Has("sort"),
+	q := service.QueueQuery{Paged: qs.Has("limit") || qs.Has("offset") || qs.Has("sort") || qs.Has("after_at"),
 		Limit: queryInt(r, "limit", 0), Offset: queryInt(r, "offset", 0), Asc: qs.Get("sort") == "cu"}
+	if s := qs.Get("after_at"); s != "" {
+		t, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			response.Error(w, http.StatusBadRequest, "Con trỏ trang (after_at) không hợp lệ.")
+			return
+		}
+		q.AfterAt, q.AfterID = &t, int64(queryInt(r, "after_id", 0))
+	}
 	rows, total, err := h.svc.Queue(r.Context(), q)
 	if err != nil {
 		writeServiceError(w, err)
@@ -484,6 +495,10 @@ func (h *HouseHandler) Queue(w http.ResponseWriter, r *http.Request) {
 	}
 	if !q.Paged {
 		ok(w, map[string]any{"rows": rows, "total": total})
+		return
+	}
+	if q.AfterAt != nil { // con trỏ: trang đầy là có thể còn (lần sau trả 0 hồ sơ thì hết)
+		ok(w, map[string]any{"rows": rows, "total": total, "more": len(rows) >= q.PageLimit()})
 		return
 	}
 	offset := max(q.Offset, 0)
@@ -506,7 +521,7 @@ func (h *HouseHandler) ApproveMany(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"message": m, "approved": n})
 }
 
-// Review handles POST /api/v1/houses/{id}/review {action, reason}
+// Review handles POST /api/v1/houses/{id}/review {action, reason, order}
 func (h *HouseHandler) Review(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")
 	if !valid {
@@ -515,11 +530,12 @@ func (h *HouseHandler) Review(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Action string `json:"action"`
 		Reason string `json:"reason"`
+		Order  string `json:"order"` // "desc": hàng chờ mới nhất trước (web), next_id là hồ sơ cũ hơn kế tiếp; mặc định cũ -> mới (app cũ)
 	}
 	if !bodyOr400(w, r, &in) {
 		return
 	}
-	res, err := h.svc.Review(r.Context(), me(r), id, in.Action, in.Reason)
+	res, err := h.svc.Review(r.Context(), me(r), id, in.Action, in.Reason, in.Order == "desc")
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -696,9 +712,10 @@ func (h *HouseHandler) InboxStatus(w http.ResponseWriter, r *http.Request) {
 	ok(w, res)
 }
 
-// MessengerPaid handles GET /api/v1/accounting/messenger?from=YYYY-MM-DD: tin Messenger có thể báo đã trả tiền (chỉ đọc).
+// MessengerPaid handles GET /api/v1/accounting/messenger?from=YYYY-MM-DD[&fresh=1]: tin Messenger có thể báo đã trả tiền (chỉ đọc).
+// fresh=1: đọc lại từ UniInbox thay vì tin đã đọc trong vài phút qua.
 func (h *HouseHandler) MessengerPaid(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.MessengerPaid(r.Context(), r.URL.Query().Get("from"))
+	res, err := h.svc.MessengerPaid(r.Context(), r.URL.Query().Get("from"), r.URL.Query().Get("fresh") == "1")
 	if err != nil {
 		writeServiceError(w, err)
 		return

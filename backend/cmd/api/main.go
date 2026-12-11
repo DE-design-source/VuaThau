@@ -170,6 +170,17 @@ func run() error {
 		} else if n > 0 {
 			log.Printf("đã gán tỉnh cho %d hồ sơ", n)
 		}
+		// chuẩn hoá dữ liệu cũ (audit 12/2026, chạy lại không đổi gì thêm): khu vực CTV về mã tỉnh, địa chỉ lặp tên tỉnh
+		if n, err := userSvc.NormalizeRegions(context.Background()); err != nil {
+			log.Printf("chuẩn hoá khu vực CTV: %v", err)
+		} else if n > 0 {
+			log.Printf("đã chuẩn hoá khu vực của %d CTV", n)
+		}
+		if n, err := houseSvc.FixRepeatedProvince(context.Background()); err != nil {
+			log.Printf("dọn địa chỉ lặp tên tỉnh: %v", err)
+		} else if n > 0 {
+			log.Printf("đã bỏ tên tỉnh lặp trong địa chỉ %d hồ sơ", n)
+		}
 	})
 
 	srv := &http.Server{

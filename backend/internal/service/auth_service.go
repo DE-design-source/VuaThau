@@ -342,7 +342,9 @@ func (s *authService) saveInfo(ctx context.Context, id int64, in RegisterInput) 
 	if kind == "CTV" && len(notes) == 0 && prov == "" {
 		return nil // app cũ: không có gì thêm
 	}
-	return s.repo.SetInfo(ctx, id, truncate(prov, 100), kind, truncate(strings.Join(notes, " · "), 500))
+	// khu vực lưu mã tỉnh chuẩn (ô lọc /ctvs chỉ có 34 tỉnh; trước đây lưu thẳng tên app gửi: "TP HCM", "TPHCM", NFD...).
+	// Không nhận ra tỉnh: để trống (tự tính theo công trình / địa chỉ), tên gốc vẫn nằm trong ghi chú "Địa chỉ: ...".
+	return s.repo.SetInfo(ctx, id, province.Code(prov), kind, truncate(strings.Join(notes, " · "), 500))
 }
 
 func (s *authService) Google(ctx context.Context, idToken string) (*GoogleResult, error) {

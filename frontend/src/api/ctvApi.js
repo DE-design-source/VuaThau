@@ -18,9 +18,9 @@ const ctvApi = {
   add: ({ name, phone, password, bank_name, bank_no, bank_owner }) =>
     axiosClient.post('/ctvs', { name, phone, password, bank_name, bank_no, bank_owner }),
 
-  /** { user, bank, money, rows, counts, pays, adjustments, profile: { region, region_auto, kind, note },
+  /** { user, bank, money, rows (trang page, 50 hồ sơ), found, page, pages, counts, pays, adjustments, profile: { region, region_auto, kind, note },
    *  inbox: thông tin bên Messenger { name, phone, email, tags, notes, fields, labels } | null, inbox_at, login_phone } */
-  get: (id) => axiosClient.get(`/ctvs/${id}`),
+  get: (id, page) => axiosClient.get(`/ctvs/${id}`, { params: page > 1 ? { page } : {} }),
 
   /** Admin đặt SĐT làm tên đăng nhập app -> { message } */
   setLogin: (id, phone) => axiosClient.put(`/ctvs/${id}/login`, { phone }),

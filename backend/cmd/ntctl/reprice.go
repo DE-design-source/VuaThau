@@ -46,8 +46,13 @@ func reprice(ctx context.Context, pool *pgxpool.Pool, note string, args []string
 		if err != nil {
 			fail(err)
 		}
+		p, err := houses.Prices(ctx, id) // giá lúc gửi duyệt (nil: hồ sơ cũ, giá hiện tại)
+		if err != nil {
+			fail(err)
+		}
+		hst := st.WithPrices(p)
 		valid := service.FillProblems(ps, time.Now())
-		amount := st.WithVideo(st.AmountFor(valid, h.EffScope()), len(vs))
+		amount := hst.WithVideo(hst.AmountFor(valid, h.EffScope()), len(vs))
 		fmt.Printf("#%d: %d ảnh (%d đạt), %d video: %s -> %s\n", id, len(ps), valid, len(vs), service.Money(h.Amount), service.Money(amount))
 		if amount == h.Amount {
 			continue

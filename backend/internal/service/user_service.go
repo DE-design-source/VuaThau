@@ -7,11 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 
 	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/province"
@@ -32,6 +37,9 @@ type CTVDetail struct {
 	Bank        model.Bank             `json:"bank"`
 	Money       model.Money            `json:"money"`
 	Rows        []model.House          `json:"rows"`
+	Found       int                    `json:"found"` // tổng số hồ sơ của CTV (Rows chỉ là trang Page)
+	Page        int                    `json:"page"`
+	Pages       int                    `json:"pages"`
 	Counts      map[string]int         `json:"counts"`
 	Pays        []model.Payout         `json:"pays"`
 	Adjustments []model.Adjustment     `json:"adjustments"`
@@ -42,6 +50,8 @@ type CTVDetail struct {
 	InboxAt *time.Time      `json:"inbox_at"`
 	// LoginPhone: tên đăng nhập đã là SĐT (CTV tạo từ Messenger chưa có SĐT: false, admin cần nhập)
 	LoginPhone bool `json:"login_phone"`
+	// Phone: SĐT gọi được (tên đăng nhập nếu là SĐT, không thì SĐT bên Messenger); "" nếu chưa có. Không là mã "mess_...".
+	Phone string `json:"phone"`
 }
 
 type AddStaffInput struct {
@@ -80,17 +90,23 @@ type UserService interface {
 
 	ListCTVs(ctx context.Context, f repository.CTVFilter, page int) ([]repository.CTVRow, int, int, error)
 	CTVFacets(ctx context.Context) (*CTVFacets, error)
-	CTV(ctx context.Context, id int64) (*CTVDetail, error)
+	// CTV: chi tiết 1 CTV; hồ sơ phân trang PageSize mỗi trang (page từ 1), Found = tổng số hồ sơ.
+	CTV(ctx context.Context, id int64, page int) (*CTVDetail, error)
 	SetCTVProfile(ctx context.Context, by *model.User, id int64, in CTVProfileInput) (string, error)
 	SetCTVLogin(ctx context.Context, by *model.User, id int64, phone string) (string, error)
 	SetCTVBank(ctx context.Context, by *model.User, id int64, name, no, owner string) (string, error)
 	SaveKinds(ctx context.Context, by *model.User, kinds []string) ([]string, string, error)
+	// NormalizeRegions: đổi khu vực CTV lưu dạng tên ("TP HCM", "Đắk Lắk" NFD...) về mã tỉnh chuẩn (chạy lúc khởi động).
+	NormalizeRegions(ctx context.Context) (int, error)
 }
 
 // CTVFacets: lựa chọn của các ô lọc trang Cộng tác viên, kèm số CTV mỗi lựa chọn.
 type CTVFacets struct {
 	Regions []Facet `json:"regions"` // tỉnh có CTV (theo tên); value "-" = chưa rõ khu vực
 	Kinds   []Facet `json:"kinds"`   // danh sách chức năng + loại cũ CTV còn mang
+	// Deleted: số tài khoản CTV đã tự xoá. Danh sách /ctvs vẫn hiện (còn hồ sơ, tiền), trang Công trình / Bản đồ không
+	// đếm: tiêu đề ghi rõ để 2 số khớp nhau (audit 12/2026: 181 người ở /ctvs, 180 CTV ở /houses, /map).
+	Deleted int `json:"deleted"`
 }
 
 type Facet struct {
@@ -133,12 +149,9 @@ func todoOf(ctx context.Context, u *model.User, houses repository.HouseRepositor
 	switch u.Role {
 	case model.RoleAdmin:
 		return houses.Count(ctx, repository.HouseFilter{Statuses: []string{model.StatusPending}})
-	case model.RoleKetoan:
-		st, err := settings.Get(ctx)
-		if err != nil {
-			return 0, err
-		}
-		return payments.CountReady(ctx, st.PayMin)
+	case model.RoleKetoan: // CTV đủ điều kiện trả ngay: cùng quy tắc với trang Thanh toán (payQueue)
+		ready, _, err := payQueue(ctx, payments, settings)
+		return len(ready), err
 	case model.RoleSale:
 		return 0, nil
 	default:
@@ -447,7 +460,10 @@ func (s *userService) CTVFacets(ctx context.Context) (*CTVFacets, error) {
 		}
 		res.Regions = append(res.Regions, Facet{Value: code, Label: label, Count: n})
 	}
-	slices.SortFunc(res.Regions, func(a, b Facet) int { return strings.Compare(a.Label, b.Label) })
+	sortFacetsVI(res.Regions) // "Đ..." sau "D...", trước "E..." (không xếp theo mã byte: Đ sau V)
+	if res.Deleted, err = s.repo.CountDeletedCTVs(ctx); err != nil {
+		return nil, err
+	}
 	if n := regions[""]; n > 0 {
 		res.Regions = append(res.Regions, Facet{Value: "-", Label: "Chưa rõ khu vực", Count: n})
 	}
@@ -482,6 +498,9 @@ func (s *userService) SetCTVProfile(ctx context.Context, by *model.User, id int6
 		in.Kind, in.Note = old.Kind, old.Note
 	}
 	in.Region, in.Kind, in.Note = strings.TrimSpace(in.Region), strings.TrimSpace(in.Kind), strings.TrimSpace(in.Note)
+	if c := province.Code(in.Region); c != "" {
+		in.Region = c // tên tỉnh / viết tắt gửi lên: lưu mã chuẩn
+	}
 	if in.Region != "" && province.ByCode(in.Region) == nil {
 		return "", fail(ErrInvalidInput, "Khu vực không hợp lệ.")
 	}
@@ -573,7 +592,7 @@ func (s *userService) SaveKinds(ctx context.Context, by *model.User, in []string
 	return kinds, "Đã lưu danh sách chức năng.", nil
 }
 
-func (s *userService) CTV(ctx context.Context, id int64) (*CTVDetail, error) {
+func (s *userService) CTV(ctx context.Context, id int64, page int) (*CTVDetail, error) {
 	u, err := s.repo.GetByID(ctx, id)
 	if errors.Is(err, repository.ErrNotFound) || (err == nil && u.Role != model.RoleCTV) {
 		return nil, fail(ErrNotFound, "Không tìm thấy cộng tác viên.")
@@ -585,7 +604,13 @@ func (s *userService) CTV(ctx context.Context, id int64) (*CTVDetail, error) {
 	if d.Money, err = s.houses.CTVMoney(ctx, id); err != nil {
 		return nil, err
 	}
-	if d.Rows, err = s.houses.List(ctx, repository.HouseFilter{CTVID: id}, ListLimit, 0); err != nil {
+	hf := repository.HouseFilter{CTVID: id}
+	if d.Found, err = s.houses.Count(ctx, hf); err != nil {
+		return nil, err
+	}
+	d.Pages = pages(d.Found)
+	d.Page = min(max(page, 1), d.Pages) // trang quá số trang (hồ sơ vừa bớt): về trang cuối
+	if d.Rows, err = s.houses.List(ctx, hf, PageSize, (d.Page-1)*PageSize); err != nil {
 		return nil, err
 	}
 	if err := withStats(ctx, s.photos, d.Rows); err != nil {
@@ -611,5 +636,55 @@ func (s *userService) CTV(ctx context.Context, id int64) (*CTVDetail, error) {
 		d.Inbox, d.InboxAt = info, at
 	}
 	d.LoginPhone = ValidPhone(u.Username)
+	d.Phone = ctvPhone(u.Username, inboxTel(info))
 	return d, nil
+}
+
+var viCollator = struct {
+	sync.Mutex
+	c *collate.Collator
+}{c: collate.New(language.Vietnamese)}
+
+// sortFacetsVI: xếp lựa chọn ô lọc theo thứ tự chữ cái tiếng Việt (A Ă Â B C D Đ E...).
+func sortFacetsVI(fs []Facet) {
+	viCollator.Lock() // Collator không an toàn khi dùng song song
+	defer viCollator.Unlock()
+	slices.SortStableFunc(fs, func(a, b Facet) int { return viCollator.c.CompareString(a.Label, b.Label) })
+}
+
+// regionFixes: giá trị users.region cần đổi -> mã tỉnh chuẩn. Đã là mã tỉnh: bỏ qua; không nhận ra tỉnh: giữ nguyên
+// (không xoá dữ liệu, admin chọn lại ở /ctvs).
+func regionFixes(values []string) (fix map[string]string, unknown []string) {
+	fix = map[string]string{}
+	for _, v := range values {
+		if province.ByCode(v) != nil {
+			continue
+		}
+		if code := province.Code(v); code != "" {
+			fix[v] = code
+		} else {
+			unknown = append(unknown, v)
+		}
+	}
+	return fix, unknown
+}
+
+func (s *userService) NormalizeRegions(ctx context.Context) (int, error) {
+	values, err := s.repo.RegionValues(ctx)
+	if err != nil {
+		return 0, err
+	}
+	fix, unknown := regionFixes(values)
+	n := 0
+	for from, to := range fix {
+		k, err := s.repo.RenameRegion(ctx, from, to)
+		if err != nil {
+			return n, err
+		}
+		n += int(k)
+	}
+	if len(unknown) > 0 {
+		log.Printf("khu vực CTV: %d giá trị không nhận ra tỉnh, giữ nguyên: %q", len(unknown), unknown)
+	}
+	return n, nil
 }

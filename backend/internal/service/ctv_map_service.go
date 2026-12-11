@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"slices"
 
 	"vuathau/backend/internal/model"
+	"vuathau/backend/internal/province"
 	"vuathau/backend/internal/repository"
 )
 
@@ -42,6 +44,9 @@ func (s *houseService) CTVMap(ctx context.Context, u *model.User) (*CTVMap, erro
 	since := s.now().AddDate(0, 0, -st.DupDays)
 	res := &CTVMap{Mine: []CTVMapPoint{}, DupDays: st.DupDays}
 	for _, p := range pts {
+		if !onVNMap(p.Lat, p.Lng, p.Approx, p.Address) { // ghim ngoài Việt Nam / sai tỉnh (map_vn.go)
+			continue
+		}
 		last := p.At
 		in, ok := idx[p.ID]
 		if ok {
@@ -53,6 +58,7 @@ func (s *houseService) CTVMap(ctx context.Context, u *model.User) (*CTVMap, erro
 	if res.Others, err = s.houses.OtherSites(ctx, u.ID, since); err != nil {
 		return nil, err
 	}
+	res.Others = slices.DeleteFunc(res.Others, func(o repository.OtherSite) bool { return !province.InVietnam(o.Lat, o.Lng) })
 	// mới / cần cập nhật: theo lần chụp gần nhất của cả công trình (giống bản đồ web)
 	for i := range res.Others {
 		if in, ok := idx[res.Others[i].ID]; ok {

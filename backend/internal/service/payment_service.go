@@ -23,7 +23,9 @@ import (
 type Accounting struct {
 	Ready   []model.PayRow `json:"ready"`
 	Waiting []model.PayRow `json:"waiting"`
-	Total   int64          `json:"total"`
+	// Total: tổng của CTV đủ điều kiện trả ngay (= Owed.ReadyAmount). Tổng chờ thanh toán của mọi CTV: Owed.Amount.
+	Total int64       `json:"total"`
+	Owed  OwedSummary `json:"owed"`
 }
 
 type PayItem struct {
@@ -39,6 +41,7 @@ type PayManyResult struct {
 
 type PayoutPage struct {
 	User        *model.User        `json:"user"`
+	Phone       string             `json:"phone"` // SĐT gọi được của CTV ("" nếu chưa có)
 	Bank        model.Bank         `json:"bank"`
 	Rows        []model.House      `json:"rows"`
 	Adjustments []model.Adjustment `json:"adjustments"`
@@ -63,29 +66,6 @@ type BatchList struct {
 	Truncated bool `json:"truncated"`
 	// Owed: hồ sơ đã duyệt chưa trả (chờ thanh toán), để trang Phiếu chi chỉ đường sang lập phiếu.
 	Owed OwedSummary `json:"owed"`
-}
-
-// OwedSummary: tổng đang chờ thanh toán (hồ sơ đã duyệt chưa vào phiếu chi, kèm thưởng/trừ).
-type OwedSummary struct {
-	Houses      int   `json:"houses"`       // số hồ sơ chờ thanh toán
-	Amount      int64 `json:"amount"`       // tổng tiền cần trả (mọi CTV)
-	CTVs        int   `json:"ctvs"`         // số CTV có tiền chờ
-	ReadyCTVs   int   `json:"ready_ctvs"`   // CTV đủ điều kiện trả ngay
-	ReadyAmount int64 `json:"ready_amount"` // tổng tiền của CTV đủ điều kiện
-}
-
-func owedSummary(ready, waiting []model.PayRow) OwedSummary {
-	o := OwedSummary{ReadyCTVs: len(ready), CTVs: len(ready) + len(waiting)}
-	for _, r := range ready {
-		o.Houses += r.HouseCount
-		o.Amount += r.Total
-		o.ReadyAmount += r.Total
-	}
-	for _, r := range waiting {
-		o.Houses += r.HouseCount
-		o.Amount += r.Total
-	}
-	return o
 }
 
 type BatchDetail struct {
@@ -280,35 +260,18 @@ func (s *paymentService) SaveSettings(ctx context.Context, by *model.User, n mod
 
 // ---------- Kế toán ----------
 
+// split: CTV đủ điều kiện trả ngay / chưa đủ, và tổng của nhóm đủ điều kiện (quy tắc chung: payQueue).
 func (s *paymentService) split(ctx context.Context) ([]model.PayRow, []model.PayRow, int64, error) {
-	st, err := s.settings.Get(ctx)
+	ready, waiting, err := payQueue(ctx, s.payments, s.settings)
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	rows, err := s.payments.Owed(ctx, 0)
-	if err != nil {
-		return nil, nil, 0, err
-	}
-	ready, waiting := []model.PayRow{}, []model.PayRow{}
-	var total int64
-	for _, r := range rows {
-		if r.HouseCount >= st.PayMin && r.Total > 0 {
-			ready = append(ready, r)
-			total += r.Total
-		} else {
-			waiting = append(waiting, r)
-		}
-	}
-	return ready, waiting, total, nil
+	return ready, waiting, owedSummary(ready, waiting).ReadyAmount, nil
 }
 
 func (s *paymentService) Accounting(ctx context.Context) (*Accounting, error) {
 	ready, waiting, total, err := s.split(ctx)
-	return &Accounting{Ready: ready, Waiting: waiting, Total: total}, err
-}
-
-func transferNote(username string, n int) string {
-	return fmt.Sprintf("VUATHAU NGHIEM THU %s %d HS", username, n)
+	return &Accounting{Ready: ready, Waiting: waiting, Total: total, Owed: owedSummary(ready, waiting)}, err
 }
 
 // Export: file chuyển khoản hàng loạt cho CTV đủ điều kiện (ids rỗng: tất cả). Trả nội dung, kiểu, tên file.
@@ -334,8 +297,8 @@ func (s *paymentService) Export(ctx context.Context, format string, ids []int64)
 		_ = w.Write([]string{"CTV", "SĐT", "Ngân hàng", "Số tài khoản", "Chủ tài khoản", "Số hồ sơ", "Số tiền", "Nội dung CK"})
 		for _, r := range rows {
 			b := BankParts(r.Bank)
-			_ = w.Write([]string{r.Name, r.Username, b.Name, b.No, b.Owner, fmt.Sprint(r.HouseCount), fmt.Sprint(r.Total),
-				transferNote(r.Username, r.HouseCount)})
+			_ = w.Write([]string{r.Name, r.Phone, b.Name, b.No, b.Owner, fmt.Sprint(r.HouseCount), fmt.Sprint(r.Total),
+				transferNote(r.Phone, r.CTVID, r.HouseCount)})
 		}
 		w.Flush()
 		return buf.Bytes(), "text/csv; charset=utf-8", "can-thanh-toan.csv", w.Error()
@@ -347,7 +310,7 @@ func (s *paymentService) Export(ctx context.Context, format string, ids []int64)
 		if owner == "" {
 			owner = r.Name
 		}
-		table = append(table, []any{k + 1, b.No, owner, b.Name, r.Total, transferNote(r.Username, r.HouseCount), r.Name, r.Username})
+		table = append(table, []any{k + 1, b.No, owner, b.Name, r.Total, transferNote(r.Phone, r.CTVID, r.HouseCount), r.Name, r.Phone})
 	}
 	data, err := xlsx.Build(table)
 	return data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -426,7 +389,12 @@ func (s *paymentService) Payout(ctx context.Context, ctvID int64) (*PayoutPage, 
 	for _, a := range p.Adjustments {
 		p.Total += a.Amount
 	}
-	p.Memo = transferNote(u.Username, len(p.Rows))
+	info, _, err := s.users.InboxInfo(ctx, ctvID)
+	if err != nil {
+		return nil, err
+	}
+	p.Phone = ctvPhone(u.Username, inboxTel(info))
+	p.Memo = transferNote(p.Phone, u.ID, len(p.Rows))
 	return p, nil
 }
 
@@ -463,6 +431,9 @@ func (s *paymentService) Batches(ctx context.Context) (*BatchList, error) {
 	if err != nil {
 		return nil, err
 	}
+	for i := range rows {
+		withBatchPhone(&rows[i])
+	}
 	res := &BatchList{Rows: rows, Limit: ListLimit}
 	if len(rows) > ListLimit {
 		res.Rows, res.Truncated = rows[:ListLimit], true
@@ -470,11 +441,9 @@ func (s *paymentService) Batches(ctx context.Context) (*BatchList, error) {
 	if res.TotalPaid, err = s.payments.TotalPaid(ctx); err != nil {
 		return nil, err
 	}
-	ready, waiting, _, err := s.split(ctx)
-	if err != nil {
+	if res.Owed, err = owedNow(ctx, s.payments, s.settings); err != nil {
 		return nil, err
 	}
-	res.Owed = owedSummary(ready, waiting)
 	return res, nil
 }
 
@@ -491,6 +460,7 @@ func (s *paymentService) batchOf(ctx context.Context, u *model.User, id int64) (
 	if u.Role == model.RoleCTV && (b.Status != model.BatchPaid || b.CTVID == nil || *b.CTVID != u.ID) {
 		return nil, notFound
 	}
+	withBatchPhone(b)
 	return b, nil
 }
 
@@ -500,7 +470,8 @@ func (s *paymentService) Batch(ctx context.Context, u *model.User, id int64) (*B
 		return nil, err
 	}
 	d := &BatchDetail{Batch: b, Logs: []model.Log{}}
-	f := repository.HouseFilter{BatchID: id}
+	// InBatch (batch_houses): phiếu đã huỷ vẫn liệt kê hồ sơ từng nằm trong phiếu (web đánh dấu "đã huỷ")
+	f := repository.HouseFilter{InBatch: id}
 	var onlyCTV int64
 	if u.Role == model.RoleCTV {
 		f.CTVID, onlyCTV = u.ID, u.ID
@@ -583,6 +554,9 @@ func (s *paymentService) UploadReceipt(ctx context.Context, by *model.User, id i
 	if err != nil {
 		return "", err
 	}
+	if b.Status != model.BatchPaid {
+		return "", errReceiptCanceled
+	}
 	if len(data) > MaxFileBytes {
 		return "", fail(ErrInvalidInput, "Chưa lưu: chỉ nhận ảnh JPG/PNG dưới 20MB (chụp hoặc chụp màn hình biên lai).")
 	}
@@ -601,6 +575,10 @@ func (s *paymentService) UploadReceipt(ctx context.Context, by *model.User, id i
 		return "", err
 	}
 	if err := s.payments.SetReceipt(ctx, id, name); err != nil {
+		s.files.DeleteReceipt(name)
+		if errors.Is(err, repository.ErrNotPayable) { // phiếu vừa bị huỷ giữa chừng
+			return "", errReceiptCanceled
+		}
 		return "", err
 	}
 	if b.Receipt != "" {
@@ -683,7 +661,20 @@ var flowGroupSQL = map[string]string{
 	"month": `to_char(l.at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM')`,
 }
 
-var flowActions = []string{ActSubmit, ActApprove, ActReturn, ActReject}
+// InboxNewPrefix: ghi chú ActInbox lúc tạo hồ sơ mới từ Messenger (inbox_sync.go, inbox_loose.go).
+// Các dòng ActInbox khác chỉ là sửa hồ sơ đã có (địa chỉ, tiền, gộp/gỡ ảnh), không tính là "gửi".
+const InboxNewPrefix = "Fanpage Messenger"
+
+// flowActions: thao tác đếm vào báo cáo luồng hồ sơ. Hồ sơ nhận từ Messenger tính là "gửi",
+// hồ sơ hệ thống tự từ chối vì trùng công trình tính là "từ chối" (mỗi hồ sơ 1 lần mỗi nhóm).
+var flowActions = []repository.FlowAction{
+	{Action: ActSubmit, Bucket: ActSubmit},
+	{Action: ActInbox, NotePrefix: InboxNewPrefix, Bucket: ActSubmit},
+	{Action: ActApprove, Bucket: ActApprove},
+	{Action: ActReturn, Bucket: ActReturn},
+	{Action: ActReject, Bucket: ActReject},
+	{Action: ActAutoDup, Bucket: ActReject},
+}
 
 // addFlow: cộng n hồ sơ của thao tác action vào f (thao tác khác bỏ qua).
 func addFlow(f *Flow, action string, n int) {
@@ -773,7 +764,7 @@ func (s *paymentService) Report(ctx context.Context, from, to, group string) (*R
 	if r.Periods, err = s.payments.Periods(ctx, groupSQL[group], f, t); err != nil {
 		return nil, err
 	}
-	if r.PerCTV, err = s.payments.PerCTV(ctx, f, t); err != nil {
+	if r.PerCTV, err = s.perCTV(ctx, f, t); err != nil {
 		return nil, err
 	}
 	flow, err := s.logs.Flow(ctx, flowActions, f, t)
@@ -813,7 +804,7 @@ func (s *paymentService) ReportExport(ctx context.Context, from, to string) ([]b
 	var sum int64
 	for _, l := range lines {
 		b := BankParts(l.Bank)
-		table = append(table, []any{l.At.In(VN).Format("2006-01-02 15:04"), fmt.Sprintf("#%d", l.BatchID), l.Name, l.Username,
+		table = append(table, []any{l.At.In(VN).Format("2006-01-02 15:04"), fmt.Sprintf("#%d", l.BatchID), l.Name, ctvPhone(l.Username, l.InboxTel),
 			b.Name, b.No, b.Owner, l.Item, l.Detail, l.Amount, l.Ref})
 		sum += l.Amount
 	}

@@ -22,7 +22,7 @@ func TestMapCountsMatchList(t *testing.T) {
 	h1 := e.newHouseP(t, a, 5, 5100, 10.80, "0901111111")
 	h2 := e.newHouseP(t, a, 5, 5200, 10.90, "0902222222")
 	h3 := e.newHouseP(t, a, 5, 5300, 11.00, "0903333333") // mất toạ độ: không có trên bản đồ
-	h4 := e.newHouseP(t, b, 5, 5400, 12.30, "0904444444")
+	h4 := e.newHouseP(t, b, 5, 5400, 11.60, "0904444444")
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := e.db.Exec(ctx, sql, args...); err != nil {

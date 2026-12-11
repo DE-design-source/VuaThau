@@ -7,7 +7,7 @@ import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
 import houseApi from '@/api/houseApi'
 import { cleanParams } from '@/api/axiosClient'
-import { DateRange, Filters, HouseTable, Kpi, PageHead, PageState, Pager, Select } from '@/components/ui'
+import { DateRange, Filters, HouseTable, Kpi, LoadErr, PageHead, PageState, Pager, Select } from '@/components/ui'
 import { money } from '@/utils/format'
 
 const FILTER_KEYS = ['status', 'q', 'ctv', 'province', 'from', 'to', 'page']
@@ -15,13 +15,15 @@ const FILTER_KEYS = ['status', 'q', 'ctv', 'province', 'from', 'to', 'page']
 export default function OverviewPage() {
   const [sp, setSp] = useSearchParams()
   const params = Object.fromEntries(FILTER_KEYS.map((k) => [k, sp.get(k) || '']))
-  const { data: d, err, busy, reload } = usePage(() => houseApi.list(params), [sp.toString()])
+  const { data: d, err, busy, stale, reload } = usePage(() => houseApi.list(params), [sp.toString()])
   const cfg = useCfg()
   const { role } = useAuth()
   const [dr, setDr, dirty] = useDraft({ q: params.q, province: params.province, from: params.from, to: params.to })
 
   if (!d) return <PageState err={err} retry={reload} />
-  const f = { ...params, ...(d.filter || {}) }
+  // URL là nguồn của bộ lọc. Bộ lọc máy chủ trả (đã chuẩn hoá) chỉ dùng khi dữ liệu ứng với URL hiện tại: đang tải /
+  // tải lỗi sau khi đổi bộ lọc thì dữ liệu là của bộ lọc cũ, không được đè lên URL (bấm chip lại về bộ lọc cũ).
+  const f = stale ? params : { ...params, ...(d.filter || {}) }
   const go = (chg) => {
     const next = cleanParams({ ...f, page: '', ...chg })
     if (Number(next.page) <= 1) delete next.page
@@ -33,7 +35,10 @@ export default function OverviewPage() {
 
   return (
     <section className="stack">
-      <PageHead title="Công trình" sub={`${d.ctv_total ?? 0} cộng tác viên · ${d.ready_ctvs ?? 0} CTV đủ điều kiện thanh toán`} />
+      <PageHead
+        title="Công trình"
+        sub={`${d.ctv_total ?? 0} cộng tác viên · Chờ thanh toán ${money(d.owed?.amount)} · ${d.owed?.ready_ctvs ?? d.ready_ctvs ?? 0} CTV đủ điều kiện trả ngay`}
+      />
 
       <div className="kpis">
         {statuses.map((s) => (
@@ -43,7 +48,13 @@ export default function OverviewPage() {
             value={d.counts?.[s] ?? 0}
             sub={s === 'tu_choi' ? 'không trả tiền' : money(d.amounts?.[s])}
             tone={cfg?.statuses?.[s]?.tone}
-            hint={s === 'tu_choi' ? 'Hồ sơ bị từ chối không được trả tiền cho CTV.' : undefined}
+            hint={
+              s === 'tu_choi'
+                ? 'Hồ sơ bị từ chối không được trả tiền cho CTV.'
+                : s === 'da_duyet'
+                  ? `Tiền các hồ sơ này (theo bộ lọc), chưa cộng thưởng/trừ. Tổng chờ thanh toán (mọi CTV còn tài khoản, đã cộng thưởng/trừ, giống trang Thanh toán và Phiếu chi): ${money(d.owed?.amount)}.`
+                  : undefined
+            }
           />
         ))}
       </div>
@@ -86,6 +97,7 @@ export default function OverviewPage() {
 
       {d.ctv_name && <p className="muted">Đang xem hồ sơ của CTV: {d.ctv_name}</p>}
       <div className="card">
+        <LoadErr err={err} busy={busy} retry={reload} />
         <p className="muted">{d.found} hồ sơ</p>
         <HouseTable rows={d.rows || []} pay={role === 'ketoan'} />
         <Pager page={d.page} pages={d.pages} onGo={(p) => go({ page: p })} />

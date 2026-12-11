@@ -359,7 +359,7 @@ func TestRegisterRoles(t *testing.T) {
 	if err := e.db.QueryRow(ctx, `SELECT kind, region, note FROM users WHERE username = $1`, td).Scan(&kind, &region, &note); err != nil {
 		t.Fatal(err)
 	}
-	if kind != "Tổ đội" || region != "TP. Hồ Chí Minh" || !strings.Contains(note, "Công ty: Tổ đội Tâm") || !strings.Contains(note, "Hạng mục: Nhà phố, Sửa chữa") {
+	if kind != "Tổ đội" || region != "VN79" || !strings.Contains(note, "Công ty: Tổ đội Tâm") || !strings.Contains(note, "Hạng mục: Nhà phố, Sửa chữa") {
 		t.Fatalf("tổ đội: %q %q %q", kind, region, note)
 	}
 
@@ -489,13 +489,18 @@ func TestRegisterNTPersonal(t *testing.T) {
 	if row["Tên công ty / Cá nhân"] != "Nguyễn Văn A" || !strings.Contains(note, "Theo dõi công trình") {
 		t.Fatalf("dòng Lark cá nhân: %+v", row)
 	}
-	// "Để sau": chưa có họ tên vẫn tạo được, tên tạm là SĐT; SĐT sai -> 400; doanh nghiệp vẫn bắt buộc tên công ty
+	// "Để sau": chưa có họ tên vẫn tạo được, tên và tên công ty để trống (không lấy SĐT in lên ảnh);
+	// SĐT sai -> 400; doanh nghiệp vẫn bắt buộc tên công ty
 	later := e.newPhone()
 	rr = e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", map[string]any{"phone": later, "kind": "ca_nhan"})
 	expectStatus(t, rr, http.StatusCreated)
 	decodeData(t, rr, &rg)
-	if rg.User.Name != later || rg.AccessToken == "" {
+	if rg.User.Name != "" || rg.AccessToken == "" || !strings.Contains(rg.Message, later) {
 		t.Fatalf("cá nhân để sau: %s", rr.Raw)
+	}
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/nt/home", rg.AccessToken, nil), &home)
+	if home.Profile.Company != "" {
+		t.Fatalf("cá nhân để sau: tên công ty phải trống, có %q", home.Profile.Company)
 	}
 	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", map[string]any{"phone": "123", "kind": "ca_nhan"}), http.StatusBadRequest)
 	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", map[string]any{"name": "B", "phone": e.newPhone()}), http.StatusBadRequest)

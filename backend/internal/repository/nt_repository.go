@@ -56,6 +56,10 @@ type NTProject struct {
 	HouseID    *int64 `json:"house_id"`
 	HousePhoto *int64 `json:"-"`                   // ảnh đầu của hồ sơ CTV (ảnh bìa khi dự án chưa có ảnh)
 	CoverURL   string `json:"cover_url,omitempty"` // link công khai ảnh HousePhoto (service điền)
+	// HouseRank: độ hợp làm ảnh đại diện của HousePhoto (như model.Photo.CoverRank: AI chấm x 10, chưa chấm <= 35)
+	HouseRank int `json:"-"`
+	// CoverPinned: Cover là ảnh dự án nhà thầu tự đăng (form Đăng dự án), không phải ảnh nhật ký
+	CoverPinned bool `json:"-"`
 }
 
 type NTLog struct {
@@ -177,16 +181,17 @@ const ntProjectSelect = `SELECT p.id, p.user_id, p.name, p.address, p.province, 
 	(SELECT MAX(l.taken_at) FROM nt_logs l WHERE l.project_id = p.id),
 	(SELECT m.id FROM nt_media m LEFT JOIN nt_logs l ON l.id = m.log_id WHERE m.project_id = p.id AND m.kind = 'photo'
 		ORDER BY (m.log_id IS NULL) DESC, CASE WHEN m.log_id IS NULL THEN m.id END ASC, l.taken_at DESC, m.id DESC LIMIT 1),
-	p.house_id,
-	(SELECT ph.id FROM photos ph WHERE ph.house_id = p.house_id
-		ORDER BY CASE WHEN ph.cover_at IS NOT NULL THEN ph.cover_score * 10 WHEN ph.is_site IS FALSE THEN 0
-			WHEN COALESCE(ph.phone_mask::text, '[]') <> '[]' THEN 25 ELSE 35 END DESC, ph.id LIMIT 1)
-	FROM nt_projects p`
+	p.house_id, hp.id, COALESCE(hp.rank, 0),
+	EXISTS (SELECT 1 FROM nt_media m WHERE m.project_id = p.id AND m.kind = 'photo' AND m.log_id IS NULL)
+	FROM nt_projects p
+	LEFT JOIN LATERAL (SELECT ph.id, CASE WHEN ph.cover_at IS NOT NULL THEN ph.cover_score * 10 WHEN ph.is_site IS FALSE THEN 0
+			WHEN COALESCE(ph.phone_mask::text, '[]') <> '[]' THEN 25 ELSE 35 END AS rank
+		FROM photos ph WHERE ph.house_id = p.house_id ORDER BY rank DESC, ph.id LIMIT 1) hp ON TRUE`
 
 func scanNTProject(row pgx.Row) (*NTProject, error) {
 	var p NTProject
 	err := row.Scan(&p.ID, &p.UserID, &p.Name, &p.Address, &p.Province, &p.Ward, &p.Street, &p.Kind, &p.Status, &p.Progress, &p.StartedOn, &p.FinishedOn, &p.Lat, &p.Lng,
-		&p.CreatedAt, &p.UpdatedAt, &p.Logs, &p.Photos, &p.Videos, &p.LastLog, &p.Cover, &p.HouseID, &p.HousePhoto)
+		&p.CreatedAt, &p.UpdatedAt, &p.Logs, &p.Photos, &p.Videos, &p.LastLog, &p.Cover, &p.HouseID, &p.HousePhoto, &p.HouseRank, &p.CoverPinned)
 	return &p, err
 }
 

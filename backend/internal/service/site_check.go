@@ -107,13 +107,13 @@ func (s *houseService) checkSite(ctx context.Context, hid int64, lat, lng *float
 			return s.hit(n, true, "AI so ảnh: "+res.Reason, ""), nil
 		case res != nil:
 			if warn == "" {
-				warn = fmt.Sprintf("Gần hồ sơ #%d%s, AI so ảnh thấy khác công trình: %s", n.c.ID, dist(n.m), res.Reason)
+				warn = fmt.Sprintf("Gần hồ sơ %s%s, AI so ảnh thấy khác công trình: %s", hsID(n.c.ID), dist(n.m), res.Reason)
 			}
 		case n.phone && n.m >= 0 && n.m <= radius: // không có AI: cùng chỗ + cùng nhà thầu là đủ chắc
 			return s.hit(n, true, "cùng chỗ và cùng SĐT nhà thầu", ""), nil
 		default:
 			if warn == "" {
-				warn = fmt.Sprintf("Gần hồ sơ #%d%s, có thể trùng công trình (chưa so ảnh)", n.c.ID, dist(n.m))
+				warn = fmt.Sprintf("Gần hồ sơ %s%s, có thể trùng công trình (chưa so ảnh)", hsID(n.c.ID), dist(n.m))
 			}
 		}
 	}
@@ -135,7 +135,7 @@ func dist(m float64) string {
 }
 
 func (s *houseService) hit(n siteCand, block bool, why, warn string) *SiteHit {
-	reason := fmt.Sprintf("Trùng công trình hồ sơ #%d: CTV %s đã gửi ngày %s%s, %s.", n.c.ID, n.c.CTVName,
+	reason := fmt.Sprintf("Trùng công trình hồ sơ %s: CTV %s đã gửi ngày %s%s, %s.", hsID(n.c.ID), n.c.CTVName,
 		n.c.SubmittedAt.In(VN).Format("02/01/2006"), dist(n.m), strings.TrimSuffix(why, "."))
 	return &SiteHit{Of: n.c, Meters: n.m, Block: block, Reason: truncate(reason, MaxReasonLen), Warn: warn}
 }
@@ -203,3 +203,6 @@ func (s *houseService) sameSite(ctx context.Context, cmp ai.Comparer, mine []mod
 	}
 	return r
 }
+
+// hsID: mã hồ sơ như web / app hiện ("HS-00977"), dùng trong câu cảnh báo trùng (trước ghi "#977", không khớp mã ở nơi khác).
+func hsID(id int64) string { return fmt.Sprintf("HS-%05d", id) }

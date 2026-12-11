@@ -29,12 +29,55 @@ const ICO = {
   customer: badgePin('KH', MK.kh, false, 16),
 }
 
+/** Ghim giọt nước nhỏ (cùng hình ghim công trình trên bản đồ): '' vàng, 'stale' xanh lá, 'dz' xanh dương, 'wait' chờ duyệt. */
+export function PinMark({ kind = '' }) {
+  return (
+    <svg className={`pin-mark ${kind}`} viewBox="0 0 32 42" width="14" height="19" aria-hidden="true">
+      <path d="M16 1.5C8.3 1.5 2 7.7 2 15.4 2 25.8 16 40.5 16 40.5S30 25.8 30 15.4C30 7.7 23.7 1.5 16 1.5z" fill="currentColor" />
+      <circle cx="16" cy="15.4" r="6.2" fill="#fff" />
+    </svg>
+  )
+}
+const PIN_KIND = { pending: '', shoot: 'stale', dezon: 'dz' }
+/** Biểu tượng 1 lớp: dùng chung bảng Lớp bản đồ và chú thích dưới hàng lọc (2 chỗ luôn khớp nhau). */
+function LayerIcon({ k }) {
+  if (ICO[k]) return <Ico html={ICO[k]} />
+  if (k in PIN_KIND) return <PinMark kind={PIN_KIND[k]} />
+  return <span className="lp-dot" style={{ '--c': LAYER_META[k].color }} />
+}
+// các lớp có ghim riêng, đúng thứ tự bảng Lớp bản đồ
+const LEGEND_KEYS = ['pending', 'shoot', 'dezon', 'ctvUpdate', 'ctvSales', 'customer']
+const WAIT_HINT = 'Hồ sơ CTV gửi, admin chưa duyệt: ghim viền nét đứt (thuộc lớp Chưa tới lúc chụp / Cần chụp)'
+
+/**
+ * Chú thích dưới hàng lọc (audit 12/2026): sinh từ cùng LAYER_META với bảng Lớp bản đồ, chỉ các lớp đang bật (kể cả ghim
+ * đỏ khách hàng, tím CTV kinh doanh). wait: đang có ghim hồ sơ chờ duyệt (kiểu ghim của lớp công trình, không phải lớp riêng).
+ */
+export function LayerLegend({ layers: L, wait = false }) {
+  const on = LEGEND_KEYS.filter((k) => L[k])
+  if (!on.length) return null
+  return (
+    <span className="ex-legend">
+      {on.map((k) => (
+        <span key={k} className="ex-key">
+          <LayerIcon k={k} /> {LAYER_META[k].label}
+        </span>
+      ))}
+      {wait && (L.pending || L.shoot) && (
+        <span className="ex-key" title={WAIT_HINT}>
+          <PinMark kind="wait" /> Chờ duyệt
+        </span>
+      )}
+    </span>
+  )
+}
+
 function Row({ k, on, count, onToggle }) {
   const m = LAYER_META[k]
   return (
     <label className={`lp-row ${on ? '' : 'off'}`}>
       <input type="checkbox" checked={on} onChange={onToggle} />
-      {ICO[k] ? <Ico html={ICO[k]} /> : <span className="lp-dot" style={{ '--c': m.color }} />}
+      <LayerIcon k={k} />
       <span className="lp-name">{m.label}</span>
       <span className="lp-n">{count}</span>
     </label>
@@ -89,6 +132,10 @@ export function LayerPanel({ layers: L, set, counts, foldKey = 0 }) {
             {P.map((k) => (
               <Row key={k} k={k} on={L[k]} count={counts[k]} onToggle={() => set({ [k]: !L[k] })} />
             ))}
+            {/* chờ duyệt: kiểu ghim của 2 lớp trên, không bật / tắt riêng (chú thích dưới hàng lọc ghi giống vậy) */}
+            <div className="lp-note" title={WAIT_HINT}>
+              <PinMark kind="wait" /> Chờ duyệt: ghim viền nét đứt
+            </div>
           </div>
           <div className="lp-group">
             <div className="lp-ghead">

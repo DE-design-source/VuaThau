@@ -12,6 +12,7 @@ export {
   Empty,
   HouseTable,
   Kpi,
+  LoadErr,
   PageHead,
   PageState,
   Pager,

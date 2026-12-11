@@ -206,7 +206,7 @@ func (s *houseService) AdminAddVideos(ctx context.Context, by *model.User, id in
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.settings.Get(ctx)
+	st, err := s.priceSettings(ctx, h) // giá lúc gửi duyệt
 	if err != nil {
 		return nil, err
 	}

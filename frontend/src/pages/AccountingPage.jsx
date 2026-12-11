@@ -46,9 +46,14 @@ export default function AccountingPage() {
     <section className="stack">
       <PageHead title="Thanh toán cho cộng tác viên" sub={`CTV có từ ${cfg?.pay_min ?? 5} hồ sơ đã duyệt thì được trả gộp mọi hồ sơ đang chờ, kèm thưởng/trừ.`} />
       <div className="kpis">
-        <Kpi label="CTV đủ điều kiện" value={ready.length} tone="ok" />
-        <Kpi label="Tổng cần trả" value={money(d.total)} tone="ok" />
-        <Kpi label="CTV chưa đủ hồ sơ" value={(d.waiting || []).length} tone="wait" />
+        <Kpi
+          label="Chờ thanh toán"
+          value={money(d.owed?.amount)}
+          sub={`${d.owed?.houses ?? 0} hồ sơ · ${d.owed?.ctvs ?? 0} CTV`}
+          hint="Mọi hồ sơ đã duyệt chưa trả của CTV còn tài khoản, đã cộng thưởng/trừ. Cùng số với trang Công trình và Phiếu chi."
+        />
+        <Kpi label="Đủ điều kiện trả ngay" value={money(d.total)} sub={`${ready.length} CTV`} tone="ok" hint={`Đủ ${cfg?.pay_min ?? 5} hồ sơ đã duyệt và tổng tiền lớn hơn 0đ.`} />
+        <Kpi label="CTV chưa đủ điều kiện" value={(d.waiting || []).length} tone="wait" hint="Chưa đủ số hồ sơ, hoặc tổng tiền (sau thưởng/trừ) chưa lớn hơn 0đ." />
       </div>
 
       <div className="card stack">
@@ -81,7 +86,7 @@ export default function AccountingPage() {
 
       {(d.waiting || []).length > 0 && (
         <div className="card stack">
-          <h2>Chưa đủ hồ sơ</h2>
+          <h2>Chưa đủ điều kiện</h2>
           <p className="muted">Cần trả sớm: bấm Trả ngoại lệ và ghi lý do.</p>
           <Table rows={d.waiting} min={cfg?.pay_min ?? 5} waiting />
         </div>
@@ -122,7 +127,7 @@ function Table({ rows, selectable, sel, toggle, all, setAll, waiting, min }) {
                   <Link to={`/payouts/${r.ctv_id}`}>
                     <strong className="ctv-name">{r.name}</strong>
                   </Link>
-                  <small className="muted d-block">{r.username}</small>
+                  <small className="muted d-block">{r.phone || 'Chưa có SĐT'}</small>
                 </td>
                 <td>{b.owner ? `${b.name} · ${b.no} · ${b.owner}` : r.bank || <span className="text-bad">Chưa có tài khoản</span>}</td>
                 <td className="num">{r.house_count}</td>

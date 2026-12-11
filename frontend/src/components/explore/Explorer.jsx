@@ -9,7 +9,7 @@ import useFullscreen from '@/hooks/useFullscreen'
 import { Icon, Select } from '@/components/ui'
 import { ctvTip, cusTip, dezonCard } from '@/utils/siteTip'
 import { distM, distText, hsId, isStale as stale } from '@/utils/format'
-import { CtvList, CustomerList, FilterBar, LayerPanel, Pill } from './layers'
+import { CtvList, CustomerList, FilterBar, LayerLegend, LayerPanel, PinMark, Pill } from './layers'
 import { NO_CUS_FILTER, NO_P_FILTER, NO_V_FILTER, P_AGES, P_SORTS, V_SORTS, ctvKey, ctvProvinces, cusMatch, ctvVisible, facet, fold, ntName, pMatch, sortCtvs, sortCustomers, sortProjects, useLayers, vMatch } from '@/utils/mapLayers'
 
 const PAGE = 24
@@ -24,15 +24,6 @@ function qHit(q, xs, phone) {
   return digits.length >= 4 && (phone || '').replace(/\D/g, '').includes(digits)
 }
 
-/** Ghim nhỏ trong chú thích (cùng hình với ghim trên bản đồ): '' vàng, 'stale' xanh lá, 'dz' xanh dương. */
-function PinMark({ kind = '' }) {
-  return (
-    <svg className={`pin-mark ${kind}`} viewBox="0 0 32 42" width="14" height="19" aria-hidden="true">
-      <path d="M16 1.5C8.3 1.5 2 7.7 2 15.4 2 25.8 16 40.5 16 40.5S30 25.8 30 15.4C30 7.7 23.7 1.5 16 1.5z" fill="currentColor" />
-      <circle cx="16" cy="15.4" r="6.2" fill="#fff" />
-    </svg>
-  )
-}
 
 /**
  * points; provinces; staleDays
@@ -172,6 +163,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   const rows = near
     ? items.filter((it) => dist.get(it.key) <= near.radius).sort((a, b) => dist.get(a.key) - dist.get(b.key))
     : sortProjects(items, pf.sort)
+  const dzRows = rows.filter((it) => it.d).length // số trên tab Công trình gồm cả công trình Dezon: ghi rõ ở tab + dòng chia
   const provName = Object.fromEntries((provinces || []).map((p) => [p.code, p.name]))
   const stageOpts = useMemo(() => facet(every, (p) => (p.stage || '').trim(), 'Chưa rõ giai đoạn'), [every])
   const ctvOpts = useMemo(
@@ -240,7 +232,14 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
         <section className="ex-list">
           {layered && (
             <div className="ex-tabs" role="tablist">
-              <button type="button" role="tab" aria-selected={tab === 'projects'} className={tab === 'projects' ? 'on' : ''} onClick={() => setTab('projects')}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'projects'}
+                className={tab === 'projects' ? 'on' : ''}
+                onClick={() => setTab('projects')}
+                title={dzRows ? `${rows.length - dzRows} công trình CTV chụp + ${dzRows} công trình Dezon` : undefined}
+              >
                 Công trình <span>{rows.length}</span>
               </button>
               <button type="button" role="tab" aria-selected={tab === 'ctv'} className={tab === 'ctv' ? 'on' : ''} onClick={() => setTab('ctv')}>
@@ -346,20 +345,30 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
               {!busy && noPos.length > 0 && <small className="muted">{noPos.length} công trình chưa có vị trí nên không có ghim trên bản đồ.</small>}
             </div>
           )}
-          <div className="ex-head">
-            <h2 className="ex-head-sub">
-              {!layered && `${rows.length} công trình `}
-              {busy && <span className="muted ex-busy">đang tải…</span>}
-              {near && (
-                <span className="ex-near">
-                  trong {distText(near.radius)} quanh <b>{near.name.split(',')[0]}</b>
-                  <button type="button" onClick={() => search.current?.clear()}>
-                    Bỏ lọc vị trí ✕
-                  </button>
-                </span>
-              )}
-            </h2>
-            {ageColors ? (
+          <div className={`ex-head ${layered ? 'ex-head-tight' : ''}`}>
+            {/* trang có lớp: số đã có trên tab, h2 trống thì bỏ hẳn (không để khoảng trống giữa hàng lọc và chú thích) */}
+            {(!layered || busy || near || dzRows > 0) && (
+              <h2 className="ex-head-sub">
+                {!layered && `${rows.length} công trình `}
+                {layered && dzRows > 0 && (
+                  <span className="muted ex-busy">
+                    {rows.length - dzRows} công trình CTV chụp + {dzRows} Dezon{' '}
+                  </span>
+                )}
+                {busy && <span className="muted ex-busy">đang tải…</span>}
+                {near && (
+                  <span className="ex-near">
+                    trong {distText(near.radius)} quanh <b>{near.name.split(',')[0]}</b>
+                    <button type="button" onClick={() => search.current?.clear()}>
+                      Bỏ lọc vị trí ✕
+                    </button>
+                  </span>
+                )}
+              </h2>
+            )}
+            {layered ? (
+              <LayerLegend layers={layers} wait={points.some((p) => p.status === 'cho_duyet')} />
+            ) : ageColors ? (
               <span className="ex-legend">
                 <span className="ex-key">
                   <PinMark /> Trong vòng {staleDays} ngày

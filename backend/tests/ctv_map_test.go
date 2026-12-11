@@ -16,7 +16,7 @@ func TestCTVMap(t *testing.T) {
 	a := e.register(t, "CTV A")
 	b := e.register(t, "Người Khác Bí Mật")
 	ha := e.newHouseP(t, a, 5, 5100, 10.80, "0901 111 222")
-	e.newHouseP(t, b, 5, 5200, 12.30, "0988 777 666")
+	e.newHouseP(t, b, 5, 5200, 11.80, "0988 777 666")
 
 	r := e.do(t, http.MethodGet, "/api/v1/ctv/map", a.AccessToken, nil)
 	expectStatus(t, r, http.StatusOK)
@@ -25,7 +25,7 @@ func TestCTVMap(t *testing.T) {
 	if len(m.Mine) != 1 || m.Mine[0].ID != ha || m.Mine[0].Status != model.StatusPending || m.Mine[0].Address == "" || !m.Mine[0].Recent || !m.Mine[0].VIP {
 		t.Fatalf("mine: %s", r.Raw)
 	}
-	if len(m.Others) != 1 || m.Others[0].Lat != 12.30 || !m.Others[0].Recent || m.DupDays != 30 {
+	if len(m.Others) != 1 || m.Others[0].Lat != 11.80 || !m.Others[0].Recent || m.DupDays != 30 {
 		t.Fatalf("others: %s", r.Raw)
 	}
 	// Không lộ gì của CTV B ngoài toạ độ

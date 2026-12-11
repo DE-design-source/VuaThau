@@ -135,15 +135,32 @@ export function agoLabel(s) {
 const UP_WORDS = new Set(['TNHH', 'MTV', 'CP', 'CTCP', 'TM', 'DV', 'XD', 'SX', 'XNK', 'ĐT', 'KT', 'TK', 'KTS', 'PCCC', 'TP', 'HCM', 'HN', 'VN', 'JSC', 'LTD', 'DNTN', 'HTX', 'TMDV', 'TMXD', 'XDTM', 'DVTM', 'SXTM', 'TMSX', 'ĐTXD', 'XDDD', 'KTXD', 'NT', 'MEP', 'ICT', 'ID', 'IT'])
 const noVowel = (w) => !/[aeiouy]/i.test(w.normalize('NFD').replace(/\p{M}/gu, ''))
 
+/** Tên lặp nguyên văn ("Công Ty XD Hồng Phát Công Ty XD Hồng Phát") -> 1 lần (audit 12/2026; máy chủ cũng gộp như vậy). */
+const collapseRepeat = (t) => {
+  let w = t.split(' ')
+  while (w.length >= 2 && w.length % 2 === 0) {
+    const h = w.length / 2
+    if (w.slice(0, h).join(' ').toLocaleLowerCase('vi') !== w.slice(h).join(' ').toLocaleLowerCase('vi')) break
+    w = w.slice(0, h)
+  }
+  return w.join(' ')
+}
+
 /**
  * Tên nhà thầu / công ty để hiển thị (quy tắc đã thống nhất: viết hoa chữ cái đầu mỗi chữ, góp ý #64).
  * "CÔNG TY XÂY DỰNG AN CƯ VIỆT" -> "Công Ty Xây Dựng An Cư Việt", "Xây Dựng Tư Nhân PHÚ QUÍ" -> "Xây Dựng Tư Nhân Phú Quí",
  * "công ty tnhh xd hùng phát" -> "Công Ty TNHH XD Hùng Phát" (viết tắt giữ hoa, "Cty" -> "Công Ty").
  * Chỉ đổi cách hiển thị, không đổi dữ liệu gốc. Tên không có chữ cái (chỉ là SĐT) trả nguyên.
  */
+const TAX_ID =
+  /[\s,;\-–(]*(?<!\p{L})(?:MSDN|MSND|MSKD|MST|MSTDN|MSDT|Mã\s*số\s*thuế|Mã\s*số\s*DN|Mã\s*số\s*doanh\s*nghiệp)(?!\p{L})\s*[:.]?\s*\d[\d\s.-]*\)?/giu
+
 export const displayCompanyName = (s) => {
-  const t = String(s ?? '').normalize('NFC').trim().replace(/\s+/g, ' ')
+  let t = collapseRepeat(String(s ?? '').normalize('NFC').trim().replace(/\s+/g, ' '))
   if (!/\p{L}/u.test(t)) return t
+  // Bỏ mã số thuế / doanh nghiệp dính trong tên ("MSDN 3703029336"), giống app.
+  const stripped = t.replace(TAX_ID, '').replace(/[\s,;:\-–(]+$/u, '').trim()
+  if (/\p{L}/u.test(stripped)) t = stripped
   return t
     .replace(/[\p{L}\p{M}]+/gu, (w) => {
       const up = w.toLocaleUpperCase('vi')

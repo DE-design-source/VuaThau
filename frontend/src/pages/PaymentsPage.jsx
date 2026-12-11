@@ -18,7 +18,7 @@ export default function PaymentsPage() {
   const waitingLink = '/houses?status=da_duyet'
   const sub = `Tổng đã chi: ${money(d.total_paid)}` + (d.truncated ? ` · hiện ${d.limit || rows.length} phiếu gần nhất` : '')
   const owedText = owed.houses
-    ? `${owed.houses} hồ sơ đã duyệt đang chờ thanh toán, tổng ${money(owed.amount)} (${owed.ctvs} CTV, ${owed.ready_ctvs || 0} CTV đủ điều kiện trả ngay).`
+    ? `Chờ thanh toán ${money(owed.amount)}: ${owed.houses} hồ sơ đã duyệt của ${owed.ctvs} CTV, đã cộng thưởng/trừ. Đủ điều kiện trả ngay: ${owed.ready_ctvs || 0} CTV, ${money(owed.ready_amount)}.`
     : ''
 
   return (

@@ -5,11 +5,12 @@ const houseApi = {
   list: ({ status, q, ctv, province, from, to, page } = {}) =>
     axiosClient.get('/houses', { params: cleanParams({ status, q, ctv, province, from, to, page }) }),
 
-  /** { house, photos, logs, steps, checklist, todo, bad_fields, issues, ai_fields, valid, pay, editable, queue_left } */
-  get: (id) => axiosClient.get(`/houses/${id}`),
+  /** { house, photos, logs, steps, checklist, todo, bad_fields, issues, ai_fields, valid, pay, editable, queue_left, queue_next }
+   *  order: desc (duyệt lần lượt theo hàng chờ mới nhất trước) | asc: thứ tự tính queue_next */
+  get: (id, { order } = {}) => axiosClient.get(`/houses/${id}`, { params: cleanParams({ order }) }),
 
-  /** Admin: action duyet | tra_lai | tu_choi -> { message, next_id, left } */
-  review: (id, { action, reason = '' }) => axiosClient.post(`/houses/${id}/review`, { action, reason }),
+  /** Admin: action duyet | tra_lai | tu_choi -> { message, next_id, left }; order như get (next_id theo thứ tự đang duyệt) */
+  review: (id, { action, reason = '', order }) => axiosClient.post(`/houses/${id}/review`, { action, reason, order }),
 
   /** Admin: đưa về chờ duyệt -> { message } */
   undo: (id) => axiosClient.post(`/houses/${id}/undo`),

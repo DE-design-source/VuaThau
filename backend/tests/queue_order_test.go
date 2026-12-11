@@ -111,3 +111,61 @@ func TestQueuePaged(t *testing.T) {
 		}
 	}
 }
+
+// Duyệt lần lượt theo hàng chờ mặc định (mới nhất trước, audit 11/12/2026 slide 16): web gửi order=desc, hồ sơ kế tiếp
+// là hồ sơ cũ hơn kế tiếp (không nhảy về hồ sơ cũ nhất); "còn N hồ sơ" không kể hồ sơ đang mở.
+func TestQueueNextNewestFirst(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	admin := e.staff(t, model.RoleAdmin)
+	ctv := e.register(t, "CTV hàng chờ mới trước")
+	a := e.newHouse(t, ctv, 5, 9630, 10.21) // 18/11
+	b := e.newHouse(t, ctv, 5, 9640, 10.23) // 19/11 (mới nhất)
+	c := e.newHouse(t, ctv, 5, 9650, 10.25) // 17/11 (cũ nhất)
+	ctx := context.Background()
+	for id, day := range map[int64]string{a: "2026-11-18 10:00", b: "2026-11-19 10:00", c: "2026-11-17 10:00"} {
+		if _, err := e.db.Exec(ctx, `UPDATE houses SET created_at = $2::timestamptz WHERE id = $1`, id, day+"+07"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var d struct {
+		QueueLeft int    `json:"queue_left"`
+		QueueNext *int64 `json:"queue_next"`
+	}
+	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d?order=desc", b), admin.AccessToken, nil), &d)
+	if d.QueueLeft != 2 || d.QueueNext == nil || *d.QueueNext != a {
+		t.Fatalf("mở b (desc): còn %d, kế tiếp %v (muốn 2, %d)", d.QueueLeft, d.QueueNext, a)
+	}
+	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d", b), admin.AccessToken, nil), &d)
+	if d.QueueLeft != 2 || d.QueueNext == nil || *d.QueueNext != c {
+		t.Fatalf("mở b (cũ trước, vòng lại): còn %d, kế tiếp %v (muốn 2, %d)", d.QueueLeft, d.QueueNext, c)
+	}
+	var res struct {
+		NextID *int64 `json:"next_id"`
+		Left   int    `json:"left"`
+	}
+	review := func(id int64) {
+		t.Helper()
+		r := e.do(t, http.MethodPost, fmt.Sprintf("/api/v1/houses/%d/review", id), admin.AccessToken, map[string]string{"action": "duyet", "order": "desc"})
+		expectStatus(t, r, http.StatusOK)
+		res.NextID = nil
+		decodeData(t, r, &res)
+	}
+	// b (19/11) -> a (18/11) -> c (17/11) -> hết
+	review(b)
+	if res.NextID == nil || *res.NextID != a || res.Left != 2 {
+		t.Fatalf("sau b: %v còn %d", res.NextID, res.Left)
+	}
+	review(a)
+	if res.NextID == nil || *res.NextID != c || res.Left != 1 {
+		t.Fatalf("sau a: %v còn %d", res.NextID, res.Left)
+	}
+	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d?order=desc", c), admin.AccessToken, nil), &d)
+	if d.QueueLeft != 0 || d.QueueNext != nil {
+		t.Fatalf("mở c (hồ sơ cuối): còn %d, kế tiếp %v", d.QueueLeft, d.QueueNext)
+	}
+	review(c)
+	if res.NextID != nil || res.Left != 0 {
+		t.Fatalf("sau c: %v còn %d", res.NextID, res.Left)
+	}
+}

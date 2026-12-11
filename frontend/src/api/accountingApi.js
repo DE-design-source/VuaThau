@@ -1,8 +1,9 @@
 import axiosClient, { getBlob, postForm } from './axiosClient'
 
 const accountingApi = {
-  /** Tin Messenger có thể báo đã trả tiền (chỉ đọc): { rows: [{ctv_id, name, ..., messages}], truncated } */
-  messenger: (from) => axiosClient.get('/accounting/messenger', { params: { from }, timeout: 60_000 }),
+  /** Tin Messenger có thể báo đã trả tiền (chỉ đọc): { rows: [{ctv_id, name, messenger_name, ..., messages}], ctvs, truncated }.
+   *  fresh: đọc lại từ UniInbox (máy chủ giữ tin đã đọc vài phút). */
+  messenger: (from, fresh) => axiosClient.get('/accounting/messenger', { params: { from, fresh: fresh ? 1 : undefined }, timeout: 60_000 }),
 
   /** { ready: [PayRow], waiting: [PayRow], total } */
   overview: () => axiosClient.get('/accounting'),

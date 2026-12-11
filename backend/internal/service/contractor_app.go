@@ -49,14 +49,12 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 	if personal && !ValidPhone(phone) {
 		return "", fail(ErrInvalidInput, "Số điện thoại chưa đúng (10 số).")
 	}
-	// Cá nhân bấm "Để sau" ở màn thông tin: chưa có họ tên thì tạm lấy SĐT, sửa lại trong Cài đặt.
-	if personal && name == "" {
-		name = phone
-	}
+	// Cá nhân bấm "Để sau" ở màn thông tin: chưa có họ tên thì để trống (không lấy SĐT làm tên / tên công ty in
+	// lên ảnh); app nhắc thêm tên ở Trang chủ, sửa trong Hồ sơ.
 	if personal && company == "" {
 		company = name
 	}
-	if !ValidPhone(phone) || name == "" || company == "" {
+	if !ValidPhone(phone) || (!personal && (name == "" || company == "")) {
 		return "", fail(ErrInvalidInput, "Cần họ tên, số điện thoại đúng (10 số) và tên công ty.")
 	}
 	if s.users != nil {
@@ -77,7 +75,7 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 		}
 	}
 	addr := province.Join(truncate(in.Street, 200), ward, prov)
-	kind, note := "Công ty", "Đăng ký trong app. Địa chỉ: "+addr
+	kind, note := appKind(company), "Đăng ký trong app. Địa chỉ: "+addr // app không hỏi loại hình: "Công ty" chỉ khi tên có dạng công ty
 	if personal {
 		needs := []string{}
 		for _, n := range in.Needs {
@@ -110,7 +108,11 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 	}
 	s.pushLark(ntLarkInfo{Phone: phone, Company: company, Contact: name, Province: prov, Address: addr, Categories: cats})
 	if personal {
-		return fmt.Sprintf("Đã tạo tài khoản cá nhân cho %s. Chào mừng bạn đến với Vua Thầu!", name), nil
+		who := name
+		if who == "" {
+			who = phone
+		}
+		return fmt.Sprintf("Đã tạo tài khoản cá nhân cho %s. Chào mừng bạn đến với Vua Thầu!", who), nil
 	}
 	return fmt.Sprintf("Đã tạo tài khoản nhà thầu %s. Chào mừng bạn đến với Vua Thầu!", company), nil
 }

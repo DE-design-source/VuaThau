@@ -11,6 +11,27 @@ import { STAFF_PASSWORD_HINT, staffPasswordOk } from '@/utils/password'
 
 const EMPTY = { login: '', name: '', role: 'ketoan', password: '' }
 
+/** Ô mật khẩu mới: che ký tự, nút Hiện / Ẩn; autocomplete new-password (trình duyệt không tự điền mật khẩu đã lưu). */
+function PasswordField({ value, onChange, placeholder, ariaLabel }) {
+  const [show, setShow] = useState(false)
+  return (
+    <span className="pw-field">
+      <input
+        className="input"
+        type={show ? 'text' : 'password'}
+        autoComplete="new-password"
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        value={value}
+        onChange={onChange}
+      />
+      <button type="button" className="link-button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>
+        {show ? 'Ẩn' : 'Hiện'}
+      </button>
+    </span>
+  )
+}
+
 export default function StaffPage() {
   const { data: d, err, reload } = usePage(() => adminApi.staff())
   const [act, busy] = useAct(reload)
@@ -31,6 +52,7 @@ export default function StaffPage() {
                 <th>Họ tên</th>
                 <th>Đăng nhập</th>
                 <th>Vai trò</th>
+                <th>Trạng thái</th>
                 <th>Mật khẩu mới</th>
                 <th />
               </tr>
@@ -39,15 +61,16 @@ export default function StaffPage() {
               {(d.rows || []).map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <strong>{r.name}</strong> {r.locked ? <Pill tone="bad">Đã khoá</Pill> : null}
+                    <strong>{r.name}</strong>
                   </td>
                   <td>{r.username}</td>
                   <td>{ROLE_LABEL[r.role] || r.role}</td>
+                  <td className="nowrap">{r.locked ? <Pill tone="bad">Đã khoá</Pill> : <Pill tone="ok">Đang hoạt động</Pill>}</td>
                   <td>
                     <div className="row-wrap">
-                      <input
-                        className="input"
+                      <PasswordField
                         placeholder={STAFF_PASSWORD_HINT}
+                        ariaLabel={`Mật khẩu mới cho ${r.name}`}
                         value={pwFor[r.id] || ''}
                         onChange={(e) => setPwFor({ ...pwFor, [r.id]: e.target.value })}
                       />
@@ -114,7 +137,7 @@ export default function StaffPage() {
           </label>
           <label className="field">
             <span>Mật khẩu ({STAFF_PASSWORD_HINT})</span>
-            <input className="input" type="text" value={f.password} onChange={set('password')} autoComplete="new-password" />
+            <PasswordField value={f.password} onChange={set('password')} />
           </label>
         </div>
         <Button type="submit" loading={busy === 'add'} disabled={!f.login || !f.name || !staffPasswordOk(f.password)}>

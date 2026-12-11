@@ -35,7 +35,7 @@ export default function PayPage() {
 
   return (
     <section className="stack">
-      <PageHead title={`Thanh toán cho ${ctv.name}`} sub={`${ctv.username} · ${rows.length} hồ sơ đã duyệt`}>
+      <PageHead title={`Thanh toán cho ${ctv.name}`} sub={`${d.phone || 'Chưa có SĐT'} · ${rows.length} hồ sơ đã duyệt`}>
         <Link className="btn btn-secondary" to={`/ctvs/${ctv.id}`}>
           Hồ sơ CTV
         </Link>

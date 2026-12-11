@@ -11,7 +11,13 @@ import { saveBlob } from '@/utils/download'
 
 // [khoá, nhãn ô số, tông, giải thích khi rê chuột, tên cột ngắn]
 const FLOW = [
-  ['submitted', 'CTV gửi duyệt', 'wait', 'Số hồ sơ CTV bấm Gửi duyệt trong khoảng này (mỗi hồ sơ tính 1 lần, kể cả gửi lại sau khi sửa).', 'Gửi'],
+  [
+    'submitted',
+    'CTV gửi duyệt',
+    'wait',
+    'Số hồ sơ CTV gửi trong khoảng này: bấm Gửi duyệt trên app hoặc gửi qua Messenger (fanpage). Mỗi hồ sơ tính 1 lần, kể cả gửi lại sau khi sửa.',
+    'Gửi',
+  ],
   [
     'approved',
     'Admin duyệt',
@@ -24,7 +30,7 @@ const FLOW = [
     'rejected',
     'Từ chối',
     'bad',
-    'Số hồ sơ bị từ chối trong khoảng này, tính theo ngày từ chối (gồm cả hồ sơ gửi từ trước và hồ sơ hệ thống tự từ chối vì trùng). Hồ sơ từ chối không được trả tiền.',
+    'Số hồ sơ bị từ chối trong khoảng này, tính theo ngày từ chối: admin từ chối và hệ thống tự từ chối vì trùng công trình (cả hồ sơ gửi từ trước khoảng này). Hồ sơ từ chối không được trả tiền.',
     'Từ chối',
   ],
 ]
@@ -34,34 +40,54 @@ const MAX_FLOW_CTV = 30
 /** Bảng số hồ sơ theo luồng duyệt (dùng khi khoảng này chưa chi khoản nào). */
 function FlowTable({ head, rows, cell }) {
   return (
-    <table className="table">
-      <thead>
-        <tr>
-          <th>{head}</th>
-          {FLOW.map(([k, , , hint, short]) => (
-            <th key={k} className="num" title={hint}>
-              {short}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.key ?? r.ctv_id ?? r.name}>
-            <td>{cell(r)}</td>
-            {FLOW.map(([k]) => (
-              <td key={k} className="num">
-                {r[k] || 0}
-              </td>
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>{head}</th>
+            {FLOW.map(([k, , , hint, short]) => (
+              <th key={k} className="num" title={hint}>
+                {short}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key ?? r.ctv_id ?? r.name}>
+              <td>{cell(r)}</td>
+              {FLOW.map(([k]) => (
+                <td key={k} className="num">
+                  {r[k] || 0}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
 const GROUP = { day: 'Ngày', week: 'Tuần', month: 'Tháng' }
+
+const dm = (t) => `${String(t.getUTCDate()).padStart(2, '0')}/${String(t.getUTCMonth() + 1).padStart(2, '0')}`
+
+/** Nhãn nhóm thời gian từ khoá của API: "2026-12-11" → "11/12/2026", "2026-W50" → "Tuần 50 (07/12 – 13/12/2026)", "2026-12" → "Tháng 12/2026". */
+function periodLabel(key = '') {
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key)
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`
+  m = /^(\d{4})-W(\d{2})$/.exec(key)
+  if (m) {
+    const jan4 = new Date(Date.UTC(+m[1], 0, 4))
+    const mon = new Date(jan4.getTime() - (((jan4.getUTCDay() + 6) % 7) - (+m[2] - 1) * 7) * 864e5)
+    const sun = new Date(mon.getTime() + 6 * 864e5)
+    return `Tuần ${+m[2]} (${dm(mon)} – ${dm(sun)}/${sun.getUTCFullYear()})`
+  }
+  m = /^(\d{4})-(\d{2})$/.exec(key)
+  if (m) return `Tháng ${m[2]}/${m[1]}`
+  return key
+}
 
 export default function ReportPage() {
   const [sp, setSp] = useSearchParams()
@@ -75,7 +101,8 @@ export default function ReportPage() {
   const ctvCell = (c) => (
     <>
       {c.ctv_id ? <Link to={`/ctvs/${c.ctv_id}`}>{c.name}</Link> : c.name || 'Không rõ CTV'}
-      <small className="muted d-block">{c.username}</small>
+      {/* SĐT thật (máy chủ gửi phone); dòng chưa có phone: không hiện mã đăng nhập "mess_..." của CTV Messenger */}
+      <small className="muted d-block">{c.phone ?? (c.username?.startsWith('mess_') ? '' : c.username)}</small>
     </>
   )
   const go = (chg) => {
@@ -108,7 +135,7 @@ export default function ReportPage() {
         {busy && <span className="muted">Đang tải…</span>}
       </div>
 
-      <div className="kpis">
+      <div className="kpis kpis-4">
         <Kpi label="Đã chi" value={money(d.total)} tone="done" hint="Tổng tiền các phiếu chi đã chi xong, tạo trong khoảng này." />
         <Kpi label="Số lần chi" value={d.batches ?? 0} hint="Số phiếu chi đã chi xong trong khoảng này." />
         <Kpi label="Hồ sơ được trả" value={d.houses ?? 0} hint="Số hồ sơ nằm trong các phiếu chi đã chi trong khoảng này." />
@@ -119,39 +146,42 @@ export default function ReportPage() {
       </div>
       <p className="muted">
         Số hồ sơ gửi / duyệt / trả lại / từ chối tính theo ngày thao tác, không theo ngày CTV gửi: hồ sơ gửi trước khoảng này mà
-        duyệt trong khoảng này vẫn được đếm ở ô Admin duyệt.
+        duyệt trong khoảng này vẫn được đếm ở ô Admin duyệt. Hồ sơ gửi qua Messenger tính vào ô CTV gửi duyệt, hồ sơ hệ thống tự từ chối
+        vì trùng tính vào ô Từ chối.
       </p>
 
       <div className="grid-2">
         <div className="card stack">
           <h2>Theo {groupWord}</h2>
           {d.periods?.length ? (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{GROUP[group] || 'Ngày'}</th>
-                  <th className="num">Lần chi</th>
-                  <th className="num">CTV</th>
-                  <th className="num">Hồ sơ</th>
-                  <th className="num">Tiền</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.periods.map((p) => (
-                  <tr key={p.key}>
-                    <td>{p.key}</td>
-                    <td className="num">{p.batches}</td>
-                    <td className="num">{p.ctvs}</td>
-                    <td className="num">{p.houses}</td>
-                    <td className="num">{money(p.total)}</td>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{GROUP[group] || 'Ngày'}</th>
+                    <th className="num">Lần chi</th>
+                    <th className="num">CTV</th>
+                    <th className="num">Hồ sơ</th>
+                    <th className="num">Tiền</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {d.periods.map((p) => (
+                    <tr key={p.key}>
+                      <td>{periodLabel(p.key)}</td>
+                      <td className="num">{p.batches}</td>
+                      <td className="num">{p.ctvs}</td>
+                      <td className="num">{p.houses}</td>
+                      <td className="num">{money(p.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : flowPeriods.length ? (
             <>
               <p className="muted">Chưa chi khoản nào trong khoảng này. Số hồ sơ theo {groupWord}:</p>
-              <FlowTable head={GROUP[group] || 'Ngày'} rows={flowPeriods} cell={(p) => p.key} />
+              <FlowTable head={GROUP[group] || 'Ngày'} rows={flowPeriods} cell={(p) => periodLabel(p.key)} />
             </>
           ) : (
             <Empty title="Chưa chi khoản nào, chưa có hồ sơ gửi hay duyệt trong khoảng này" />
@@ -160,26 +190,28 @@ export default function ReportPage() {
         <div className="card stack">
           <h2>Theo cộng tác viên</h2>
           {d.per_ctv?.length ? (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>CTV</th>
-                  <th className="num">Lần</th>
-                  <th className="num">Hồ sơ</th>
-                  <th className="num">Tiền</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.per_ctv.map((c) => (
-                  <tr key={c.ctv_id ?? c.name}>
-                    <td>{ctvCell(c)}</td>
-                    <td className="num">{c.batches}</td>
-                    <td className="num">{c.houses}</td>
-                    <td className="num">{money(c.total)}</td>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>CTV</th>
+                    <th className="num">Lần</th>
+                    <th className="num">Hồ sơ</th>
+                    <th className="num">Tiền</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {d.per_ctv.map((c) => (
+                    <tr key={c.ctv_id ?? c.name}>
+                      <td>{ctvCell(c)}</td>
+                      <td className="num">{c.batches}</td>
+                      <td className="num">{c.houses}</td>
+                      <td className="num">{money(c.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : flowCTVs.length ? (
             <>
               <p className="muted">Chưa chi khoản nào trong khoảng này. Số hồ sơ của từng CTV:</p>

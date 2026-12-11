@@ -168,6 +168,7 @@ function PhoneCell({ r }) {
   )
 }
 
+const VI = new Intl.Collator('vi')
 const REGION_HINT = { cong_trinh: 'Tự tính: tỉnh CTV chụp nhiều công trình nhất', dia_chi: 'Tự tính: đoán theo địa chỉ', admin: 'Admin chọn' }
 const REGION_SUB = { cong_trinh: 'tự tính', dia_chi: 'theo địa chỉ' }
 
@@ -185,6 +186,7 @@ function RegionCell({ r, provName, provOpts, admin, act, busy }) {
       <span className="muted">—</span>
     )
   }
+  // nguồn (tự tính / theo địa chỉ) ghi 1 lần trong ô chọn, không lặp thêm dòng nhỏ bên dưới (audit 12/2026)
   const auto = src === 'admin' ? 'Tự tính' : r.region ? `${name} (${REGION_SUB[src] || 'tự tính'})` : 'Chưa rõ'
   return (
     <span title={REGION_HINT[src]}>
@@ -196,7 +198,6 @@ function RegionCell({ r, provName, provOpts, admin, act, busy }) {
         disabled={busy === `reg${r.id}`}
         onChange={(v) => v !== (src === 'admin' ? r.region : '') && act(`reg${r.id}`, () => ctvApi.setRegion(r.id, v))}
       />
-      {src !== 'admin' && REGION_SUB[src] && <small className="muted d-block">{REGION_SUB[src]}</small>}
     </span>
   )
 }
@@ -214,7 +215,8 @@ export default function CtvListPage() {
   const rows = d.rows || []
   const facets = d.facets || {}
   const provName = Object.fromEntries((cfg?.provinces || []).map((p) => [p.code, p.name]))
-  const provOpts = (cfg?.provinces || []).map((p) => ({ value: p.code, label: p.name })).sort((a, b) => a.label.localeCompare(b.label, 'vi'))
+  // ô sửa khu vực: chỉ 34 tỉnh chuẩn (theo mã), xếp theo chữ cái tiếng Việt
+  const provOpts = (cfg?.provinces || []).map((p) => ({ value: p.code, label: p.name })).sort((a, b) => VI.compare(a.label, b.label))
   // đổi bộ lọc: về trang 1
   const go = (patch) => {
     const next = { ...cur, page: '', ...patch }
@@ -222,7 +224,8 @@ export default function CtvListPage() {
   }
   const opts = (list = [], all = 'Tất cả') => [{ value: '', label: all }, ...list.map((x) => ({ value: x.value, label: `${x.label} (${x.count})` }))]
   const selects = [
-    { key: 'region', label: 'Khu vực', options: opts(facets.regions, 'Mọi khu vực') },
+    // tỉnh theo chữ cái tiếng Việt (Đ sau D), "Chưa rõ khu vực" (value "-") luôn cuối
+    { key: 'region', label: 'Khu vực', options: opts([...(facets.regions || [])].sort((a, b) => (a.value === '-') - (b.value === '-') || VI.compare(a.label, b.label)), 'Mọi khu vực') },
     { key: 'kind', label: 'Chức năng', options: opts(facets.kinds, 'Mọi chức năng') },
     { key: 'bank', label: 'Tài khoản NH', options: BANK_OPTS },
     // Tích cực: từ 10 công trình trong 30 ngày; Đã đăng ký: còn lại (đăng ký qua Messenger / form tuyển, có SĐT)
@@ -240,7 +243,11 @@ export default function CtvListPage() {
 
   return (
     <section className="stack">
-      <PageHead title="Cộng tác viên" sub={`${d.found} người${filtered ? ' theo bộ lọc' : ''}. CTV tự đăng ký trên app, hoặc admin tạo tài khoản ở đây.`}>
+      {/* tài khoản CTV đã tự xoá vẫn hiện ở đây (còn hồ sơ, tiền) nhưng trang Công trình / Bản đồ không đếm: ghi rõ để 2 số khớp */}
+      <PageHead
+        title="Cộng tác viên"
+        sub={`${d.found} người${filtered ? ' theo bộ lọc' : facets.deleted ? ` (${d.found - facets.deleted} đang dùng + ${facets.deleted} đã xoá tài khoản)` : ''}. CTV tự đăng ký trên app, hoặc admin tạo tài khoản ở đây.`}
+      >
         {role === 'admin' && !adding && (
           <Button onClick={() => setAdding(true)}>
             <Icon name="plus" size={16} /> Tạo tài khoản CTV

@@ -3,11 +3,14 @@ package service
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -44,25 +47,48 @@ type MessengerMsg struct {
 }
 
 type MessengerCTV struct {
-	CTVID    int64          `json:"ctv_id"` // 0: người này chưa có tài khoản CTV trên hệ thống
-	Name     string         `json:"name"`
-	Phone    string         `json:"phone"`
-	Waiting  int            `json:"waiting"`  // hồ sơ chờ duyệt
-	Approved int            `json:"approved"` // hồ sơ chờ thanh toán
-	Paid     int            `json:"paid"`     // hồ sơ hệ thống đã ghi đã thanh toán
-	Owed     int64          `json:"owed"`     // tiền hệ thống còn nợ
-	Tags     []string       `json:"tags"`
-	Notes    string         `json:"notes"`
-	Sure     int            `json:"sure"` // số tin mức chắc
-	LastAt   time.Time      `json:"last_at"`
-	Messages []MessengerMsg `json:"messages"`
+	CTVID int64 `json:"ctv_id"` // 0: người này chưa có tài khoản CTV trên hệ thống
+	// Name: tên CTV trên app (có tài khoản), không thì tên Messenger. MessengerName: tên Messenger khi khác tên app.
+	Name          string         `json:"name"`
+	MessengerName string         `json:"messenger_name,omitempty"`
+	Phone         string         `json:"phone"`
+	Waiting       int            `json:"waiting"`  // hồ sơ chờ duyệt
+	Approved      int            `json:"approved"` // hồ sơ chờ thanh toán
+	Paid          int            `json:"paid"`     // hồ sơ hệ thống đã ghi đã thanh toán
+	Owed          int64          `json:"owed"`     // tiền hệ thống còn nợ
+	Tags          []string       `json:"tags"`
+	Notes         string         `json:"notes"`
+	Sure          int            `json:"sure"` // số tin mức chắc
+	LastAt        time.Time      `json:"last_at"`
+	Messages      []MessengerMsg `json:"messages"`
 }
 
 type MessengerPaidData struct {
 	From      string         `json:"from"`
 	Rows      []MessengerCTV `json:"rows"`
 	Truncated bool           `json:"truncated"` // quá nhiều tin: chỉ đọc tới mức tối đa
+	CTVs      int            `json:"ctvs"`      // số dòng đã có tài khoản CTV (còn lại: liên hệ Messenger chưa có tài khoản)
 }
+
+// Tin + nhãn / ghi chú đọc từ UniInbox là phần chậm (hàng chục lượt gọi API): giữ ít phút để mở lại trang, đổi bộ lọc
+// không phải chờ. Số hồ sơ, tiền nợ (DB) vẫn đọc mới mỗi lần. Nút Tải lại (fresh) bỏ qua bộ nhớ này.
+const (
+	messengerTTL      = 3 * time.Minute
+	messengerParallel = 4   // số lượt gọi nhãn / ghi chú UniInbox chạy cùng lúc
+	messengerChunk    = 200 // số liên hệ mỗi lượt
+)
+
+type messengerFetch struct {
+	at        time.Time
+	msgs      []inbox.PaymentMessage
+	infos     map[string]inbox.ContactInfo
+	truncated bool
+}
+
+var (
+	messengerMu    sync.Mutex
+	messengerCache = map[string]messengerFetch{} // khoá: service + mốc từ ngày
+)
 
 func (s *houseService) paymentSource() (inbox.PaymentSource, error) {
 	if s.inbox != nil {
@@ -74,36 +100,36 @@ func (s *houseService) paymentSource() (inbox.PaymentSource, error) {
 }
 
 // MessengerPaid: tin từ ngày from (mặc định 90 ngày trước), gom theo CTV, CTV có tin chắc nhất đứng trước.
-func (s *houseService) MessengerPaid(ctx context.Context, from string) (*MessengerPaidData, error) {
+// fresh: đọc lại từ UniInbox, bỏ qua tin đã đọc trong vài phút qua.
+func (s *houseService) MessengerPaid(ctx context.Context, from string, fresh bool) (*MessengerPaidData, error) {
 	src, err := s.paymentSource()
 	if err != nil {
 		return nil, err
 	}
-	since := s.now().AddDate(0, 0, -90)
+	since := *dayStart(s.now().In(VN).AddDate(0, 0, -90).Format("2006-01-02")) // đầu ngày: khoá bộ nhớ không đổi trong ngày
 	if t := dayStart(from); t != nil {
 		since = *t
 	}
 	res := &MessengerPaidData{From: since.In(VN).Format("2006-01-02"), Rows: []MessengerCTV{}}
-	msgs := []inbox.PaymentMessage{}
-	var at time.Time
-	id := ""
-	for {
-		page, err := src.PaymentMessages(ctx, since, at, id, messengerPageSize)
-		if err != nil {
-			log.Printf("đối chiếu Messenger: %v", err)
-			return nil, fail(ErrUnavailable, "Chưa đọc được tin nhắn Messenger, thử lại sau ít phút.")
+	key := fmt.Sprintf("%p|%s", s, res.From)
+	messengerMu.Lock()
+	got, hit := messengerCache[key]
+	messengerMu.Unlock()
+	if !hit || fresh || s.now().Sub(got.at) > messengerTTL {
+		if got, err = s.fetchMessenger(ctx, src, since); err != nil {
+			return nil, err
 		}
-		msgs = append(msgs, page...)
-		if len(page) < messengerPageSize {
-			break
+		messengerMu.Lock()
+		for k, v := range messengerCache {
+			if s.now().Sub(v.at) > messengerTTL {
+				delete(messengerCache, k)
+			}
 		}
-		if len(msgs) >= messengerMaxMsgs {
-			res.Truncated = true
-			break
-		}
-		at, id = page[len(page)-1].SentAt, page[len(page)-1].ID
+		messengerCache[key] = got
+		messengerMu.Unlock()
 	}
-	if len(msgs) == 0 {
+	res.Truncated = got.truncated
+	if len(got.msgs) == 0 {
 		return res, nil
 	}
 
@@ -124,13 +150,15 @@ func (s *houseService) MessengerPaid(ctx context.Context, from string) (*Messeng
 		owed[p.CTVID] = p.Total
 	}
 	by := map[string]*MessengerCTV{}
-	contacts := []string{}
-	for _, m := range msgs {
+	ids := []int64{}
+	for _, m := range got.msgs {
 		c := by[m.Contact.ID]
 		if c == nil {
 			c = &MessengerCTV{CTVID: ctvOf[m.Contact.ID], Name: m.Contact.Name, Phone: m.Contact.Phone, Tags: []string{}, Messages: []MessengerMsg{}}
 			by[m.Contact.ID] = c
-			contacts = append(contacts, m.Contact.ID)
+			if c.CTVID > 0 {
+				ids = append(ids, c.CTVID)
+			}
 		}
 		msg := MessengerMsg{ID: m.ID, At: m.SentAt, Agent: m.Agent, Text: m.Text, Level: paidLevel(m.Text, m.Agent),
 			Amounts: paidAmounts(m.Text), Images: []string{}}
@@ -145,19 +173,23 @@ func (s *houseService) MessengerPaid(ctx context.Context, from string) (*Messeng
 		}
 		c.Messages = append(c.Messages, msg)
 	}
-	infos, err := s.inbox.src.Contacts(ctx, contacts)
+	// 1 câu truy vấn cho mọi CTV (trước: 1 câu mỗi CTV)
+	sums, err := s.houses.CTVSummaries(ctx, ids)
 	if err != nil {
-		log.Printf("đối chiếu Messenger: nhãn, ghi chú: %v", err) // thiếu nhãn / ghi chú vẫn xem được tin
+		return nil, err
 	}
 	for k, c := range by {
-		if ci, ok := infos[k]; ok {
+		if ci, ok := got.infos[k]; ok {
 			c.Tags, c.Notes = ci.Tags, ci.Notes
+			if c.Name == "" {
+				c.Name = ci.Name
+			}
 		}
 		if c.CTVID > 0 {
-			n, err := s.houses.CTVStatusCounts(ctx, c.CTVID)
-			if err != nil {
-				return nil, err
-			}
+			res.CTVs++
+			sum := sums[c.CTVID]
+			c.Name, c.MessengerName = ctvDisplayName(sum.Name, c.Name)
+			n := sum.Counts
 			c.Waiting, c.Approved, c.Paid, c.Owed = n["cho_duyet"], n["da_duyet"], n["da_chi"], owed[c.CTVID]
 		}
 		slices.SortFunc(c.Messages, func(a, b MessengerMsg) int { return b.At.Compare(a.At) })
@@ -167,6 +199,72 @@ func (s *houseService) MessengerPaid(ctx context.Context, from string) (*Messeng
 		return cmp.Or(cmp.Compare(min(b.Sure, 1), min(a.Sure, 1)), b.LastAt.Compare(a.LastAt), cmp.Compare(a.Name, b.Name))
 	})
 	return res, nil
+}
+
+// ctvDisplayName: tên chính là tên CTV trên app; tên Messenger chỉ trả kèm khi khác (bỏ dấu, hoa thường).
+func ctvDisplayName(app, messenger string) (string, string) {
+	app, messenger = strings.TrimSpace(app), strings.TrimSpace(messenger)
+	if app == "" {
+		return messenger, ""
+	}
+	if foldVN(app) == foldVN(messenger) {
+		return app, ""
+	}
+	return app, messenger
+}
+
+// fetchMessenger: đọc tin từ UniInbox (theo trang, tuần tự vì phân trang theo con trỏ) rồi nhãn / ghi chú
+// của các liên hệ (chia nhóm, chạy song song).
+func (s *houseService) fetchMessenger(ctx context.Context, src inbox.PaymentSource, since time.Time) (messengerFetch, error) {
+	out := messengerFetch{at: s.now(), msgs: []inbox.PaymentMessage{}, infos: map[string]inbox.ContactInfo{}}
+	var at time.Time
+	id := ""
+	for {
+		page, err := src.PaymentMessages(ctx, since, at, id, messengerPageSize)
+		if err != nil {
+			log.Printf("đối chiếu Messenger: %v", err)
+			return out, fail(ErrUnavailable, "Chưa đọc được tin nhắn Messenger, thử lại sau ít phút.")
+		}
+		out.msgs = append(out.msgs, page...)
+		if len(page) < messengerPageSize {
+			break
+		}
+		if len(out.msgs) >= messengerMaxMsgs {
+			out.truncated = true
+			break
+		}
+		at, id = page[len(page)-1].SentAt, page[len(page)-1].ID
+	}
+	seen := map[string]bool{}
+	contacts := []string{}
+	for _, m := range out.msgs {
+		if !seen[m.Contact.ID] {
+			seen[m.Contact.ID] = true
+			contacts = append(contacts, m.Contact.ID)
+		}
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, messengerParallel)
+	for len(contacts) > 0 {
+		chunk := contacts[:min(messengerChunk, len(contacts))]
+		contacts = contacts[len(chunk):]
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			infos, err := s.inbox.src.Contacts(ctx, chunk)
+			if err != nil {
+				log.Printf("đối chiếu Messenger: nhãn, ghi chú: %v", err) // thiếu nhãn / ghi chú vẫn xem được tin
+				return
+			}
+			mu.Lock()
+			maps.Copy(out.infos, infos)
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return out, nil
 }
 
 // MessengerPaidImage: ảnh trong tin (UniInbox chỉ mở file của fanpage CTV). Chỉ trả ảnh.

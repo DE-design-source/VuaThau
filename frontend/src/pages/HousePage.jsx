@@ -1,10 +1,10 @@
 // 1 hồ sơ (/houses/:id) cho admin, kế toán, theo thiết kế 18/11/2026 (kiểu trang chi tiết Airbnb):
-//   trái: mã + trạng thái + AI verified, địa chỉ, giai đoạn; ảnh khảm (1 lớn + 4 nhỏ, xem tất cả); nhật ký công trình 8 bước;
+//   trái: mã + trạng thái + ảnh đạt (AI đã kiểm tra: chỉ hồ sơ AI đã đọc), địa chỉ, giai đoạn; ảnh khảm (1 lớn + 4 nhỏ, xem tất cả); nhật ký công trình 8 bước;
 //         tiền hồ sơ, chuyển khoản cho CTV, tiến trình duyệt; lịch sử.
 //   phải: nút Trả lại / Từ chối / Duyệt hồ sơ (+ hồ sơ kế tiếp) hoặc Hoàn tác; thông tin công trình (sửa được); bản đồ.
 // Admin: duyệt / trả lại / từ chối, hoàn tác, sửa thông tin, tách ảnh công trình khác (chatbot gộp nhầm) ra hồ sơ mới. Admin + kế toán: sửa tiền hồ sơ đã duyệt.
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
@@ -35,14 +35,17 @@ function groupIssues(issues) {
 
 export default function HousePage() {
   const { id } = useParams()
-  const { data: d, err, reload } = usePage(() => houseApi.get(id), [id])
+  const [sp] = useSearchParams()
+  // Thứ tự duyệt lần lượt theo hàng chờ: ?order=asc (cũ nhất trước), mặc định như hàng chờ (mới nhất trước)
+  const order = sp.get('order') === 'asc' ? 'asc' : 'desc'
+  const { data: d, err, reload } = usePage(() => houseApi.get(id, { order }), [id, order])
   if (!d) return <PageState err={err} retry={reload} />
   // Vừa sang hồ sơ khác (duyệt lần lượt): chờ dữ liệu hồ sơ mới
   if (String(d.house?.id) !== String(id)) return <PageState err={err} retry={reload} />
-  return <House key={`${id}-${d.house.status}`} id={id} d={d} reload={reload} />
+  return <House key={`${id}-${d.house.status}`} id={id} d={d} reload={reload} order={order} />
 }
 
-function House({ id, d, reload }) {
+function House({ id, d, reload, order }) {
   const { role } = useAuth()
   const cfg = useCfg()
   const [act, busy] = useAct(reload)
@@ -57,6 +60,10 @@ function House({ id, d, reload }) {
   const bank = bankParts(h.ctv_bank)
   const stages = cfg?.stages || []
   const amount = h.status === 'nhap' || h.status === 'tra_lai' ? d.pay : h.amount
+  const rejected = h.status === 'tu_choi' // từ chối: không trả tiền, như danh sách hồ sơ (0đ, số gốc gạch ngang)
+  // AI chỉ đọc ảnh hồ sơ nộp qua app (Messenger: không qua AI)
+  const aiChecked = h.ai_state === 'xong'
+  const allValid = d.valid === ps.length && ps.length > 0
 
   return (
     <section className="hp">
@@ -70,10 +77,14 @@ function House({ id, d, reload }) {
                   Mã số <b>{hsId(h.id)}</b>
                 </span>
                 <StatusBadge status={h.status} />
-                <span className={`hp-ai ${d.valid === ps.length && ps.length ? '' : 'warn'}`}>
-                  <i>{d.valid === ps.length && ps.length ? '✓' : '!'}</i>
-                  <span>AI verified</span>
-                  <em />
+                <span className={`hp-ai ${allValid ? '' : 'warn'}`}>
+                  <i>{allValid ? '✓' : '!'}</i>
+                  {aiChecked && (
+                    <>
+                      <span>AI đã kiểm tra</span>
+                      <em />
+                    </>
+                  )}
                   <span>
                     <b>
                       {d.valid}/{ps.length}
@@ -124,7 +135,7 @@ function House({ id, d, reload }) {
               {h.dup_of && (
                 <>
                   {' '}
-                  <Link to={`/houses/${h.dup_of}`}>Xem hồ sơ #{h.dup_of} đã chụp trước</Link>
+                  <Link to={`/houses/${h.dup_of}`}>Xem hồ sơ {hsId(h.dup_of)} đã chụp trước</Link>
                   {admin && '. AI nhầm thì bấm Hoàn tác để đưa về chờ duyệt.'}
                 </>
               )}
@@ -166,9 +177,15 @@ function House({ id, d, reload }) {
           <div className="hp-card">
             <div className="hp-money">
               <div className="hp-price">
-                <b>{money(amount)}</b>
+                <b>{money(rejected ? 0 : amount)}</b>
                 <span>tiền hồ sơ</span>
-                {(d.videos || []).length > 0 && d.video_bonus > 0 && amount > 0 && <small className="muted">gồm thưởng video {money(d.video_bonus)}</small>}
+                {rejected ? (
+                  <small className="muted">
+                    {amount > 0 && <s>{money(amount)}</s>} Hồ sơ từ chối không được tính tiền
+                  </small>
+                ) : (
+                  (d.videos || []).length > 0 && d.video_bonus > 0 && amount > 0 && <small className="muted">gồm thưởng video {money(d.video_bonus)}</small>
+                )}
               </div>
               <div className="hp-box hp-box-2">
                 <div>
@@ -248,7 +265,7 @@ function House({ id, d, reload }) {
         {/* ---------------- cột phải ---------------- */}
         <div className="hp-right">
           <div className="hp-actions">
-            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} reasons={cfg?.reasons || REASONS} />}
+            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} />}
             {admin && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
               <div className="hp-done">
                 <div>
@@ -355,7 +372,7 @@ function Split({ id, ps, videos, act, busy }) {
           Tách hồ sơ
         </Button>
         <small className="muted">Hồ sơ có ảnh của công trình khác (chatbot gộp nhầm)? Tách ra hồ sơ mới.</small>
-        {made && <Link to={`/houses/${made}`}>Mở hồ sơ vừa tách #{made}</Link>}
+        {made && <Link to={`/houses/${made}`}>Mở hồ sơ vừa tách {hsId(made)}</Link>}
       </div>
     )
   return (
@@ -684,13 +701,14 @@ function AIRead({ v, use }) {
   )
 }
 
-function Review({ id, act, busy, left, reasons }) {
+function Review({ id, act, busy, left, next, order, reasons }) {
   const [mode, setMode] = useState('') // '' | tra_lai | tu_choi
   const [reason, setReason] = useState('')
-  // Duyệt xong sang hồ sơ chờ duyệt kế tiếp (next_id), hết thì về hàng chờ
+  // Duyệt xong sang hồ sơ chờ duyệt kế tiếp theo đúng thứ tự đang duyệt ở hàng chờ (next_id), hết thì về hàng chờ
+  const to = (nid) => `/houses/${nid}${order === 'asc' ? '?order=asc' : ''}`
   const send = (action) =>
-    act(action, () => houseApi.review(id, { action, reason: action === 'duyet' ? '' : reason }), {
-      go: (data) => (data.next_id ? `/houses/${data.next_id}` : '/queue'),
+    act(action, () => houseApi.review(id, { action, reason: action === 'duyet' ? '' : reason, order }), {
+      go: (data) => (data.next_id ? to(data.next_id) : '/queue'),
     })
   return (
     <div className="hp-review">
@@ -705,9 +723,9 @@ function Review({ id, act, busy, left, reasons }) {
           Duyệt hồ sơ
         </Button>
         <div className="hp-next">
-          <small>Còn {left} hồ sơ chờ duyệt</small>
-          <Link to="/queue">
-            Hồ sơ kế tiếp
+          <small>{left > 0 ? `Còn ${left} hồ sơ chờ duyệt khác` : 'Hồ sơ chờ duyệt cuối cùng'}</small>
+          <Link to={next ? to(next) : '/queue'}>
+            {next ? 'Hồ sơ kế tiếp' : 'Về hàng chờ'}
             <svg width="12" height="12" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true">
               <path d="M12 4l12 12-12 12" />
             </svg>

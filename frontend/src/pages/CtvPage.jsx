@@ -2,20 +2,22 @@
 // khu vực, chức năng, ghi chú (admin sửa, kế toán chỉ xem); SĐT đăng nhập (admin nhập khi CTV Messenger chưa có SĐT);
 // toàn bộ thông tin CTV bên Messenger (đồng bộ mỗi lượt đọc Messenger).
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import useCfg from '@/hooks/useCfg'
 import ctvApi from '@/api/ctvApi'
 import userApi from '@/api/userApi'
-import { Button, HouseTable, Kpi, PageHead, PageState, Pill, Select } from '@/components/ui'
+import { Button, HouseTable, Kpi, LoadErr, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
 import { money, vnDate, vnTime } from '@/utils/format'
 import AdjustBox from './parts/AdjustBox'
 
 export default function CtvPage() {
   const { id } = useParams()
-  const { data: d, err, reload } = usePage(() => ctvApi.get(id), [id])
+  const [sp, setSp] = useSearchParams()
+  const page = Math.max(1, Number(sp.get('page')) || 1)
+  const { data: d, err, busy: loading, reload } = usePage(() => ctvApi.get(id, page), [id, page])
   const { role } = useAuth()
   const [act, busy] = useAct(reload)
   if (!d) return <PageState err={err} retry={reload} />
@@ -25,7 +27,7 @@ export default function CtvPage() {
 
   return (
     <section className="stack">
-      <PageHead title={ctv.name} sub={`${ctv.username}${ctv.email ? ` · Google: ${ctv.email}` : ''} · tham gia ${vnDate(ctv.created_at)}`}>
+      <PageHead title={ctv.name} sub={`${d.phone || 'Chưa có SĐT'}${ctv.email ? ` · Google: ${ctv.email}` : ''} · tham gia ${vnDate(ctv.created_at)}`}>
         {ctv.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
         {deleted && <Pill>CTV đã tự xoá tài khoản</Pill>}
         <Link className="btn btn-secondary" to={`/houses?ctv=${ctv.id}`}>
@@ -94,8 +96,19 @@ export default function CtvPage() {
       </div>
 
       <div className="card stack">
-        <h2>Hồ sơ ({d.rows?.length || 0})</h2>
+        <h2>Hồ sơ ({d.found ?? d.rows?.length ?? 0})</h2>
+        <LoadErr err={err} busy={loading} retry={reload} />
         <HouseTable rows={d.rows || []} showCtv={false} pay={role === 'ketoan'} />
+        <Pager
+          page={d.page || page}
+          pages={d.pages || 1}
+          onGo={(p) => {
+            const next = new URLSearchParams(sp)
+            if (p > 1) next.set('page', String(p))
+            else next.delete('page')
+            setSp(next)
+          }}
+        />
       </div>
     </section>
   )

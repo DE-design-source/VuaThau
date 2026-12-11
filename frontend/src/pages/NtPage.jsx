@@ -8,16 +8,17 @@ import { Button, PageHead, PageState, Pill } from '@/components/ui'
 import { displayCompanyName, vnDate, vnTime } from '@/utils/format'
 
 const EMPTY = { phone: '', name: '', company: '' }
-// SĐT như máy chủ nhận (ValidPhone): 0 + 9..10 số, "+84" / "84" đổi về 0
+// SĐT di động như máy chủ nhận (ValidMobile): đúng 10 số, bắt đầu bằng 0; "+84" / "84" đổi về 0
 const phoneDigits = (s) => {
   const d = String(s || '').replace(/\D/g, '')
   return d.startsWith('84') && d.length === 11 ? '0' + d.slice(2) : d
 }
+const MOBILE = /^0\d{9}$/
 /** Lỗi từng ô của form Thêm nhà thầu (góp ý #69: nói rõ thiếu gì thay vì khoá nút im lặng). */
 const checkNT = (f) => {
   const d = phoneDigits(f.phone)
   return {
-    phone: !d ? 'Nhập số điện thoại nhà thầu dùng để đăng nhập app.' : !/^0\d{9,10}$/.test(d) ? 'Số điện thoại chưa đúng: cần 10 số, bắt đầu bằng 0.' : '',
+    phone: !d ? 'Nhập số điện thoại nhà thầu dùng để đăng nhập app.' : !MOBILE.test(d) ? 'Số điện thoại chưa đúng: cần 10 số, bắt đầu bằng 0.' : '',
     name: f.name.trim() ? '' : 'Nhập tên người liên hệ.',
     company: '',
   }
@@ -90,37 +91,39 @@ export default function NtPage() {
       </form>
       <div className="card">
         {rows.length ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Nhà thầu</th>
-                <th>Số điện thoại</th>
-                <th>SĐT phụ</th>
-                <th className="num">Dự án</th>
-                <th className="num">Nhật ký</th>
-                <th>Cập nhật gần nhất</th>
-                <th>Tạo lúc</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <strong>{displayCompanyName(r.company) || r.name}</strong> {r.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
-                    {r.company && <small className="muted d-block">{r.name}</small>}
-                  </td>
-                  <td className="nowrap">{r.phone}</td>
-                  <td>
-                    <AltPhones row={r} act={act} busy={busy} />
-                  </td>
-                  <td className="num">{r.projects}</td>
-                  <td className="num">{r.logs}</td>
-                  <td className="nowrap">{r.last_log ? vnTime(r.last_log) : <span className="muted">Chưa có</span>}</td>
-                  <td className="muted nowrap">{vnDate(r.created_at)}</td>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Nhà thầu</th>
+                  <th>Số điện thoại</th>
+                  <th>SĐT phụ</th>
+                  <th className="num">Dự án</th>
+                  <th className="num">Nhật ký</th>
+                  <th>Cập nhật gần nhất</th>
+                  <th>Tạo lúc</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <strong>{displayCompanyName(r.company) || r.name}</strong> {r.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
+                      {r.company && <small className="muted d-block">{r.name}</small>}
+                    </td>
+                    <td className="nowrap">{r.phone}</td>
+                    <td>
+                      <AltPhones row={r} act={act} busy={busy} />
+                    </td>
+                    <td className="num">{r.projects}</td>
+                    <td className="num">{r.logs}</td>
+                    <td className="nowrap">{r.last_log ? vnTime(r.last_log) : <span className="muted">Chưa có</span>}</td>
+                    <td className="muted nowrap">{vnDate(r.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <p className="muted">Chưa có nhà thầu nào. Thêm ở trên.</p>
         )}
@@ -132,12 +135,17 @@ export default function NtPage() {
 /** SĐT phụ của 1 nhà thầu: bảng hiệu công trình ghi số khác số đăng nhập -> gán để app nhà thầu thấy công trình đó. */
 function AltPhones({ row, act, busy }) {
   const [edit, setEdit] = useState(null)
+  const [bad, setBad] = useState('')
   const list = row.alt_phones || []
   const key = `alt-${row.id}`
+  const close = () => {
+    setEdit(null)
+    setBad('')
+  }
   if (edit === null) {
     return (
-      <span className="inline">
-        {list.length ? <span className="nowrap">{list.join(', ')}</span> : <span className="muted">Chưa có</span>}
+      <span className="nt-alt">
+        {list.length ? <span className="nt-alt-list">{list.join(', ')}</span> : <span className="muted">Chưa có</span>}
         <button type="button" className="link-button" onClick={() => setEdit(list.join(', '))}>
           Sửa
         </button>
@@ -150,16 +158,32 @@ function AltPhones({ row, act, busy }) {
       onSubmit={(e) => {
         e.preventDefault()
         const phones = edit.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean)
-        act(key, () => ntApi.setAltPhones(row.id, phones)).then((j) => j && setEdit(null))
+        const wrong = phones.find((p) => !MOBILE.test(phoneDigits(p)))
+        if (wrong) {
+          setBad(`SĐT phụ "${wrong}" chưa đúng: cần 10 số, bắt đầu bằng 0.`)
+          return
+        }
+        setBad('')
+        act(key, () => ntApi.setAltPhones(row.id, phones)).then((j) => j && close())
       }}
     >
-      <input className="input" inputMode="tel" value={edit} onChange={(e) => setEdit(e.target.value)} placeholder="0973 234 050, …" autoFocus />
+      <input
+        className={`input ${bad ? 'input-error' : ''}`.trim()}
+        inputMode="tel"
+        value={edit}
+        onChange={(e) => setEdit(e.target.value)}
+        placeholder="0973 234 050, …"
+        aria-label={`SĐT phụ của ${row.name}`}
+        aria-invalid={Boolean(bad)}
+        autoFocus
+      />
       <Button type="submit" loading={busy === key}>
         Lưu
       </Button>
-      <button type="button" className="link-button" onClick={() => setEdit(null)}>
+      <button type="button" className="link-button" onClick={close}>
         Huỷ
       </button>
+      {bad && <small className="field-error d-block">{bad}</small>}
     </form>
   )
 }

@@ -139,7 +139,17 @@ func TestInboxFixes(t *testing.T) {
 	st.PriceOut = 30000
 	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/settings", admin.AccessToken, st), http.StatusOK)
 	expectStatus(t, e.do(t, http.MethodPut, path, admin.AccessToken, map[string]string{"scope": model.ScopeOut}), http.StatusOK)
+	// hồ sơ đã gửi giữ giá lúc gửi (audit 11/12/2026): vẫn 35.000, không theo giá mới 30.000
+	if a, _ = get("dup-a"); a.amount != 35000 {
+		t.Fatalf("chỉ ngoài, hồ sơ gửi trước khi đổi giá: %+v", a)
+	}
+	// hồ sơ cũ chưa lưu bảng giá: theo cấu hình mới
+	if _, err := e.db.Exec(context.Background(), `UPDATE houses SET prices = NULL WHERE id = $1`, a.id); err != nil {
+		t.Fatal(err)
+	}
+	expectStatus(t, e.do(t, http.MethodPut, path, admin.AccessToken, map[string]string{"scope": model.ScopeBoth}), http.StatusOK)
+	expectStatus(t, e.do(t, http.MethodPut, path, admin.AccessToken, map[string]string{"scope": model.ScopeOut}), http.StatusOK)
 	if a, _ = get("dup-a"); a.amount != 30000 {
-		t.Fatalf("chỉ ngoài theo cấu hình mới: %+v", a)
+		t.Fatalf("chỉ ngoài theo cấu hình mới (hồ sơ không có bảng giá): %+v", a)
 	}
 }

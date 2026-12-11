@@ -20,10 +20,16 @@ type HouseFilter struct {
 	Statuses []string
 	CTVID    int64
 	BatchID  int64
+	// InBatch: hồ sơ đã nằm trong phiếu chi này (batch_houses), kể cả khi phiếu đã huỷ và hồ sơ về lại chờ thanh toán
+	InBatch  int64
 	Q        string     // mã hồ sơ, địa chỉ, nhà thầu, tên / SĐT CTV
 	Province string     // mã tỉnh mới
 	From, To *time.Time // created_at trong [From, To)
 	Asc      bool       // List: cũ nhất trước (mặc định mới nhất trước)
+	// AfterAt, AfterID: con trỏ phân trang (keyset) của List: chỉ lấy hồ sơ đứng sau (created_at, id) này theo thứ tự
+	// đang sắp (Asc). Không lệch khi hồ sơ trang trước bị duyệt / xoá giữa hai lần tải (OFFSET thì lệch, bỏ sót hồ sơ).
+	AfterAt *time.Time
+	AfterID int64
 }
 
 // SiteCandidate: hồ sơ đã gửi duyệt, đem so để chặn chụp trùng công trình.
@@ -112,6 +118,8 @@ type HouseRepository interface {
 	CountByStatus(ctx context.Context, f HouseFilter) (map[string]int, error)
 	// AmountByStatus: tổng tiền theo trạng thái; hồ sơ từ chối luôn 0 (không trả tiền, số tiền gốc chỉ để tra cứu).
 	AmountByStatus(ctx context.Context) (map[string]int64, error)
+	// AmountByStatusIn: như AmountByStatus nhưng theo bộ lọc f (bỏ lọc trạng thái): ô số liệu /houses khớp các chip.
+	AmountByStatusIn(ctx context.Context, f HouseFilter) (map[string]int64, error)
 
 	UpdateFields(ctx context.Context, id int64, f model.HouseFields) error
 	// UpdateDraftFields: như UpdateFields, chỉ khi hồ sơ còn nháp / bị trả lại (draft.go)
@@ -122,6 +130,8 @@ type HouseRepository interface {
 	SetScope(ctx context.Context, id int64, scope string, amount int64) error
 	SetScopeAI(ctx context.Context, id int64, scope string) error
 	SetAddress(ctx context.Context, id int64, addr string) error
+	// Addresses: id + địa chỉ các hồ sơ có địa chỉ, id > afterID (dọn địa chỉ lặp tên tỉnh lúc khởi động).
+	Addresses(ctx context.Context, afterID int64, limit int) ([]GeoRow, error)
 	// SetLatLng: toạ độ hồ sơ (tra từ địa chỉ khi ảnh không có GPS).
 	SetLatLng(ctx context.Context, id int64, lat, lng *float64) error
 	// SetDup: đổi dòng cảnh báo (bỏ nhãn "Chờ phân loại" khi admin đã điền địa chỉ).
@@ -143,7 +153,10 @@ type HouseRepository interface {
 	// RepriceIf: đổi tiền from -> to chỉ khi hồ sơ còn chờ duyệt / đã duyệt và tiền vẫn là from (không đè lúc kế toán vừa chi
 	// hay admin vừa sửa tay).
 	RepriceIf(ctx context.Context, id, from, to int64) (bool, error)
-	NextPending(ctx context.Context, after int64) (*int64, int, error)
+	NextPending(ctx context.Context, after int64, desc bool) (*int64, int, error)
+	// Prices / SetPrices: bảng giá chụp lại lúc gửi duyệt (nil: hồ sơ cũ chưa lưu, tính theo giá hiện tại).
+	Prices(ctx context.Context, id int64) (*model.PriceSet, error)
+	SetPrices(ctx context.Context, id int64, p model.PriceSet) error
 
 	SetAIState(ctx context.Context, id int64, state string) error
 	// ApplyAI điền các ô còn trống bằng giá trị AI đọc, ghi ai_state + ai_json.
@@ -155,6 +168,14 @@ type HouseRepository interface {
 	CTVMoney(ctx context.Context, ctvID int64) (model.Money, error)
 	CTVTodo(ctx context.Context, ctvID int64) (int, error)
 	CTVStatusCounts(ctx context.Context, ctvID int64) (map[string]int, error)
+	// CTVSummaries: tên + số hồ sơ theo trạng thái của nhiều CTV trong 1 câu truy vấn (trang Đối chiếu Messenger).
+	CTVSummaries(ctx context.Context, ids []int64) (map[int64]CTVSummary, error)
+}
+
+// CTVSummary: tên CTV trên app và số hồ sơ theo trạng thái.
+type CTVSummary struct {
+	Name   string
+	Counts map[string]int
 }
 
 type houseRepository struct {
@@ -219,6 +240,9 @@ func (f HouseFilter) where(skipStatus bool) (string, []any) {
 	if f.BatchID > 0 {
 		add("h.batch_id = ?", f.BatchID)
 	}
+	if f.InBatch > 0 {
+		add("h.id IN (SELECT house_id FROM batch_houses WHERE batch_id = ?)", f.InBatch)
+	}
 	if f.Province != "" {
 		add("h.province = ?", f.Province)
 	}
@@ -231,7 +255,7 @@ func (f HouseFilter) where(skipStatus bool) (string, []any) {
 	if q := strings.TrimSpace(f.Q); q != "" {
 		digits := strings.TrimPrefix(spacesRE.ReplaceAllString(q, ""), "#")
 		id := int64(-1)
-		if n, err := strconv.ParseInt(digits, 10, 64); err == nil && len(digits) <= 9 {
+		if n, ok := HouseIDQuery(q); ok {
 			id = n
 		}
 		args = append(args, id, "%"+q+"%")
@@ -242,6 +266,14 @@ func (f HouseFilter) where(skipStatus bool) (string, []any) {
 			cond += fmt.Sprintf(" OR h.contractor_phone LIKE $%d OR u.username LIKE $%d", len(args), len(args))
 		}
 		w = append(w, cond+")")
+	}
+	if f.AfterAt != nil {
+		op := "<"
+		if f.Asc {
+			op = ">"
+		}
+		args = append(args, *f.AfterAt, f.AfterID)
+		w = append(w, fmt.Sprintf("(h.created_at, h.id) %s ($%d, $%d)", op, len(args)-1, len(args)))
 	}
 	return strings.Join(w, " AND "), args
 }
@@ -294,8 +326,13 @@ func (r *houseRepository) CountByStatus(ctx context.Context, f HouseFilter) (map
 }
 
 func (r *houseRepository) AmountByStatus(ctx context.Context) (map[string]int64, error) {
-	rows, err := r.db.Query(ctx, `SELECT status, CASE WHEN status = 'tu_choi' THEN 0 ELSE COALESCE(SUM(amount), 0) END
-		FROM houses GROUP BY status`)
+	return r.AmountByStatusIn(ctx, HouseFilter{})
+}
+
+func (r *houseRepository) AmountByStatusIn(ctx context.Context, f HouseFilter) (map[string]int64, error) {
+	where, args := f.where(true)
+	rows, err := r.db.Query(ctx, `SELECT h.status, CASE WHEN h.status = 'tu_choi' THEN 0 ELSE COALESCE(SUM(h.amount), 0) END`+
+		houseFrom+`WHERE `+where+` GROUP BY h.status`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -569,6 +606,19 @@ func (r *houseRepository) ApproveMany(ctx context.Context, ids []int64) ([]int64
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
+func (r *houseRepository) Prices(ctx context.Context, id int64) (*model.PriceSet, error) {
+	var p *model.PriceSet
+	err := r.db.QueryRow(ctx, `SELECT prices FROM houses WHERE id = $1`, id).Scan(&p)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return p, err
+}
+
+func (r *houseRepository) SetPrices(ctx context.Context, id int64, p model.PriceSet) error {
+	return r.exec(ctx, `UPDATE houses SET prices = $2 WHERE id = $1`, id, p)
+}
+
 func (r *houseRepository) SetAmount(ctx context.Context, id int64, amount int64) error {
 	return r.exec(ctx, `UPDATE houses SET amount = $2 WHERE id = $1`, id, amount)
 }
@@ -579,18 +629,26 @@ func (r *houseRepository) RepriceIf(ctx context.Context, id, from, to int64) (bo
 	return err == nil && tag.RowsAffected() > 0, err
 }
 
-// NextPending: hồ sơ chờ duyệt kế tiếp sau id (vòng lại từ đầu) và số hồ sơ chờ duyệt còn lại.
-func (r *houseRepository) NextPending(ctx context.Context, after int64) (*int64, int, error) {
+// NextPending: hồ sơ chờ duyệt kế tiếp sau id (vòng lại từ đầu) và số hồ sơ chờ duyệt còn lại, không kể hồ sơ id.
+// desc: theo thứ tự hàng chờ mặc định (mới nhất trước) thì kế tiếp là hồ sơ cũ hơn; không thì cũ -> mới.
+func (r *houseRepository) NextPending(ctx context.Context, after int64, desc bool) (*int64, int, error) {
 	var left int
-	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM houses WHERE status = 'cho_duyet'`).Scan(&left); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM houses WHERE status = 'cho_duyet' AND id <> $1`, after).Scan(&left); err != nil {
 		return nil, 0, err
 	}
-	// hồ sơ kế tiếp theo đúng thứ tự hàng chờ (ngày tạo cũ -> mới, gửi trước duyệt trước), hết thì vòng lại đầu
-	var id int64
-	err := r.db.QueryRow(ctx, `
+	// hồ sơ kế tiếp theo đúng thứ tự admin đang duyệt ở hàng chờ (ngày tạo, rồi mã), hết thì vòng lại đầu
+	q := `
 		WITH c AS (SELECT COALESCE((SELECT created_at FROM houses WHERE id = $1), '-infinity'::timestamptz) AS ca)
 		SELECT h.id FROM houses h, c WHERE h.status = 'cho_duyet' AND h.id <> $1
-		ORDER BY (h.created_at, h.id) > (c.ca, $1) DESC, h.created_at, h.id LIMIT 1`, after).Scan(&id)
+		ORDER BY (h.created_at, h.id) > (c.ca, $1) DESC, h.created_at, h.id LIMIT 1`
+	if desc {
+		q = `
+		WITH c AS (SELECT COALESCE((SELECT created_at FROM houses WHERE id = $1), 'infinity'::timestamptz) AS ca)
+		SELECT h.id FROM houses h, c WHERE h.status = 'cho_duyet' AND h.id <> $1
+		ORDER BY (h.created_at, h.id) < (c.ca, $1) DESC, h.created_at DESC, h.id DESC LIMIT 1`
+	}
+	var id int64
+	err := r.db.QueryRow(ctx, q, after).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, left, nil
 	}
@@ -680,4 +738,54 @@ func (r *houseRepository) CTVTodo(ctx context.Context, ctvID int64) (int, error)
 
 func (r *houseRepository) CTVStatusCounts(ctx context.Context, ctvID int64) (map[string]int, error) {
 	return r.CountByStatus(ctx, HouseFilter{CTVID: ctvID})
+}
+
+func (r *houseRepository) CTVSummaries(ctx context.Context, ids []int64) (map[int64]CTVSummary, error) {
+	out := map[int64]CTVSummary{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.Query(ctx, `SELECT u.id, u.name, h.status, COUNT(h.id) FROM users u LEFT JOIN houses h ON h.ctv_id = u.id
+		WHERE u.id = ANY($1) GROUP BY u.id, u.name, h.status`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var name string
+		var status *string
+		var n int
+		if err := rows.Scan(&id, &name, &status, &n); err != nil {
+			return nil, err
+		}
+		s, ok := out[id]
+		if !ok {
+			s = CTVSummary{Name: name, Counts: map[string]int{}}
+		}
+		if status != nil {
+			s.Counts[*status] = n
+		}
+		out[id] = s
+	}
+	return out, rows.Err()
+}
+
+// HouseIDQuery: ô tìm kiếm là mã hồ sơ? Nhận "2229", "#2229", "HS-02229", "HS2229", "hs 2229" (bỏ khoảng trắng,
+// dấu chấm / gạch, "#" và tiền tố "HS" không phân biệt hoa thường). Chữ khác (địa chỉ...) trả false.
+func HouseIDQuery(q string) (int64, bool) {
+	s := strings.TrimPrefix(spacesRE.ReplaceAllString(strings.TrimSpace(q), ""), "#")
+	if len(s) >= 2 && strings.EqualFold(s[:2], "HS") {
+		s = strings.TrimPrefix(s[2:], "#")
+	}
+	if s == "" || len(s) > 9 {
+		return 0, false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	return n, err == nil
 }

@@ -80,7 +80,7 @@ func TestAIBoQuaAnhTrung(t *testing.T) {
 		AI       bool     `json:"ai"`
 	}
 	decodeData(t, r, &c)
-	want := []string{fmt.Sprintf("Trùng ảnh đã nộp (hồ sơ #%d)", firstHouse)}
+	want := []string{fmt.Sprintf("Trùng ảnh đã nộp (hồ sơ HS-%05d)", firstHouse)}
 	if c.AI || !slices.Equal(c.Problems, want) {
 		t.Fatalf("kiểm ảnh trùng: ai=%v, lỗi %v", c.AI, c.Problems)
 	}

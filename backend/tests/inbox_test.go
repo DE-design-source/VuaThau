@@ -195,7 +195,7 @@ func TestInboxSync(t *testing.T) {
 	r = e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d", h2.id), admin.AccessToken, nil)
 	var det service.HouseDetail
 	decodeData(t, r, &det)
-	if det.House.Source != "inbox" || !strings.Contains(det.House.Note, fmt.Sprintf("#%d", h1.id)) || len(det.Photos) != 5 {
+	if det.House.Source != "inbox" || !strings.Contains(det.House.Note, fmt.Sprintf("HS-%05d", h1.id)) || len(det.Photos) != 5 {
 		t.Fatalf("h2 detail: %s", r.Raw)
 	}
 	sys := false
@@ -206,6 +206,22 @@ func TestInboxSync(t *testing.T) {
 	}
 	if !sys {
 		t.Fatalf("thiếu lịch sử tự từ chối: %s", r.Raw)
+	}
+
+	// Báo cáo luồng hồ sơ: 4 hồ sơ nhận từ Messenger tính là "gửi", hồ sơ tự từ chối vì trùng tính là "từ chối"
+	// (đồng bộ lại không đếm thêm), khớp giữa ô tổng, theo ngày và theo CTV.
+	r = e.do(t, http.MethodGet, "/api/v1/reports?group=day", admin.AccessToken, nil)
+	var rep service.Report
+	decodeData(t, r, &rep)
+	if rep.Flow.Submitted != 4 || rep.Flow.Rejected != 1 || len(rep.FlowPeriods) != 1 || rep.FlowPeriods[0].Flow != rep.Flow {
+		t.Fatalf("report Messenger flow: %s", r.Raw)
+	}
+	sub, rej := 0, 0
+	for _, c := range rep.FlowPerCTV {
+		sub, rej = sub+c.Submitted, rej+c.Rejected
+	}
+	if sub != 4 || rej != 1 {
+		t.Fatalf("report Messenger flow per CTV: %s", r.Raw)
 	}
 
 	// Không qua AI: giờ chụp = giờ CTV gửi tin, nên 6 ảnh đều đạt và có tiền; không có trạng thái AI; chụp đầu tiên: VIP
@@ -300,7 +316,7 @@ func TestSiteDuplicateBlocked(t *testing.T) {
 		Submitted bool   `json:"submitted"`
 	}
 	decodeData(t, r, &saved)
-	if saved.Submitted || !strings.Contains(saved.Message, "đã có người chụp") || !strings.Contains(saved.Message, fmt.Sprintf("#%d", h1)) {
+	if saved.Submitted || !strings.Contains(saved.Message, "đã có người chụp") || !strings.Contains(saved.Message, fmt.Sprintf("HS-%05d", h1)) {
 		t.Fatalf("phải chặn: %s", r.Raw)
 	}
 	// chính CTV đó nộp lại cũng bị chặn

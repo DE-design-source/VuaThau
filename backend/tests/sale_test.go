@@ -20,7 +20,7 @@ func TestSale(t *testing.T) {
 	sale := e.staff(t, model.RoleSale)
 
 	h1 := e.newHouseP(t, ctv, 5, 4100, 10.80, "0901 234 567")
-	h2 := e.newHouseP(t, ctv, 5, 4200, 12.30, "0901234567") // cùng nhà thầu, SĐT viết khác
+	h2 := e.newHouseP(t, ctv, 5, 4200, 11.80, "0901234567") // cùng nhà thầu, SĐT viết khác
 	// nháp: sale không thấy
 	files := [][]byte{photo(t, 4300)}
 	r := e.upload(t, "/api/v1/houses", ctv.AccessToken, "files", files, map[string]string{"meta": cameraMeta(1, 14.0)})

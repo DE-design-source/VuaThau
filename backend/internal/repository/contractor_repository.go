@@ -35,6 +35,29 @@ type ContractorRepository interface {
 	UpsertLark(ctx context.Context, c *RegContractor) error
 	// SetVerified: admin xác minh nhà thầu tự đăng ký trong app (dòng lark_record "app-...")
 	SetVerified(ctx context.Context, id int64) error
+	// AppProvinces: SĐT đăng nhập nhà thầu app -> các tỉnh (tên chuẩn) của dự án họ đăng (cột Khu vực thi công khi
+	// form không ghi).
+	AppProvinces(ctx context.Context) (map[string][]string, error)
+}
+
+func (r *contractorRepository) AppProvinces(ctx context.Context) (map[string][]string, error) {
+	rows, err := r.db.Query(ctx, `SELECT u.username, array_agg(DISTINCT p.province ORDER BY p.province)
+		FROM nt_projects p JOIN users u ON u.id = p.user_id
+		WHERE p.deleted_at IS NULL AND p.province <> '' GROUP BY u.username`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var phone string
+		var provs []string
+		if err := rows.Scan(&phone, &provs); err != nil {
+			return nil, err
+		}
+		out[phone] = provs
+	}
+	return out, rows.Err()
 }
 
 type contractorRepository struct{ db *pgxpool.Pool }

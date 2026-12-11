@@ -53,7 +53,7 @@ func (s *houseService) locateInbox(ctx context.Context, by *model.User, h *model
 		}
 	}
 	if h.Status == model.StatusPending {
-		st, err := s.settings.Get(ctx)
+		st, err := s.priceSettings(ctx, h) // giá lúc gửi duyệt
 		if err == nil {
 			amount, err := s.priceOf(ctx, st, h.ID, FillProblems(ps, s.now()), h.EffScope())
 			if err == nil && amount != h.Amount {

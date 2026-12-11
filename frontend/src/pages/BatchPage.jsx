@@ -41,9 +41,10 @@ function Batch({ id, d, reload }) {
             </dd>
             <dt>Cộng tác viên</dt>
             <dd>
-              {b.ctv_id ? <Link to={`/ctvs/${b.ctv_id}`}>{b.ctv_name}</Link> : b.ctv_name} · {b.ctv_phone}
+              {b.ctv_id ? <Link to={`/ctvs/${b.ctv_id}`}>{b.ctv_name}</Link> : b.ctv_name}
+              {b.ctv_phone ? ` · ${b.ctv_phone}` : ''}
             </dd>
-            <dt>Tài khoản nhận</dt>
+            <dt title="Tài khoản của CTV lúc lập phiếu (CTV đổi ngân hàng sau đó không làm đổi phiếu này)">Tài khoản nhận</dt>
             <dd>{b.ctv_bank || '—'}</dd>
             <dt>Mã giao dịch</dt>
             <dd>{b.ref || <span className="muted">Không ghi</span>}</dd>
@@ -113,7 +114,12 @@ function Batch({ id, d, reload }) {
       )}
 
       <div className="card stack">
-        <h2>Hồ sơ ({d.rows?.length || 0})</h2>
+        <h2>
+          Hồ sơ ({d.rows?.length || 0}) {b.status === 'huy' && <Pill tone="bad">Đã huỷ</Pill>}
+        </h2>
+        {b.status === 'huy' && (
+          <p className="muted">Phiếu đã huỷ: các hồ sơ dưới đây từng nằm trong phiếu, đã được gỡ ra và về lại Chờ thanh toán (trạng thái hiện tại ở cột Trạng thái).</p>
+        )}
         <HouseTable rows={d.rows || []} showCtv={false} />
       </div>
 

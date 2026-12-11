@@ -214,39 +214,41 @@ export default function MapPage() {
           {rowsCtv.length > 0 && (
             <details className="card ex-stats">
               <summary>Thống kê theo cộng tác viên ({rowsCtv.length})</summary>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>CTV</th>
-                    <th className="num">Công trình</th>
-                    <th className="num">{days} ngày</th>
-                    <th className="num">Trùng</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rowsCtv.map((c) => (
-                    <tr
-                      key={c.id}
-                      className={String(c.id) === cur.ctv ? 'row-active' : ''}
-                      onClick={() => set({ ctv: String(c.id) === cur.ctv ? '' : String(c.id) })}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <td>
-                        <strong className="ctv-name">{c.name}</strong> {c.inbox > 0 && <Pill tone="wait">Messenger {c.inbox}</Pill>}
-                        <small className="muted d-block mono">
-                          {c.phone}
-                          {c.last ? ` · ${vnDate(c.last)}` : ''}
-                        </small>
-                      </td>
-                      <td className="num">
-                        <strong>{c.total}</strong>
-                      </td>
-                      <td className="num">{c.recent}</td>
-                      <td className="num">{c.dups ? <span className="text-bad">{c.dups}</span> : '—'}</td>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>CTV</th>
+                      <th className="num">Công trình</th>
+                      <th className="num">{days} ngày</th>
+                      <th className="num">Trùng</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {rowsCtv.map((c) => (
+                      <tr
+                        key={c.id}
+                        className={String(c.id) === cur.ctv ? 'row-active' : ''}
+                        onClick={() => set({ ctv: String(c.id) === cur.ctv ? '' : String(c.id) })}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <td>
+                          <strong className="ctv-name">{c.name}</strong> {c.inbox > 0 && <Pill tone="wait">Messenger {c.inbox}</Pill>}
+                          <small className="muted d-block mono">
+                            {c.phone}
+                            {c.last ? ` · ${vnDate(c.last)}` : ''}
+                          </small>
+                        </td>
+                        <td className="num">
+                          <strong>{c.total}</strong>
+                        </td>
+                        <td className="num">{c.recent}</td>
+                        <td className="num">{c.dups ? <span className="text-bad">{c.dups}</span> : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </details>
           )}
         </>

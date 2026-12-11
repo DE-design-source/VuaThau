@@ -58,3 +58,27 @@ type ProvinceSites struct {
 	Recent int      `json:"recent"`
 	Dezon  int      `json:"dezon"` // công trình dezon.vn hiện thêm trên bản đồ (chưa có CTV chụp)
 }
+
+// FixRepeatedProvince: dọn địa chỉ hồ sơ bị lặp tên tỉnh ở cuối ("241 Võ Văn Hát Thành phố Hồ Chí Minh Hồ Chí Minh",
+// chatbot Messenger ghép thêm tỉnh). Chạy lúc khởi động; chạy lại không đổi gì thêm (province.TrimRepeat idempotent).
+func (s *houseService) FixRepeatedProvince(ctx context.Context) (int, error) {
+	n, after := 0, int64(0)
+	for {
+		rows, err := s.houses.Addresses(ctx, after, 1000)
+		if err != nil {
+			return n, err
+		}
+		for _, g := range rows {
+			after = g.ID
+			if a := province.TrimRepeat(g.Address); a != g.Address {
+				if err := s.houses.SetAddress(ctx, g.ID, a); err != nil {
+					return n, err
+				}
+				n++
+			}
+		}
+		if len(rows) < 1000 {
+			return n, nil
+		}
+	}
+}

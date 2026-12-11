@@ -43,6 +43,21 @@ export function PageState({ err, retry }) {
   )
 }
 
+/** Tải lại / đổi bộ lọc bị lỗi khi đang có dữ liệu cũ (usePage giữ dữ liệu cũ): báo ngay trên bảng, kèm nút thử lại. */
+export function LoadErr({ err, busy, retry }) {
+  if (!err || busy) return null
+  return (
+    <p className="text-warn row-wrap" role="alert">
+      <Icon name="alert" size={14} /> Không tải được, thử lại. Đang hiện dữ liệu cũ ({err}).
+      {retry && (
+        <Button variant="secondary" onClick={retry}>
+          Thử lại
+        </Button>
+      )}
+    </p>
+  )
+}
+
 export function PageHead({ title, sub, children }) {
   return (
     <div className="page-head">
@@ -101,6 +116,18 @@ export function Empty({ title, text }) {
 }
 
 export function Pager({ page, pages, onGo }) {
+  // Trang trên URL vượt số trang (danh sách vừa bớt, link cũ): bảng trống, phải có nút quay về trang còn hồ sơ.
+  if (page > pages && page > 1) {
+    const last = Math.max(1, pages || 1)
+    return (
+      <nav className="pager" aria-label="Phân trang">
+        <span className="muted">Trang {page} không còn hồ sơ.</span>
+        <Button variant="secondary" onClick={() => onGo(last)}>
+          <Icon name="left" size={16} /> Về trang {last}
+        </Button>
+      </nav>
+    )
+  }
   if (pages <= 1) return null
   return (
     <nav className="pager" aria-label="Phân trang">
@@ -298,6 +325,9 @@ export function Lightbox({ ps, at, setAt, checks = true }) {
   )
 }
 
+/** Trạng thái đã gửi duyệt (tiền đã tính lúc gửi): tiền 0 hiện "0đ"; nháp / trả lại chưa tính tiền thì "—". */
+const PRICED = new Set(['cho_duyet', 'da_duyet', 'da_chi'])
+
 /** Bảng hồ sơ dùng ở nhiều trang. */
 /** pay: hiện link Thanh toán ở hồ sơ chờ thanh toán (kế toán). */
 export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle, pay }) {
@@ -375,7 +405,11 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                     </span>
                   ) : r.amount ? (
                     `${r.amount.toLocaleString('vi-VN')}đ`
+                  ) : PRICED.has(r.status) ? (
+                    // đã gửi duyệt: tiền đã tính, 0 là thật sự 0đ (không phải chưa biết)
+                    '0đ'
                   ) : (
+                    // nháp / bị trả lại: chưa gửi duyệt, chưa tính tiền
                     '—'
                   )}
                 </td>

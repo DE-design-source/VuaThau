@@ -2022,6 +2022,43 @@ details summary {
   font-size: 14px;
   font-weight: 400;
 }
+/* ô mật khẩu mới (trang Nhân viên): input + nút Hiện / Ẩn cùng hàng */
+.pw-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pw-field .input {
+  flex: 1;
+  min-width: 0;
+}
+/* SĐT phụ (trang Nhà thầu dùng app): "Chưa có" + "Sửa" luôn 1 hàng, không bóp nút */
+.nt-alt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.nt-alt-list {
+  white-space: normal;
+}
+/* trang có lớp bản đồ: chú thích sát hàng lọc, canh trái (không còn khoảng trống giữa 2 hàng) */
+.ex-head.ex-head-tight {
+  justify-content: flex-start;
+  margin-bottom: 12px;
+}
+.ex-head.ex-head-tight h2 {
+  font-size: 14px;
+}
+.lp-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 4px 40px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
 .ex-legend {
   display: flex;
   align-items: center;
@@ -5273,4 +5310,14 @@ html.no-scroll body {
 .req {
   color: var(--color-danger);
   font-weight: 700;
+}
+
+/* Hàng chỉ số 8 ô (Báo cáo): lưới 4 × 2 đều, điện thoại 2 cột (audit 11/12/2026: ô "Từ chối" từng nằm lẻ 1 hàng) */
+.kpis.kpis-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 760px) {
+  .kpis.kpis-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

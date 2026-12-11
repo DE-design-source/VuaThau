@@ -17,7 +17,7 @@ func TestPublicMap(t *testing.T) {
 	e := newTestEnv(t, func(s *envSettings) { s.ocr = fo })
 	ctv := e.register(t, "Lê Giấu Tên")
 	e.newHouseP(t, ctv, 5, 4700, 10.80, "0901 234 567")
-	e.newHouseP(t, ctv, 5, 4800, 12.30, "0907654321")
+	e.newHouseP(t, ctv, 5, 4800, 11.80, "0907654321")
 
 	r := e.do(t, http.MethodGet, "/api/v1/public/map", "", nil)
 	expectStatus(t, r, http.StatusOK)

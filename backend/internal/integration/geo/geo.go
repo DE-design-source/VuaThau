@@ -239,6 +239,7 @@ func (g *Geocoder) Search(ctx context.Context, q string) ([]Place, error) {
 		if g.googleKey != "" {
 			// Có key: chỉ dùng Google (OSM lệch vài km ở VN); Google lỗi (hết hạn mức...) thì mới thử OSM
 			ps, err := g.googleSearch(ctx, v)
+			ps = InVietnam(ps)
 			if err == nil {
 				if len(ps) > 0 {
 					out = ps
@@ -255,6 +256,7 @@ func (g *Geocoder) Search(ctx context.Context, q string) ([]Place, error) {
 		if ph, err := g.photon(ctx, v); err == nil {
 			ps = mergePlaces(ps, ph)
 		}
+		ps = InVietnam(ps)
 		if len(ps) > 0 {
 			out = ps
 			break

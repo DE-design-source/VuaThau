@@ -46,13 +46,24 @@ func TestMessengerPaid(t *testing.T) {
 	if err := e.db.QueryRow(t.Context(), `SELECT string_agg(id || status || updated_at::text, ',') || (SELECT count(*) FROM batches)::text FROM houses`).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	for _, tok := range []string{admin.AccessToken, kt.AccessToken} {
-		r := e.do(t, http.MethodGet, "/api/v1/accounting/messenger?from=2026-11-01", tok, nil)
+	// CTV đổi tên trên app: trang hiện tên app là tên chính, tên Messenger kèm theo
+	if _, err := e.db.Exec(t.Context(), `UPDATE users SET name = 'Nguyễn Vinh' WHERE inbox_contact = $1`, contact); err != nil {
+		t.Fatal(err)
+	}
+	for i, tok := range []string{admin.AccessToken, kt.AccessToken, kt.AccessToken} {
+		path := "/api/v1/accounting/messenger?from=2026-11-01"
+		if i == 2 {
+			path += "&fresh=1" // lần 2 dùng tin đã đọc, lần 3 đọc lại: kết quả như nhau
+		}
+		r := e.do(t, http.MethodGet, path, tok, nil)
 		expectStatus(t, r, http.StatusOK)
 		var d service.MessengerPaidData
 		decodeData(t, r, &d)
-		if len(d.Rows) != 2 || d.Rows[0].CTVID == 0 || d.Rows[0].Sure != 1 || d.Rows[0].Waiting != 1 || d.Rows[0].Tags[0] != "CTV" || d.Rows[1].CTVID != 0 {
+		if len(d.Rows) != 2 || d.CTVs != 1 || d.Rows[0].CTVID == 0 || d.Rows[0].Sure != 1 || d.Rows[0].Waiting != 1 || d.Rows[0].Tags[0] != "CTV" || d.Rows[1].CTVID != 0 {
 			t.Fatalf("%s", r.Raw)
+		}
+		if d.Rows[0].Name != "Nguyễn Vinh" || d.Rows[0].MessengerName != "Nguyễn Văn API" || d.Rows[1].Name != "Người lạ" || d.Rows[1].MessengerName != "" {
+			t.Fatalf("tên: %s", r.Raw)
 		}
 		m := d.Rows[0].Messages
 		if len(m) != 2 || m[0].Level != service.PaidNot || m[1].Level != service.PaidSure || m[1].Amounts[0] != "350.000đ" || m[1].Images[0] != "media/a.jpg" {

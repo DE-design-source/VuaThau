@@ -251,13 +251,13 @@ func (h *UserHandler) CTVKinds(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"message": m, "kinds": kinds})
 }
 
-// CTV handles GET /api/v1/ctvs/{id}
+// CTV handles GET /api/v1/ctvs/{id}[?page=] (hồ sơ phân trang, kèm found / page / pages)
 func (h *UserHandler) CTV(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")
 	if !valid {
 		return
 	}
-	d, err := h.svc.CTV(r.Context(), id)
+	d, err := h.svc.CTV(r.Context(), id, queryInt(r, "page", 1))
 	if err != nil {
 		writeServiceError(w, err)
 		return

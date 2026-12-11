@@ -28,7 +28,13 @@ export default function Header() {
 
   const links = guest ? guestLinks : navLinks.filter((l) => role && l.roles.includes(role))
   const groups = [...new Set(links.map((l) => l.group))]
-  const current = links.find((l) => pathname.startsWith(l.to))
+  // Tên trang trên thanh trên: so theo đoạn đường dẫn (/houses khớp /houses/12, không khớp /housesx). Trang có route
+  // nhưng không nằm trong menu vai trò này: lấy tên trong menu chung; đường dẫn lạ (trang 404): "Không tìm thấy trang".
+  const at = (to) => pathname === to || pathname.startsWith(`${to}/`)
+  const crumb =
+    links.find((l) => at(l.to))?.label ||
+    [...navLinks, ...guestLinks].find((l) => at(l.to))?.label ||
+    (at('/me') ? 'Tài khoản' : at('/payouts') ? 'Thanh toán' : pathname === '/' ? 'Tổng quan' : 'Không tìm thấy trang')
   const todo = user?.todo || 0
 
   const handleLogout = () => {
@@ -99,7 +105,7 @@ export default function Header() {
         <div className="crumbs">
           <span>Vua Thầu Map</span>
           <Icon name="right" size={14} />
-          <b>{current?.label || (pathname.startsWith('/me') ? 'Tài khoản' : 'Tổng quan')}</b>
+          <b>{crumb}</b>
         </div>
         <span className="spacer" />
         {guest ? (

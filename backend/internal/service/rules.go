@@ -64,6 +64,13 @@ func LoginID(s string) string { return strings.ToLower(CleanPhone(strings.TrimSp
 
 func ValidPhone(s string) bool { return phoneRE.MatchString(s) }
 
+// mobileRE: SĐT di động Việt Nam sau normPhone: đúng 10 số, bắt đầu bằng 0 (ValidPhone nhận cả 11 số cho số cũ).
+var mobileRE = regexp.MustCompile(`^0\d{9}$`)
+
+// ValidMobile: SĐT di động 10 số (0 + 9 số; "+84" / "84" đã đổi về 0 bằng normPhone). Dùng cho tài khoản nhà thầu app,
+// SĐT phụ (form ghi "SĐT 10 số"; audit 12/2026: "09000000999" 11 số từng lọt qua).
+func ValidMobile(s string) bool { return mobileRE.MatchString(s) }
+
 func truncate(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if utf8.RuneCountInString(s) <= n {
@@ -114,7 +121,7 @@ func PhotoProblems(p *model.Photo, now time.Time) []string { return photoProblem
 func photoProblemsAt(p *model.Photo, now, ageAt time.Time) []string {
 	// ảnh trùng không bao giờ được tính tiền và không gửi AI đọc (đỡ tốn tiền AI): chỉ báo trùng
 	if p.DupOf != nil {
-		return []string{fmt.Sprintf("Trùng ảnh đã nộp (hồ sơ #%d)", *p.DupOf)}
+		return []string{fmt.Sprintf("Trùng ảnh đã nộp (hồ sơ %s)", hsID(*p.DupOf))}
 	}
 	out := []string{}
 	et, okE := parseMinute(p.ExifTime)

@@ -100,6 +100,43 @@ type UserRepository interface {
 	SetLogin(ctx context.Context, id int64, login string) error
 	CountCTVs(ctx context.Context) (int, error)
 	CountNewCTVs(ctx context.Context, from, to time.Time) (int, error)
+	// CountDeletedCTVs: số tài khoản CTV đã tự xoá (vẫn có trong danh sách /ctvs, không tính ở Công trình / Bản đồ).
+	CountDeletedCTVs(ctx context.Context) (int, error)
+	// RegionValues: các giá trị cột users.region khác rỗng đang có (mã tỉnh, hoặc tên tỉnh app cũ lưu thẳng).
+	RegionValues(ctx context.Context) ([]string, error)
+	// RenameRegion: đổi mọi users.region = from thành to. Trả số dòng đã đổi.
+	RenameRegion(ctx context.Context, from, to string) (int64, error)
+}
+
+func (r *userRepository) CountDeletedCTVs(ctx context.Context) (int, error) {
+	var n int
+	err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE role = 'ctv' AND locked = $1`, model.LockedDeleted).Scan(&n)
+	return n, err
+}
+
+func (r *userRepository) RegionValues(ctx context.Context) ([]string, error) {
+	rows, err := r.db.Query(ctx, `SELECT DISTINCT region FROM users WHERE region <> '' ORDER BY region`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func (r *userRepository) RenameRegion(ctx context.Context, from, to string) (int64, error) {
+	tag, err := r.db.Exec(ctx, `UPDATE users SET region = $2 WHERE region = $1`, from, to)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 type userRepository struct {

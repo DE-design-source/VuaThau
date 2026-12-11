@@ -18,8 +18,10 @@ type Batch struct {
 	ReceiptVersion string    `json:"receipt_version"`
 	CTVID          *int64    `json:"ctv_id"`
 	CTVName        string    `json:"ctv_name"`
-	CTVPhone       string    `json:"ctv_phone"`
-	CTVBank        string    `json:"ctv_bank"`
+	CTVLogin       string    `json:"-"`         // tên đăng nhập (CTV Messenger chưa có SĐT: mã "mess_...")
+	CTVInboxTel    string    `json:"-"`         // SĐT bên Messenger (thô)
+	CTVPhone       string    `json:"ctv_phone"` // SĐT gọi được, "" nếu chưa có (service điền)
+	CTVBank        string    `json:"ctv_bank"`  // tài khoản nhận lúc lập phiếu (phiếu cũ: tài khoản hiện tại)
 	CreatedBy      *int64    `json:"-"`
 	ByName         string    `json:"by_name"`
 	CreatedAt      time.Time `json:"created_at"`
@@ -60,6 +62,8 @@ type PayRow struct {
 	CTVID      int64  `json:"ctv_id"`
 	Name       string `json:"name"`
 	Username   string `json:"username"`
+	InboxTel   string `json:"-"`     // SĐT bên Messenger (thô)
+	Phone      string `json:"phone"` // SĐT gọi được, "" nếu chưa có (không bao giờ là mã "mess_...")
 	Bank       string `json:"bank"`
 	HouseCount int    `json:"house_count"`
 	Total      int64  `json:"total"`
@@ -83,6 +87,30 @@ type Settings struct {
 // DefaultSettings: giá trị khi bảng settings trống.
 var DefaultSettings = Settings{PriceMin: 35000, PriceMore: 50000, MinPhotos: 5, PayMin: 5, DupDays: 30, DupRadiusM: 50, PriceOut: 35000,
 	VideoBonus: 10000}
+
+// PriceSet: bảng giá áp dụng cho 1 hồ sơ, chụp lại lúc gửi duyệt (houses.prices, audit 11/12/2026): hồ sơ đã gửi giữ
+// giá cũ dù admin đổi giá ở Cấu hình; đổi loại chụp / xoá / thêm ảnh, video tính lại theo bảng giá này.
+type PriceSet struct {
+	PriceMin   int64 `json:"price_min"`
+	PriceMore  int64 `json:"price_more"`
+	MinPhotos  int   `json:"min_photos"`
+	PriceOut   int64 `json:"price_out"`
+	VideoBonus int64 `json:"video_bonus"`
+}
+
+// Prices: bảng giá hiện tại của cấu hình (lưu vào hồ sơ lúc gửi duyệt).
+func (s Settings) Prices() PriceSet {
+	return PriceSet{PriceMin: s.PriceMin, PriceMore: s.PriceMore, MinPhotos: s.MinPhotos, PriceOut: s.PriceOut, VideoBonus: s.VideoBonus}
+}
+
+// WithPrices: cấu hình s nhưng tính tiền theo bảng giá p (nil: hồ sơ cũ chưa lưu bảng giá, dùng giá hiện tại).
+func (s Settings) WithPrices(p *PriceSet) Settings {
+	if p == nil || p.MinPhotos <= 0 {
+		return s
+	}
+	s.PriceMin, s.PriceMore, s.MinPhotos, s.PriceOut, s.VideoBonus = p.PriceMin, p.PriceMore, p.MinPhotos, p.PriceOut, p.VideoBonus
+	return s
+}
 
 // WithVideo: tiền hồ sơ cộng thưởng video (chỉ khi hồ sơ được trả tiền và có video).
 func (s Settings) WithVideo(amount int64, videos int) int64 {

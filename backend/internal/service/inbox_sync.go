@@ -297,7 +297,8 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 		return false, false, nil // admin đã xử lý: không đụng
 	}
 	lat, lng := parseCoord(l.Fields["toa_do"])
-	addr := truncate(l.Fields["dia_chi"], MaxAddressLen)
+	// chatbot có khi ghép thêm tỉnh vào địa chỉ đã có tỉnh: "241 Võ Văn Hát Thành phố Hồ Chí Minh Hồ Chí Minh" (audit 12/2026)
+	addr := truncate(province.TrimRepeat(l.Fields["dia_chi"]), MaxAddressLen)
 	sent := l.CreatedAt.In(VN).Format("2006-01-02 15:04") // giờ CTV gửi tin: dùng làm giờ chụp (không cho AI đọc giờ in trên ảnh)
 	todo, seen := l.Images, map[string]int64{}
 	if !x.prune { // lượt gỡ ảnh cần đủ bộ ảnh của bản ghi
@@ -439,6 +440,10 @@ func (s *houseService) submitInbox(ctx context.Context, hid int64, lat, lng *flo
 	if err != nil {
 		return false, err
 	}
+	// bảng giá lúc gửi duyệt: tính lại tiền về sau (đổi loại chụp, thêm / xoá ảnh) theo giá này
+	if err := s.houses.SetPrices(ctx, hid, st.Prices()); err != nil {
+		return false, err
+	}
 	if err := s.houses.Submit(ctx, hid, amount, lat, lng, warn, s.drive != nil); err != nil {
 		return false, err
 	}
@@ -496,7 +501,7 @@ func (s *houseService) repriceInbox(ctx context.Context, h *model.House, added i
 	if err != nil {
 		return err
 	}
-	st, err := s.settings.Get(ctx)
+	st, err := s.priceSettings(ctx, h) // giá lúc gửi duyệt
 	if err != nil {
 		return err
 	}
@@ -775,7 +780,7 @@ func (s *houseService) pruneInbox(ctx context.Context, h *model.House, files []U
 	if ps, err = s.photos.ListByHouse(ctx, h.ID); err != nil {
 		return n, err
 	}
-	st, err := s.settings.Get(ctx)
+	st, err := s.priceSettings(ctx, h) // giá lúc gửi duyệt
 	if err != nil {
 		return n, err
 	}

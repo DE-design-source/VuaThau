@@ -89,6 +89,8 @@ func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*Sa
 	if err != nil {
 		return nil, err
 	}
+	// bỏ ghim ngoài Việt Nam / tra địa chỉ ra sai tỉnh (map_vn.go): không hiện, không đếm
+	all = slices.DeleteFunc(all, func(p repository.SalePoint) bool { return !onVNMap(p.Lat, p.Lng, p.Approx, p.Address) })
 	byProv, byCTV := map[string]int{}, map[int64]*repository.SaleCTV{}
 	sites := make([]sitePos, len(all))
 	for i, p := range all {

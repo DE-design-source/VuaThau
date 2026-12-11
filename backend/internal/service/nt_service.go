@@ -179,14 +179,26 @@ type NTSites interface {
 	PublicPhotoURL(pid int64) string
 }
 
-// covers: dự án tạo từ công trình CTV mà chưa có ảnh của nhà thầu: ảnh bìa là ảnh đầu của hồ sơ CTV (link công khai).
+// NTGoodHouseCover: ảnh hồ sơ CTV được AI chấm từ 6/10 (mặt tiền, toàn cảnh) thì làm ảnh bìa thay cho ảnh nhật ký.
+const NTGoodHouseCover = 60
+
+// covers: dự án tạo từ công trình CTV: ảnh bìa là ảnh đại diện tốt nhất của hồ sơ CTV (link công khai) khi dự án
+// chưa có ảnh của nhà thầu, hoặc khi chỉ có ảnh nhật ký (ảnh chụp trong nhà, qua cửa sổ...) mà ảnh hồ sơ CTV được AI
+// chấm là ảnh mặt tiền tốt. Ảnh dự án nhà thầu tự đăng (form Đăng dự án) luôn giữ làm ảnh bìa.
 func (s *NTService) covers(ps []repository.NTProject) {
 	if s.sites == nil {
 		return
 	}
 	for i := range ps {
-		if ps[i].Cover == nil && ps[i].HousePhoto != nil {
-			ps[i].CoverURL = s.sites.PublicPhotoURL(*ps[i].HousePhoto)
+		p := &ps[i]
+		if p.HousePhoto == nil {
+			continue
+		}
+		if p.Cover != nil && !p.CoverPinned && p.HouseRank >= NTGoodHouseCover {
+			p.Cover = nil
+		}
+		if p.Cover == nil {
+			p.CoverURL = s.sites.PublicPhotoURL(*p.HousePhoto)
 		}
 	}
 }
@@ -291,7 +303,7 @@ func (s *NTService) SetAltPhones(ctx context.Context, by *model.User, uid int64,
 			continue
 		}
 		p := normPhone(raw)
-		if !ValidPhone(p) {
+		if !ValidMobile(p) {
 			return nil, fail(ErrInvalidInput, "SĐT phụ %q không đúng (cần 10 số).", raw)
 		}
 		if p == u.Username || slices.Contains(out, p) {
@@ -387,7 +399,7 @@ func (s *NTService) locate(ctx context.Context, p *repository.NTProject) {
 	streetKey := strings.TrimSpace(strings.TrimLeft(province.Key(p.Street), "0123456789 "))
 	for _, pl := range places {
 		lat, lng := pl.Lat, pl.Lng
-		if !validLatLng(&lat, &lng) {
+		if !validLatLng(&lat, &lng) || !province.InVietnam(lat, lng) { // tra ra ngoài Việt Nam (Campuchia...): bỏ
 			continue
 		}
 		if p.Province != "" {
@@ -466,6 +478,11 @@ func (s *NTService) UpdateProject(ctx context.Context, u *model.User, id int64, 
 		}
 		p.Status, p.Progress = NTStatusDone, 100
 	case NTStatusRunning:
+		// "Chuyển về Đang thi công": tiến độ 100% lúc hoàn thành không còn đúng. Tiến độ trước khi hoàn thành
+		// không được lưu, nên lùi về NTReopenProgress (nhà thầu sửa lại trong form nếu cần).
+		if p.Status == NTStatusDone && in.Progress == nil && p.Progress >= 100 {
+			p.Progress = NTReopenProgress
+		}
 		p.Status, p.FinishedOn = NTStatusRunning, nil
 	}
 	if validLatLng(in.Lat, in.Lng) {
@@ -801,15 +818,18 @@ type NTLogResult struct {
 // Gửi lại sau khi mất mạng: lần trước dở dang thì nhật ký dở bị xoá (lỗi giữa chừng không để lại nhật ký thiếu ảnh /
 // nhật ký rỗng); lần trước đã lưu xong mà app không nhận được trả lời thì mọi file đều trùng 1 nhật ký đã có: trả lại
 // nhật ký đó như vừa lưu (trước đây báo lỗi "đã có trong dự án", nhà thầu kẹt không tới được màn báo cáo).
+//
+// Ô "log" (id nhật ký của dự án, gửi trước các file): thêm file vào nhật ký đã có thay vì tạo mới. App tải ảnh
+// trước rồi từng video một: mạng yếu đứt giữa chừng chỉ phải gửi lại phần chưa nhận, nhật ký đã có không bị xoá.
 func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next func() (*NTPart, error)) (res *NTLogResult, err error) {
 	p, err := s.mine(ctx, u, id)
 	if err != nil {
 		return nil, err
 	}
 	res = &NTLogResult{Skipped: []string{}}
-	var log *repository.NTLog
+	var log, into *repository.NTLog // into: nhật ký đã có (ô "log"), không xoá khi lỗi
 	defer func() {
-		if err != nil && log != nil {
+		if err != nil && log != nil && into == nil {
 			_ = s.repo.DeleteLog(context.WithoutCancel(ctx), log.ID)
 		}
 	}()
@@ -826,6 +846,10 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 	}
 	start := func() error {
 		if log != nil {
+			return nil
+		}
+		if into != nil {
+			log, files = into, len(into.Media)
 			return nil
 		}
 		t := s.now()
@@ -856,6 +880,21 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 		case "meta":
 			b, _ := io.ReadAll(io.LimitReader(part.Body, 4000))
 			_ = json.Unmarshal(b, &meta)
+			continue
+		case "log":
+			b, _ := io.ReadAll(io.LimitReader(part.Body, 32))
+			lid, _ := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+			if lid <= 0 || log != nil {
+				continue
+			}
+			old, e := s.repo.Log(ctx, lid)
+			if errors.Is(e, repository.ErrNotFound) || (e == nil && old.ProjectID != p.ID) {
+				return nil, fail(ErrNotFound, "Không tìm thấy nhật ký để thêm ảnh / video, tải lại nhật ký mới.")
+			}
+			if e != nil {
+				return nil, e
+			}
+			into = old
 			continue
 		case "files":
 		default:
@@ -932,7 +971,9 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 		return nil, fail(ErrInvalidInput, "Chụp ít nhất 1 ảnh hoặc video cho nhật ký hôm nay.")
 	}
 	if res.Photos+res.Videos == 0 {
-		_ = s.repo.DeleteLog(ctx, log.ID)
+		if into == nil {
+			_ = s.repo.DeleteLog(ctx, log.ID)
+		}
 		log = nil
 		// gửi lại đúng nhật ký đã lưu xong (app không nhận được trả lời lần trước): trả nhật ký đó
 		if dupOnly && dupLog != 0 {
@@ -950,6 +991,11 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 			}
 		}
 		return nil, fail(ErrInvalidInput, "Không ảnh / video nào được nhận: %s", strings.Join(res.Skipped, "; "))
+	}
+	if into != nil {
+		res.Log = log
+		res.Message = fmt.Sprintf("Đã thêm %d ảnh, %d video vào nhật ký %s.", res.Photos, res.Videos, p.Name)
+		return res, nil
 	}
 	if log.Note != note { // ô note đến sau file (app khác thứ tự)
 		_ = s.repo.SetLogNote(ctx, log.ID, note)
@@ -1056,7 +1102,9 @@ func (s *NTService) EnsureFromLark(ctx context.Context, c *repository.RegContrac
 	if person == "" {
 		person = truncate(c.Name, 100)
 	}
-	if person == "" {
+	// cá nhân tự đăng ký trong app, bấm "Để sau": tạo tài khoản chưa có tên (không lấy SĐT làm tên)
+	nameLater := c.Kind == "Cá nhân" && strings.HasPrefix(c.LarkRecord, appRecordPrefix)
+	if person == "" && !nameLater {
 		return false, nil
 	}
 	u, err := s.auth.FindByLogin(ctx, phone)
@@ -1162,7 +1210,7 @@ func (s *NTService) RevokeFromLark(ctx context.Context, phone string) (bool, err
 // AddContractor: admin tạo tài khoản nhà thầu (đăng nhập app bằng SĐT).
 func (s *NTService) AddContractor(ctx context.Context, by *model.User, in NTAddInput) (string, error) {
 	phone, name := normPhone(in.Phone), truncate(in.Name, 100)
-	if !ValidPhone(phone) || name == "" {
+	if !ValidMobile(phone) || name == "" {
 		return "", fail(ErrInvalidInput, "Cần SĐT đúng (10 số) và tên người liên hệ.")
 	}
 	if old, err := s.auth.FindByLogin(ctx, phone); err == nil {
@@ -1191,6 +1239,8 @@ func (s *NTService) AddContractor(ctx context.Context, by *model.User, in NTAddI
 const (
 	// MaxLogFiles: số ảnh + video tối đa của 1 lần cập nhật nhật ký
 	MaxLogFiles = 60
+	// NTReopenProgress: tiến độ khi dự án đã hoàn thành (100%) được chuyển về đang thi công
+	NTReopenProgress = 90
 	// MaxLogAge: giờ chụp app gửi lùi quá chừng này thì dùng giờ máy chủ (không ghi lùi nhật ký tuỳ ý)
 	MaxLogAge = 30 * 24 * time.Hour
 )

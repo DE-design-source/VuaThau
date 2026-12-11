@@ -28,7 +28,7 @@ func TestPhotoProblems(t *testing.T) {
 			[]string{"Giờ in trên ảnh lệch giờ chụp thật"}},
 		{"không phải công trình", model.Photo{ExifTime: "2026-11-15 09:00", Lat: f(1), IsSite: &no},
 			[]string{}},
-		{"trùng: chỉ báo trùng", model.Photo{IsSite: &no, DupOf: &dup}, []string{"Trùng ảnh đã nộp (hồ sơ #7)"}},
+		{"trùng: chỉ báo trùng", model.Photo{IsSite: &no, DupOf: &dup}, []string{"Trùng ảnh đã nộp (hồ sơ HS-00007)"}},
 		{"là công trình", model.Photo{ExifTime: "2026-11-15 09:00", Lat: f(1), IsSite: &yes}, []string{}},
 	}
 	for _, c := range cases {

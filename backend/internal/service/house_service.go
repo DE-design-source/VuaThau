@@ -114,7 +114,12 @@ type CTVHome struct {
 	Total int           `json:"total"`
 	Money model.Money   `json:"money"`
 	Todo  int           `json:"todo"`
+	// Còn hồ sơ sau trang này: gọi lại với ?offset=<số dòng đã có> để tải thêm.
+	HasMore bool `json:"has_more"`
 }
+
+// CTVHomePage: số hồ sơ mỗi lần tải ở /ctv/home (giữ 500 như trước cho app cũ).
+const CTVHomePage = 500
 
 type Income struct {
 	Money       model.Money        `json:"money"`
@@ -157,7 +162,8 @@ type HouseDetail struct {
 	PayScope   map[string]int64 `json:"pay_scope"`   // tiền theo từng loại chụp (nút chọn ở trang duyệt), đã gồm thưởng video
 	VideoBonus int64            `json:"video_bonus"` // thưởng hồ sơ có video (Cấu hình)
 	Editable   bool             `json:"editable"`
-	QueueLeft  int              `json:"queue_left"`
+	QueueLeft  int              `json:"queue_left"` // hồ sơ chờ duyệt khác (không kể hồ sơ đang mở)
+	QueueNext  *int64           `json:"queue_next"` // hồ sơ chờ duyệt kế tiếp theo thứ tự admin đang duyệt
 	Journal    []JournalSet     `json:"journal"` // nhật ký ảnh công trình: bộ ảnh đã duyệt cùng công trình, theo giai đoạn
 }
 
@@ -185,17 +191,20 @@ type Overview struct {
 	Found     int              `json:"found"`
 	Page      int              `json:"page"`
 	Pages     int              `json:"pages"`
-	Counts    map[string]int   `json:"counts"`
-	Amounts   map[string]int64 `json:"amounts"`
+	Counts    map[string]int   `json:"counts"`  // ô số liệu: theo bộ lọc, bỏ lọc trạng thái (= Chips)
+	Amounts   map[string]int64 `json:"amounts"` // tiền theo trạng thái, cùng bộ lọc với Counts
 	Chips     map[string]int   `json:"chips"`
 	CTVTotal  int              `json:"ctv_total"`
-	ReadyCTVs int              `json:"ready_ctvs"`
-	CTVName   string           `json:"ctv_name"`
+	ReadyCTVs int              `json:"ready_ctvs"` // = Owed.ReadyCTVs
+	// Owed: tổng chờ thanh toán toàn hệ thống (gồm thưởng/trừ, bỏ CTV đã xoá), giống trang Thanh toán / Phiếu chi
+	Owed    OwedSummary `json:"owed"`
+	CTVName string      `json:"ctv_name"`
 	Filter    OverviewQuery    `json:"filter"`
 }
 
 type HouseService interface {
-	CTVHome(ctx context.Context, u *model.User, tab string) (*CTVHome, error)
+	// offset: bỏ qua bao nhiêu hồ sơ đầu (tải thêm); 0 là trang đầu.
+	CTVHome(ctx context.Context, u *model.User, tab string, offset int) (*CTVHome, error)
 	Income(ctx context.Context, u *model.User) (*Income, error)
 	// Bản đồ trong app CTV: công trình của mình + chấm công trình CTV khác (chỉ toạ độ).
 	CTVMap(ctx context.Context, u *model.User) (*CTVMap, error)
@@ -204,12 +213,13 @@ type HouseService interface {
 	SearchPlace(ctx context.Context, u *model.User, q string) (*PlaceSearch, error)
 	// CheckPhoto: kiểm 1 ảnh vừa chụp. fullSHA: sha256 của ảnh gốc khi app gửi bản thu nhỏ (mạng yếu); "" = f là ảnh gốc.
 	CheckPhoto(ctx context.Context, u *model.User, f Upload, meta, fullSHA string) (*CheckResult, error)
-	Create(ctx context.Context, u *model.User, files []Upload, meta string) (*UploadResult, error)
+	Create(ctx context.Context, u *model.User, files []Upload, meta, requestID string) (*UploadResult, error)
 	AddPhotos(ctx context.Context, u *model.User, id int64, files []Upload, meta string) (*UploadResult, error)
 	DeletePhoto(ctx context.Context, u *model.User, id, pid int64) (string, error)
 	Save(ctx context.Context, u *model.User, id int64, f model.HouseFields, submit bool) (string, bool, error)
 	State(ctx context.Context, u *model.User, id int64) (map[string]string, error)
-	Detail(ctx context.Context, u *model.User, id int64) (*HouseDetail, error)
+	// Detail: desc như Review, để tính hồ sơ kế tiếp (queue_next).
+	Detail(ctx context.Context, u *model.User, id int64, desc bool) (*HouseDetail, error)
 	// size: "" ảnh thu nhỏ 1568px, "card" ảnh cỡ thẻ 640px, "original" ảnh gốc
 	PhotoFile(ctx context.Context, u *model.User, pid int64, size string) ([]byte, string, error)
 	AddVideos(ctx context.Context, u *model.User, id int64, next func() (*VideoPart, error)) (*UploadResult, error)
@@ -219,7 +229,8 @@ type HouseService interface {
 
 	Queue(ctx context.Context, q QueueQuery) ([]model.House, int, error)
 	ApproveMany(ctx context.Context, by *model.User, ids []int64) (string, int, error)
-	Review(ctx context.Context, by *model.User, id int64, action, reason string) (*ReviewResult, error)
+	// Review: desc = admin duyệt lần lượt theo hàng chờ mới nhất trước (next_id là hồ sơ cũ hơn kế tiếp).
+	Review(ctx context.Context, by *model.User, id int64, action, reason string, desc bool) (*ReviewResult, error)
 	Undo(ctx context.Context, by *model.User, id int64) (string, error)
 	EditInfo(ctx context.Context, by *model.User, id int64, f model.HouseFields) (string, error)
 	SetAmount(ctx context.Context, by *model.User, id int64, amount int64, reason string) (string, error)
@@ -265,6 +276,8 @@ type HouseService interface {
 
 	// Gán tỉnh mới (34 tỉnh) cho hồ sơ cũ chưa có, trả số hồ sơ đã gán.
 	BackfillProvinces(ctx context.Context) (int, error)
+	// FixRepeatedProvince: bỏ tên tỉnh lặp ở cuối địa chỉ các hồ sơ cũ (chạy lúc khởi động).
+	FixRepeatedProvince(ctx context.Context) (int, error)
 
 	// RunDriveSync đẩy các hồ sơ chờ lên Google Drive (chạy nền, gọi lúc khởi động và sau mỗi lần gửi duyệt).
 	RunDriveSync()
@@ -274,7 +287,7 @@ type HouseService interface {
 	RunCoverScan(ctx context.Context, rater ai.CoverRater)
 	RunMapPos(ctx context.Context)
 	// Đối chiếu tin Messenger báo đã trả tiền (chỉ đọc)
-	MessengerPaid(ctx context.Context, from string) (*MessengerPaidData, error)
+	MessengerPaid(ctx context.Context, from string, fresh bool) (*MessengerPaidData, error)
 	MessengerPaidImage(ctx context.Context, key string) ([]byte, error)
 	ScanMapPos(ctx context.Context) (found, n int, err error)
 	// Wait chờ các việc chạy nền (AI, Drive) xong: dùng khi tắt máy chủ và trong test.
@@ -307,6 +320,7 @@ type houseService struct {
 	bg      sync.WaitGroup
 	aiSem   chan struct{} // giới hạn số lượt AI chạy cùng lúc
 	driveMu sync.Mutex
+	created createRetries // hồ sơ vừa tạo theo request_id (gửi lại sau khi hết giờ chờ)
 	now     func() time.Time
 }
 
@@ -400,13 +414,14 @@ func (s *houseService) note(ctx context.Context, by *model.User, action string, 
 
 // ---------- CTV ----------
 
-func (s *houseService) CTVHome(ctx context.Context, u *model.User, tab string) (*CTVHome, error) {
+func (s *houseService) CTVHome(ctx context.Context, u *model.User, tab string, offset int) (*CTVHome, error) {
 	statuses := model.StatusOrder
 	for _, t := range ctvTabs {
 		if t.key == tab {
 			statuses = t.statuses
 		}
 	}
+	offset = max(offset, 0)
 	all, err := s.houses.CTVStatusCounts(ctx, u.ID)
 	if err != nil {
 		return nil, err
@@ -420,9 +435,14 @@ func (s *houseService) CTVHome(ctx context.Context, u *model.User, tab string) (
 		res.Tabs = append(res.Tabs, Tab{Key: t.key, Label: t.label, Count: n})
 	}
 	res.Total = res.Tabs[0].Count
-	if res.Rows, err = s.houses.List(ctx, repository.HouseFilter{CTVID: u.ID, Statuses: statuses}, 500, 0); err != nil {
+	if res.Rows, err = s.houses.List(ctx, repository.HouseFilter{CTVID: u.ID, Statuses: statuses}, CTVHomePage, offset); err != nil {
 		return nil, err
 	}
+	listed := 0
+	for _, st := range statuses {
+		listed += all[st]
+	}
+	res.HasMore = offset+len(res.Rows) < listed
 	if err := withStats(ctx, s.photos, res.Rows); err != nil {
 		return nil, err
 	}
@@ -501,7 +521,7 @@ func (s *houseService) Geocode(ctx context.Context, lat, lng float64) string {
 		log.Printf("không lấy được địa chỉ %.4f,%.4f: %v", lat, lng, err)
 		return ""
 	}
-	return a
+	return province.TrimRepeat(a) // địa chỉ tra ngược có khi lặp tên tỉnh ở cuối
 }
 
 var shaHex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -566,7 +586,7 @@ func (s *houseService) CheckPhoto(ctx context.Context, u *model.User, f Upload, 
 	if hid, err := s.photos.HouseOfSHA(ctx, sha); err != nil {
 		return nil, err
 	} else if hid > 0 {
-		return &CheckResult{Problems: []string{fmt.Sprintf("Ảnh này đã nộp ở hồ sơ #%d", hid)}}, nil
+		return &CheckResult{Problems: []string{fmt.Sprintf("Ảnh này đã nộp ở hồ sơ %s", hsID(hid))}}, nil
 	}
 	release, err := takeSlot(ctx)
 	if err != nil {
@@ -637,6 +657,21 @@ func (s *houseService) priceOf(ctx context.Context, st model.Settings, hid int64
 		return 0, err
 	}
 	return st.WithVideo(st.AmountFor(valid, scope), len(vs)), nil
+}
+
+// priceSettings: cấu hình để tính tiền hồ sơ h: hồ sơ đã gửi duyệt tính theo bảng giá lúc gửi (houses.prices, trang
+// Cấu hình: "hồ sơ đã gửi giữ giá cũ"); nháp / trả lại (chưa gửi hoặc sẽ gửi lại) và hồ sơ cũ chưa lưu bảng giá: giá
+// hiện tại.
+func (s *houseService) priceSettings(ctx context.Context, h *model.House) (model.Settings, error) {
+	st, err := s.settings.Get(ctx)
+	if err != nil || h == nil || model.Editable(h.Status) {
+		return st, err
+	}
+	p, err := s.houses.Prices(ctx, h.ID)
+	if err != nil {
+		return st, err
+	}
+	return st.WithPrices(p), nil
 }
 
 // CheckAIWait: lúc CTV vừa chụp, chờ AI đọc ảnh tối đa chừng này rồi trả lời trước ("AI xem lại khi tải lên");
@@ -782,13 +817,13 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 	if hid, err := s.photos.HouseOfSHA(ctx, sha); err != nil {
 		return "", err
 	} else if hid > 0 {
-		return fmt.Sprintf("ảnh này đã nộp ở hồ sơ #%d", hid), nil
+		return fmt.Sprintf("ảnh này đã nộp ở hồ sơ %s", hsID(hid)), nil
 	}
 	// ảnh admin đã xoá vì không đạt: không nhận lại (CTV gửi lại, Messenger đồng bộ kéo lại)
 	if hid, why, err := s.photos.RemovedSHA(ctx, sha); err != nil {
 		return "", err
 	} else if hid > 0 && how != saveAdmin {
-		return truncate(fmt.Sprintf("ảnh này đã bị admin xoá khỏi hồ sơ #%d vì không đạt: %s", hid, why), 300), nil
+		return truncate(fmt.Sprintf("ảnh này đã bị admin xoá khỏi hồ sơ %s vì không đạt: %s", hsID(hid), why), 300), nil
 	}
 	// dHash + SimHash: ảnh camera app đã kiểm lúc chụp (/photos/check) thì dùng lại, chỉ đọc EXIF (không giải nén
 	// cả ảnh); chưa có thì giải nén + băm (nặng CPU / RAM nhất, xếp hàng theo decodeSlots).
@@ -927,12 +962,19 @@ func (s *houseService) uploadedMessage(ok int) string {
 	return fmt.Sprintf("Đã tải lên %d ảnh. Đã kiểm tra từng ảnh.", ok)
 }
 
-func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload, meta string) (*UploadResult, error) {
+// Create: requestID (app gửi kèm, có thể rỗng) để nhận ra lần gửi lại của cùng lô tạo hồ sơ (createRetries).
+func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload, meta, requestID string) (*UploadResult, error) {
 	if u.Role != model.RoleCTV {
 		return nil, ErrForbidden
 	}
 	if len(files) == 0 {
 		return nil, fail(ErrInvalidInput, "Chưa chọn ảnh nào.")
+	}
+	// gửi lại lô tạo hồ sơ sau khi hết giờ chờ (cùng request_id): trả hồ sơ đã tạo, không thêm ảnh
+	if hid := s.created.get(u.ID, requestID, s.now()); hid > 0 {
+		if h, err := s.houses.Get(ctx, hid); err == nil && h.CTVID == u.ID {
+			return &UploadResult{Message: "Hồ sơ đã được tạo từ lần gửi trước.", Messages: []string{}, HouseID: ptr(hid)}, nil
+		}
 	}
 	hid, err := s.houses.Create(ctx, u.ID)
 	if err != nil {
@@ -947,6 +989,7 @@ func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload
 		return &UploadResult{Message: s.uploadedMessage(0), Messages: msgs}, nil
 	}
 	s.note(ctx, u, ActCreate, hid, "")
+	s.created.put(u.ID, requestID, hid, s.now())
 	s.startAI(hid)
 	return &UploadResult{Message: s.uploadedMessage(ok), Messages: msgs, HouseID: ptr(hid), Added: ok}, nil
 }
@@ -1047,8 +1090,8 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	}
 	if hit != nil && hit.Block {
 		s.note(ctx, u, "Chặn gửi: trùng công trình", id, hit.Reason)
-		return fmt.Sprintf("Chưa gửi được: công trình này đã có người chụp ngày %s (hồ sơ #%d). Mỗi công trình chỉ nhận 1 hồ sơ trong %d ngày.",
-			hit.Of.SubmittedAt.In(VN).Format("02/01/2006"), hit.Of.ID, st.DupDays), false, nil
+		return fmt.Sprintf("Chưa gửi được: công trình này đã có người chụp ngày %s (hồ sơ %s). Mỗi công trình chỉ nhận 1 hồ sơ trong %d ngày.",
+			hit.Of.SubmittedAt.In(VN).Format("02/01/2006"), hsID(hit.Of.ID), st.DupDays), false, nil
 	}
 	if hit != nil {
 		dup = truncate(hit.Warn, MaxReasonLen)
@@ -1058,6 +1101,10 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 		return "", false, err
 	}
 	amount := st.WithVideo(st.AmountFor(valid, h.EffScope()), len(vs))
+	// lưu bảng giá đang áp dụng (trước khi gửi: hồ sơ vẫn là nháp nên chưa dùng tới; gửi lỗi thì lần gửi sau ghi đè)
+	if err := s.houses.SetPrices(ctx, id, st.Prices()); err != nil {
+		return "", false, err
+	}
 	// gửi duyệt chỉ khi ảnh / video không đổi từ lúc đọc ở trên (tiền tính theo đúng bộ này)
 	if err := s.houses.SubmitDraft(ctx, id, amount, lat, lng, dup, s.drive != nil, repository.SigOf(ps, vs)); err != nil {
 		switch {
@@ -1084,7 +1131,7 @@ func (s *houseService) State(ctx context.Context, u *model.User, id int64) (map[
 	return map[string]string{"ai_state": h.AIState, "status": h.Status}, nil
 }
 
-func (s *houseService) Detail(ctx context.Context, u *model.User, id int64) (*HouseDetail, error) {
+func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc bool) (*HouseDetail, error) {
 	h, err := s.load(ctx, u, id)
 	if err != nil {
 		return nil, err
@@ -1105,7 +1152,7 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64) (*Ho
 	if err != nil {
 		return nil, err
 	}
-	_, left, err := s.houses.NextPending(ctx, 0)
+	next, left, err := s.houses.NextPending(ctx, id, desc)
 	if err != nil {
 		return nil, err
 	}
@@ -1122,12 +1169,16 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64) (*Ho
 	if err != nil {
 		return nil, err
 	}
-	d := &HouseDetail{House: h, Photos: ps, Logs: logs, Valid: valid, Pay: st.WithVideo(st.AmountFor(valid, h.EffScope()), len(vs)), QueueLeft: left,
+	pr, err := s.priceSettings(ctx, h) // tiền hồ sơ đã gửi: theo giá lúc gửi duyệt
+	if err != nil {
+		return nil, err
+	}
+	d := &HouseDetail{House: h, Photos: ps, Logs: logs, Valid: valid, Pay: pr.WithVideo(pr.AmountFor(valid, h.EffScope()), len(vs)), QueueLeft: left, QueueNext: next,
 		PayScope: map[string]int64{
-			model.ScopeOut:  st.WithVideo(st.AmountFor(valid, model.ScopeOut), len(vs)),
-			model.ScopeBoth: st.WithVideo(st.AmountFor(valid, model.ScopeBoth), len(vs)),
+			model.ScopeOut:  pr.WithVideo(pr.AmountFor(valid, model.ScopeOut), len(vs)),
+			model.ScopeBoth: pr.WithVideo(pr.AmountFor(valid, model.ScopeBoth), len(vs)),
 		},
-		VideoBonus: st.VideoBonus,
+		VideoBonus: pr.VideoBonus,
 		Editable:   u.Role == model.RoleCTV && model.Editable(h.Status), Todo: []string{}, BadFields: []string{},
 		Issues: []Issue{}, AIFields: []string{}}
 	d.Videos = s.withSrc(vs)
@@ -1421,10 +1472,22 @@ func MergeReads(rs []*ai.Read) model.HouseFields {
 
 // QueueQuery: trang hàng chờ duyệt. Paged = false: kiểu cũ (app / web cũ): ListLimit hồ sơ mới nhất, xếp gửi trước
 // lên trước. Paged = true: Limit hồ sơ từ vị trí Offset theo ngày tạo (Asc: cũ nhất trước, không thì mới nhất trước).
+// AfterAt / AfterID (con trỏ, ưu tiên hơn Offset): trang sau hồ sơ (created_at, id) cuối của trang trước. Dùng con
+// trỏ thì hồ sơ trang trước được người khác duyệt giữa hai lần tải không làm lệch trang (OFFSET lệch, bỏ sót hồ sơ).
 type QueueQuery struct {
 	Paged         bool
 	Limit, Offset int
 	Asc           bool
+	AfterAt       *time.Time
+	AfterID       int64
+}
+
+// PageLimit: số hồ sơ tối đa của trang này (Limit đã kẹp vào [1, QueueMaxLimit], 0 là ListLimit).
+func (q QueueQuery) PageLimit() int {
+	if !q.Paged || q.Limit <= 0 {
+		return ListLimit
+	}
+	return min(q.Limit, QueueMaxLimit)
 }
 
 // QueueMaxLimit: số hồ sơ tối đa mỗi trang hàng chờ.
@@ -1437,11 +1500,11 @@ func (s *houseService) Queue(ctx context.Context, q QueueQuery) ([]model.House, 
 	if err != nil {
 		return nil, 0, err
 	}
-	limit, offset := ListLimit, 0
+	limit, offset := q.PageLimit(), 0
 	if q.Paged {
-		limit, offset, f.Asc = min(max(q.Limit, 1), QueueMaxLimit), max(q.Offset, 0), q.Asc
-		if q.Limit <= 0 {
-			limit = ListLimit
+		offset, f.Asc = max(q.Offset, 0), q.Asc
+		if q.AfterAt != nil {
+			offset, f.AfterAt, f.AfterID = 0, q.AfterAt, q.AfterID
 		}
 	}
 	rows, err := s.houses.List(ctx, f, limit, offset)
@@ -1471,7 +1534,7 @@ func (s *houseService) ApproveMany(ctx context.Context, by *model.User, ids []in
 	return fmt.Sprintf("Đã duyệt %d hồ sơ.", len(ok)), len(ok), nil
 }
 
-func (s *houseService) Review(ctx context.Context, by *model.User, id int64, action, reason string) (*ReviewResult, error) {
+func (s *houseService) Review(ctx context.Context, by *model.User, id int64, action, reason string, desc bool) (*ReviewResult, error) {
 	if _, err := s.load(ctx, by, id); err != nil {
 		return nil, err
 	}
@@ -1501,7 +1564,7 @@ func (s *houseService) Review(ctx context.Context, by *model.User, id int64, act
 		return nil, fail(ErrConflict, "Hồ sơ không ở trạng thái chờ duyệt.")
 	}
 	s.note(ctx, by, act, id, reason)
-	next, left, err := s.houses.NextPending(ctx, id)
+	next, left, err := s.houses.NextPending(ctx, id, desc)
 	if err != nil {
 		return nil, err
 	}
@@ -1599,7 +1662,7 @@ func (s *houseService) SetScope(ctx context.Context, by *model.User, id int64, s
 	if err != nil {
 		return "", err
 	}
-	st, err := s.settings.Get(ctx)
+	st, err := s.priceSettings(ctx, h) // giá lúc gửi duyệt
 	if err != nil {
 		return "", err
 	}
@@ -1632,7 +1695,8 @@ func (s *houseService) RemovePhoto(ctx context.Context, by *model.User, id, pid 
 	if err != nil {
 		return "", err
 	}
-	st, err := s.settings.Get(ctx)
+	// giá lúc gửi duyệt: cả tiền tự tính từ bộ ảnh cũ (so với tiền đang lưu để biết có sửa tay không) lẫn tiền mới
+	st, err := s.priceSettings(ctx, h)
 	if err != nil {
 		return "", err
 	}
@@ -1687,7 +1751,7 @@ func (s *houseService) AdminAddPhotos(ctx context.Context, by *model.User, id in
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.settings.Get(ctx)
+	st, err := s.priceSettings(ctx, h) // giá lúc gửi duyệt
 	if err != nil {
 		return nil, err
 	}
@@ -1797,8 +1861,12 @@ func (s *houseService) Split(ctx context.Context, by *model.User, id int64, in S
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.settings.Get(ctx)
+	// cả 2 hồ sơ tính theo giá lúc gửi duyệt hồ sơ gốc (hồ sơ mới nhận lại bảng giá đó)
+	st, err := s.priceSettings(ctx, h)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.houses.SetPrices(ctx, nid, st.Prices()); err != nil {
 		return nil, err
 	}
 	amounts := map[int64]int64{}
@@ -1825,8 +1893,8 @@ func (s *houseService) Split(ctx context.Context, by *model.User, id int64, in S
 	if nv > 0 {
 		what += fmt.Sprintf(", %d video", nv)
 	}
-	s.note(ctx, by, ActSplit, id, fmt.Sprintf("Tách %s sang hồ sơ #%d (%s); tiền %s → %s", what, nid, addr, Money(h.Amount), Money(amounts[id])))
-	s.note(ctx, by, ActSplit, nid, fmt.Sprintf("Tách từ hồ sơ #%d: %s, %s", id, what, Money(amounts[nid])))
+	s.note(ctx, by, ActSplit, id, fmt.Sprintf("Tách %s sang hồ sơ %s (%s); tiền %s → %s", what, hsID(nid), addr, Money(h.Amount), Money(amounts[id])))
+	s.note(ctx, by, ActSplit, nid, fmt.Sprintf("Tách từ hồ sơ %s: %s, %s", hsID(id), what, Money(amounts[nid])))
 	return &SplitResult{NewID: nid, Message: fmt.Sprintf("Đã tách %s sang hồ sơ mới #%d (%s). #%d còn %s, #%d: %s.",
 		what, nid, addr, id, Money(amounts[id]), nid, Money(amounts[nid]))}, nil
 }
@@ -1873,13 +1941,12 @@ func (s *houseService) Overview(ctx context.Context, q OverviewQuery) (*Overview
 	}
 	res := &Overview{Filter: q, Page: q.Page}
 	var err error
-	if res.Counts, err = s.houses.CountByStatus(ctx, repository.HouseFilter{}); err != nil {
-		return nil, err
-	}
-	if res.Amounts, err = s.houses.AmountByStatus(ctx); err != nil {
-		return nil, err
-	}
+	// Ô số liệu và chip theo cùng bộ lọc (tỉnh / ngày / tìm / CTV, bỏ lọc trạng thái): lọc xong số trên ô khớp số trên chip.
 	if res.Chips, err = s.houses.CountByStatus(ctx, f); err != nil {
+		return nil, err
+	}
+	res.Counts = res.Chips
+	if res.Amounts, err = s.houses.AmountByStatusIn(ctx, f); err != nil {
 		return nil, err
 	}
 	if q.Status != "" {
@@ -1901,13 +1968,11 @@ func (s *houseService) Overview(ctx context.Context, q OverviewQuery) (*Overview
 	if res.CTVTotal, err = s.users.CountCTVs(ctx); err != nil {
 		return nil, err
 	}
-	st, err := s.settings.Get(ctx)
-	if err != nil {
+	// Chờ thanh toán (toàn hệ thống, không theo bộ lọc): cùng cách tính với /batches và /accounting (payQueue)
+	if res.Owed, err = owedNow(ctx, s.payments, s.settings); err != nil {
 		return nil, err
 	}
-	if res.ReadyCTVs, err = s.payments.CountReady(ctx, st.PayMin); err != nil {
-		return nil, err
-	}
+	res.ReadyCTVs = res.Owed.ReadyCTVs
 	if q.CTV > 0 {
 		if u, err := s.users.GetByID(ctx, q.CTV); err == nil {
 			res.CTVName = u.Name

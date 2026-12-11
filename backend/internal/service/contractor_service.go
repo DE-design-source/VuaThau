@@ -27,6 +27,7 @@ type ContractorRow struct {
 	Key        string    `json:"key"` // SĐT (chỉ số) / "ten:<tên>" (ảnh CTV không có SĐT) / "nt:<id>" (đăng ký không có SĐT)
 	Name       string    `json:"name"`
 	Kind       string    `json:"kind"` // Công ty / Tổ đội / Cá nhân (đăng ký); trống: chưa rõ
+	Contact    string    `json:"contact"` // người đại diện / liên hệ (form đăng ký): ô tìm trang Nhà thầu tìm cả tên này
 	Role       string    `json:"role"`
 	Phone      string    `json:"phone"`
 	Areas      string    `json:"areas"`
@@ -275,6 +276,20 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 		return nil, nil, nil, err
 	}
 	out, raw, prof := mergeContractors(regs, photo)
+	// Khu vực thi công: form không ghi, không có ảnh CTV -> tỉnh của các dự án nhà thầu tự đăng trong app
+	if app, err := s.repo.AppProvinces(ctx); err == nil {
+		byPhone := map[string][]string{}
+		for phone, ps := range app {
+			byPhone[ntKey(phone)] = ps
+		}
+		for i := range out {
+			if out[i].Areas == "" {
+				out[i].Areas = normAreas(strings.Join(byPhone[out[i].Key], ", "))
+			}
+		}
+	} else {
+		log.Printf("tỉnh dự án nhà thầu app: %v", err)
+	}
 	return out, raw, prof, nil
 }
 
@@ -322,7 +337,8 @@ func mergeContractors(regs []repository.RegContractor, photo []repository.Contra
 			// chưa điền cột Tên công ty / Cá nhân (góp ý 03/12/2026 và #63: các dòng chỉ có SĐT bị đẩy lên đầu danh sách):
 			// NoName, danh sách mặc định không hiện (lọc "Chưa có tên" mới thấy). Vẫn lưu trong bảng contractors để
 			// tạo / khoá tài khoản app theo cột Xác minh.
-			byKey[k] = &ContractorRow{Key: k, Name: c.Name, Kind: c.Kind, Role: c.Role, Phone: c.Phone, Areas: c.Areas, Exp: c.Exp,
+			byKey[k] = &ContractorRow{Key: k, Name: collapseRepeat(c.Name), Kind: contractorKind(c), Contact: c.Contact, Role: c.Role,
+				Phone: c.Phone, Areas: normAreas(c.Areas), Exp: c.Exp,
 				ValueRange: c.ValueRange, Rating: c.Rating, Status: st, Registered: true, FromApp: strings.HasPrefix(c.LarkRecord, appRecordPrefix),
 				NoName: !named, Joined: c.JoinedAt, Updated: c.UpdatedAt}
 			prof[k] = c
@@ -334,14 +350,14 @@ func mergeContractors(regs []repository.RegContractor, photo []repository.Contra
 		raw[k] = append(raw[k], p.Key)
 		r, ok := byKey[k]
 		if !ok {
-			r = &ContractorRow{Key: k, Name: p.Name, Phone: p.Phone, Status: NTFromPhoto, Joined: p.Last}
+			r = &ContractorRow{Key: k, Name: collapseRepeat(p.Name), Phone: p.Phone, Status: NTFromPhoto, Joined: p.Last}
 			byKey[k] = r
 			order = append(order, k)
 		}
 		r.Photo = true
 		r.Total += p.Total
 		if !hasName(r.Name) && hasName(p.Name) {
-			r.Name = p.Name // tên trên biển hiệu ảnh CTV
+			r.Name = collapseRepeat(p.Name) // tên trên biển hiệu ảnh CTV
 		}
 		r.NoName = !hasName(r.Name)
 		if r.Areas == "" {

@@ -53,7 +53,11 @@ export default function QueuePage() {
     let cur = extra
     try {
       do {
-        const { data } = await adminApi.queue({ limit: PAGE, offset: cur.got, sort: f.sort })
+        // tải tiếp sau hồ sơ cuối đã có (con trỏ created_at + id), không theo offset: hồ sơ trang trước được người khác
+        // duyệt giữa hai lần tải làm offset lệch, bỏ sót hồ sơ
+        const last = cur.rows.at(-1) || d.rows?.at(-1)
+        const at = last ? { after_at: last.created_at, after_id: last.id } : { offset: cur.got }
+        const { data } = await adminApi.queue({ limit: PAGE, sort: f.sort, ...at })
         const got = data?.rows || []
         cur = { ...cur, rows: [...cur.rows, ...got], got: cur.got + got.length, more: !!data?.more && got.length > 0, total: data?.total ?? cur.total }
         setExt(cur)
@@ -105,7 +109,8 @@ export default function QueuePage() {
       >
         {rows.length > 0 && (
           <>
-            <Link className="btn btn-secondary" to={`/houses/${rows[0].id}`}>
+            {/* trang hồ sơ đi tiếp theo đúng thứ tự đang xem (mặc định mới nhất trước; ?order=asc: cũ nhất trước) */}
+            <Link className="btn btn-secondary" to={`/houses/${rows[0].id}${f.sort === 'cu' ? '?order=asc' : ''}`}>
               Duyệt lần lượt từ {hsId(rows[0].id)}
             </Link>
             <Button onClick={approve} disabled={!sel.size} loading={busy === 'many'}>

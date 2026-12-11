@@ -750,7 +750,7 @@ func TestNghiemThuFlow(t *testing.T) {
 	hid2 := e.newHouseP(t, ctv, 5, 300, 10.80005, "0988 777 666")
 	r = e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d", hid2), admin.AccessToken, nil)
 	decodeData(t, r, &det)
-	if !strings.Contains(det.House.Dup, fmt.Sprintf("#%d", hid)) || det.House.Amount != 35000 {
+	if !strings.Contains(det.House.Dup, fmt.Sprintf("HS-%05d", hid)) || det.House.Amount != 35000 {
 		t.Fatalf("dup warning: %q amount %d", det.House.Dup, det.House.Amount)
 	}
 
@@ -779,8 +779,15 @@ func TestNghiemThuFlow(t *testing.T) {
 	r = e.do(t, http.MethodGet, "/api/v1/ctv/home?tab=can_lam", ctv.AccessToken, nil)
 	var home service.CTVHome
 	decodeData(t, r, &home)
-	if home.Todo != 2 || len(home.Rows) != 2 || home.Money.Approved != 1 || home.Money.Owed != 50000 {
+	if home.Todo != 2 || len(home.Rows) != 2 || home.Money.Approved != 1 || home.Money.Owed != 50000 || home.HasMore {
 		t.Fatalf("ctv home: %s", r.Raw)
+	}
+	// Tải thêm: offset bỏ qua các hồ sơ đã có, hết thì has_more = false
+	r = e.do(t, http.MethodGet, "/api/v1/ctv/home?tab=can_lam&offset=1", ctv.AccessToken, nil)
+	var more service.CTVHome
+	decodeData(t, r, &more)
+	if len(more.Rows) != 1 || more.Rows[0].ID != home.Rows[1].ID || more.HasMore || more.Todo != 2 {
+		t.Fatalf("ctv home offset: %s", r.Raw)
 	}
 
 	// Kế toán: chưa đủ 5 hồ sơ -> chưa trả được. Admin hạ ngưỡng xuống 1.
@@ -919,6 +926,14 @@ func TestNghiemThuFlow(t *testing.T) {
 	decodeData(t, r, &ov)
 	if ov.Found != 1 || ov.Counts[model.StatusPaid] != 1 || ov.Chips[model.StatusReturned] != 1 {
 		t.Fatalf("overview: %s", r.Raw)
+	}
+	// Tìm theo mã hồ sơ như web hiển thị (HS-02229) hoặc gõ tắt
+	for _, q := range []string{fmt.Sprintf("HS-%05d", hid), fmt.Sprintf("hs%d", hid), fmt.Sprintf("%%23%d", hid)} {
+		r = e.do(t, http.MethodGet, "/api/v1/houses?status=da_chi&q="+q, admin.AccessToken, nil)
+		decodeData(t, r, &ov)
+		if ov.Found != 1 {
+			t.Fatalf("tìm mã %q: %s", q, r.Raw)
+		}
 	}
 
 	// CTV tự xoá tài khoản: không đăng nhập lại được, hồ sơ vẫn còn

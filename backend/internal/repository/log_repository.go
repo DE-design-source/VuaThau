@@ -14,13 +14,34 @@ type LogRepository interface {
 	// ForHouse: lịch sử 1 hồ sơ, kèm lịch sử phiếu chi của hồ sơ (nếu có), theo thời gian.
 	ForHouse(ctx context.Context, houseID int64, batchID *int64) ([]model.Log, error)
 	ForBatch(ctx context.Context, batchID int64) ([]model.Log, error)
-	// Flow: số hồ sơ có thao tác trong khoảng thời gian, theo tên thao tác.
-	Flow(ctx context.Context, actions []string, from, to time.Time) (map[string]int, error)
+	// Flow: số hồ sơ (không trùng) có thao tác trong khoảng thời gian, theo nhóm (FlowAction.Bucket).
+	Flow(ctx context.Context, actions []FlowAction, from, to time.Time) (map[string]int, error)
 	// FlowBy: như Flow nhưng chia theo nhóm thời gian (keySQL là biểu thức trên l.at, đã kiểm, không lấy từ người dùng).
-	FlowBy(ctx context.Context, keySQL string, actions []string, from, to time.Time) ([]FlowCount, error)
+	FlowBy(ctx context.Context, keySQL string, actions []FlowAction, from, to time.Time) ([]FlowCount, error)
 	// FlowByCTV: như Flow nhưng chia theo CTV chủ hồ sơ (không phải người bấm duyệt).
-	FlowByCTV(ctx context.Context, actions []string, from, to time.Time) ([]FlowCTVCount, error)
+	FlowByCTV(ctx context.Context, actions []FlowAction, from, to time.Time) ([]FlowCTVCount, error)
 }
+
+// FlowAction: dòng nhật ký có Action (và ghi chú bắt đầu bằng NotePrefix, nếu có) được đếm vào nhóm Bucket.
+// Nhiều thao tác cùng nhóm (vd. "Gửi duyệt" và "Nhận hồ sơ từ Messenger") chỉ đếm 1 lần mỗi hồ sơ.
+type FlowAction struct {
+	Action     string
+	NotePrefix string
+	Bucket     string
+}
+
+// flowArgs: tách FlowAction thành 3 mảng cho unnest ($3, $4, $5).
+func flowArgs(actions []FlowAction) ([]string, []string, []string) {
+	a, p, b := make([]string, len(actions)), make([]string, len(actions)), make([]string, len(actions))
+	for i, x := range actions {
+		a[i], p[i], b[i] = x.Action, x.NotePrefix, x.Bucket
+	}
+	return a, p, b
+}
+
+// flowJoin: ghép house_logs l với bảng nhóm m dựng từ $3, $4, $5.
+const flowJoin = ` JOIN unnest($3::text[], $4::text[], $5::text[]) AS m(action, prefix, bucket)
+		ON m.action = l.action AND left(l.note, length(m.prefix)) = m.prefix `
 
 // FlowCount: số hồ sơ (không trùng) có thao tác Action trong nhóm Key.
 type FlowCount struct {
@@ -83,9 +104,10 @@ func (r *logRepository) ForBatch(ctx context.Context, batchID int64) ([]model.Lo
 	return r.list(ctx, `l.batch_id = $1 AND l.house_id IS NULL`, batchID)
 }
 
-func (r *logRepository) Flow(ctx context.Context, actions []string, from, to time.Time) (map[string]int, error) {
-	rows, err := r.db.Query(ctx, `SELECT action, COUNT(DISTINCT house_id) FROM house_logs
-		WHERE at >= $1 AND at < $2 AND action = ANY($3) GROUP BY action`, from, to, actions)
+func (r *logRepository) Flow(ctx context.Context, actions []FlowAction, from, to time.Time) (map[string]int, error) {
+	a, p, b := flowArgs(actions)
+	rows, err := r.db.Query(ctx, `SELECT m.bucket, COUNT(DISTINCT l.house_id) FROM house_logs l`+flowJoin+`
+		WHERE l.at >= $1 AND l.at < $2 GROUP BY m.bucket`, from, to, a, p, b)
 	if err != nil {
 		return nil, err
 	}
@@ -102,9 +124,10 @@ func (r *logRepository) Flow(ctx context.Context, actions []string, from, to tim
 	return out, rows.Err()
 }
 
-func (r *logRepository) FlowBy(ctx context.Context, keySQL string, actions []string, from, to time.Time) ([]FlowCount, error) {
-	rows, err := r.db.Query(ctx, `SELECT `+keySQL+` AS k, l.action, COUNT(DISTINCT l.house_id) FROM house_logs l
-		WHERE l.at >= $1 AND l.at < $2 AND l.action = ANY($3) AND l.house_id IS NOT NULL GROUP BY k, l.action`, from, to, actions)
+func (r *logRepository) FlowBy(ctx context.Context, keySQL string, actions []FlowAction, from, to time.Time) ([]FlowCount, error) {
+	a, p, b := flowArgs(actions)
+	rows, err := r.db.Query(ctx, `SELECT `+keySQL+` AS k, m.bucket, COUNT(DISTINCT l.house_id) FROM house_logs l`+flowJoin+`
+		WHERE l.at >= $1 AND l.at < $2 AND l.house_id IS NOT NULL GROUP BY k, m.bucket`, from, to, a, p, b)
 	if err != nil {
 		return nil, err
 	}
@@ -120,11 +143,12 @@ func (r *logRepository) FlowBy(ctx context.Context, keySQL string, actions []str
 	return out, rows.Err()
 }
 
-func (r *logRepository) FlowByCTV(ctx context.Context, actions []string, from, to time.Time) ([]FlowCTVCount, error) {
-	rows, err := r.db.Query(ctx, `SELECT h.ctv_id, COALESCE(u.name, ''), COALESCE(u.username, ''), l.action, COUNT(DISTINCT l.house_id)
-		FROM house_logs l JOIN houses h ON h.id = l.house_id LEFT JOIN users u ON u.id = h.ctv_id
-		WHERE l.at >= $1 AND l.at < $2 AND l.action = ANY($3)
-		GROUP BY h.ctv_id, u.name, u.username, l.action`, from, to, actions)
+func (r *logRepository) FlowByCTV(ctx context.Context, actions []FlowAction, from, to time.Time) ([]FlowCTVCount, error) {
+	a, p, b := flowArgs(actions)
+	rows, err := r.db.Query(ctx, `SELECT h.ctv_id, COALESCE(u.name, ''), COALESCE(u.username, ''), m.bucket, COUNT(DISTINCT l.house_id)
+		FROM house_logs l`+flowJoin+`JOIN houses h ON h.id = l.house_id LEFT JOIN users u ON u.id = h.ctv_id
+		WHERE l.at >= $1 AND l.at < $2
+		GROUP BY h.ctv_id, u.name, u.username, m.bucket`, from, to, a, p, b)
 	if err != nil {
 		return nil, err
 	}

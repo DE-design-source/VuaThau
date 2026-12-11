@@ -268,3 +268,101 @@ func area(r ring) float64 {
 	}
 	return a / 2
 }
+
+// Code: mã tỉnh mới (VN79...) của 1 ô tỉnh / khu vực gõ tự do: mã sẵn ("VN79"), tên mới / cũ, có hay không "TP." /
+// "Tỉnh" / "Thành phố", viết tắt ("TP HCM", "TPHCM", "HCM", "Sài Gòn"), Unicode dựng sẵn (NFC) hay tổ hợp (NFD),
+// thành phố / quận quen thuộc (Guess). Không nhận ra: "".
+// Dùng khi lưu khu vực CTV để ô lọc Khu vực chỉ có 34 tỉnh chuẩn (audit 12/2026: "TP HCM", "TPHCM", "TP. Hồ Chí Minh" x2...).
+func Code(s string) string {
+	s = strings.TrimSpace(norm.NFC.String(s))
+	if s == "" {
+		return ""
+	}
+	if p := ByCode(strings.ToUpper(s)); p != nil {
+		return p.Code
+	}
+	if p := Guess(s); p != nil {
+		return p.Code
+	}
+	return ""
+}
+
+// TrimRepeat: bỏ tên tỉnh lặp ở cuối địa chỉ (chatbot Messenger / Google ghép thêm tỉnh vào địa chỉ đã có tỉnh):
+// "241 Võ Văn Hát Thành phố Hồ Chí Minh Hồ Chí Minh" -> "241 Võ Văn Hát Thành phố Hồ Chí Minh",
+// "12 Lê Lợi, Đà Nẵng, Đà Nẵng" -> "12 Lê Lợi, Đà Nẵng". Chỉ bỏ khi 2 lần liền nhau cùng 1 tỉnh và: cách nhau chỉ dấu cách
+// (không có dấu phẩy), hoặc là 2 đoạn (giữa 2 dấu phẩy) giống hệt nhau. "TP Thái Nguyên, Thái Nguyên" (thành phố + tỉnh
+// cùng tên, địa chỉ cũ) giữ nguyên.
+func TrimRepeat(addr string) string {
+	once.Do(load)
+	s := strings.TrimSpace(norm.NFC.String(addr))
+	for range 3 { // lặp 3 lần trở lên: bỏ dần
+		t, ok := trimRepeatOnce(s)
+		if !ok {
+			break
+		}
+		s = t
+	}
+	if s == strings.TrimSpace(norm.NFC.String(addr)) {
+		return addr // không đổi: giữ nguyên chuỗi gốc (kể cả cách viết NFD / dấu cách)
+	}
+	return s
+}
+
+var wordRE = regexp.MustCompile(`[^\s,;]+`)
+
+type word struct {
+	k          string // 1 từ đã bỏ dấu, chữ thường (Key)
+	start, end int    // vị trí đoạn chữ gốc chứa từ này
+}
+
+func trimRepeatOnce(s string) (string, bool) {
+	ws := []word{}
+	for _, l := range wordRE.FindAllStringIndex(s, -1) {
+		for _, f := range strings.Fields(Key(s[l[0]:l[1]])) { // "-" bỏ; "TP.HCM" thành 2 từ
+			ws = append(ws, word{f, l[0], l[1]})
+		}
+	}
+	// tên tỉnh dài nhất khớp cuối ws[:n] (keys đã xếp dài trước): tỉnh + số từ của tên
+	endsWith := func(n int) (*Province, int) {
+		for _, k := range keys {
+			kw := strings.Fields(k)
+			if len(kw) > n {
+				continue
+			}
+			match := true
+			for i := range kw {
+				if ws[n-len(kw)+i].k != kw[i] {
+					match = false
+					break
+				}
+			}
+			if match {
+				return byKey[k], len(kw)
+			}
+		}
+		return nil, 0
+	}
+	n := len(ws)
+	last, lw := endsWith(n)
+	if last == nil || n == lw {
+		return s, false
+	}
+	if prev, _ := endsWith(n - lw); prev != last {
+		return s, false
+	}
+	cut, keep := ws[n-lw].start, ws[n-lw-1].end // đầu tên tỉnh cuối, cuối lần trước
+	if cut < keep {
+		return s, false // 2 lần nằm chung 1 đoạn chữ ("HCM.HCM"): không tách
+	}
+	if strings.ContainsAny(s[keep:cut], ",;") {
+		// cách nhau dấu phẩy: chỉ bỏ khi 2 đoạn giống hệt nhau ("Đà Nẵng, Đà Nẵng")
+		segStart := 0
+		if i := strings.LastIndexAny(s[:keep], ",;"); i >= 0 {
+			segStart = i + 1
+		}
+		if Key(s[segStart:keep]) != Key(s[cut:]) {
+			return s, false
+		}
+	}
+	return strings.TrimRight(s[:keep], " ,;-"), true
+}

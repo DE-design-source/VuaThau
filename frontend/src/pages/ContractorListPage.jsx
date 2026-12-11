@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
+import useAuth from '@/hooks/useAuth'
 import contractorApi from '@/api/contractorApi'
 import { Button, Filters, PageHead, PageState, Select } from '@/components/ui'
 import { facet } from '@/utils/mapLayers'
@@ -45,6 +46,7 @@ const month = (s) => vnDate(s).slice(3)
 export default function ContractorListPage() {
   const { data: d, err, reload } = usePage(() => contractorApi.list({ no_name: 1 }))
   const [act, busy] = useAct(reload)
+  const { user } = useAuth()
   const [q, setQ] = useState('')
   const [f, setF] = useState(NO_F)
   const [dr, setDr, dirty] = useDraft({ q, ...f })
@@ -88,7 +90,8 @@ export default function ContractorListPage() {
       eq(r.value_range, f.value) &&
       eq(r.status, f.status) &&
       (!f.area || areaOf(r).includes(f.area)) &&
-      (!fq || fold(`${r.name} ${r.areas} ${r.role}`).includes(fq) || (digits.length >= 4 && (r.phone || '').replace(/\D/g, '').includes(digits))),
+      // ô tìm: tên công ty, người đại diện (contact), khu vực, vai trò; từ 4 số: SĐT
+      (!fq || fold(`${r.name} ${r.contact || ''} ${r.areas} ${r.role}`).includes(fq) || (digits.length >= 4 && (r.phone || '').replace(/\D/g, '').includes(digits))),
   )
   const any = [q, ...Object.values(f)].filter(Boolean).length
   const reg = all.filter((r) => r.registered).length
@@ -99,9 +102,12 @@ export default function ContractorListPage() {
         title="Nhà thầu"
         sub={`${all.length} nhà thầu · ${reg} đăng ký qua form Vua Thầu, ${all.length - reg} trích từ ảnh CTV chụp công trình.${noName ? ` Ẩn ${noName} dòng chưa có tên công ty / cá nhân (lọc Tên nhà thầu để xem).` : ''}`}
       >
-        <Button variant="ghost" loading={busy === 'sync'} onClick={() => act('sync', () => contractorApi.sync())}>
-          Đồng bộ form
-        </Button>
+        {/* POST /contractors/sync chỉ admin: kế toán / sale không thấy nút (trước đây bấm thì báo lỗi quyền) */}
+        {user?.role === 'admin' && (
+          <Button variant="ghost" loading={busy === 'sync'} onClick={() => act('sync', () => contractorApi.sync())}>
+            Đồng bộ form
+          </Button>
+        )}
         {d.form_url && (
           <a className="btn nt-add" href={d.form_url} target="_blank" rel="noreferrer">
             + Đăng ký nhà thầu
@@ -137,8 +143,10 @@ export default function ContractorListPage() {
         <Select label="Trạng thái" value={dr.status} options={[{ value: '', label: 'Tất cả' }, ...opts.status]} onChange={(v) => setDr({ status: v })} />
       </Filters>
       <div className="card nt-box">
+        {/* số sau dấu / là tổng khớp bộ lọc đang áp dụng; đổi ô lọc mà chưa bấm Tìm thì báo (số chưa đổi theo) */}
         <p className="muted nt-count">
-          Hiển thị <b>{Math.min(n, rows.length)}</b> / {rows.length} nhà thầu
+          Hiển thị <b>{Math.min(n, rows.length)}</b> / {rows.length} nhà thầu{any ? ' khớp bộ lọc' : ''}
+          {dirty && <span className="warn-text"> · bộ lọc mới chưa áp dụng, bấm Tìm</span>}
         </p>
         <div className="table-wrap">
           <table className="table nt-table">
