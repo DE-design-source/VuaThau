@@ -29,6 +29,7 @@ import (
 	"vuathau/backend/internal/integration/ai"
 	"vuathau/backend/internal/integration/google"
 	"vuathau/backend/internal/integration/inbox"
+	"vuathau/backend/internal/integration/lark"
 	"vuathau/backend/internal/integration/ocr"
 	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/pkg/token"
@@ -67,6 +68,7 @@ type envSettings struct {
 	leads        service.LeadSource    // khách hàng Dezon Pro (nil: tắt)
 	lark         service.LarkCTVSource // form tuyển CTV trên Lark (nil: tắt)
 	ntLark       service.LarkCTVSource // form đăng ký nhà thầu trên Lark (nil: tắt)
+	appHook      string                // webhook Lark báo lượt tải app (trống: tắt)
 	cfg          *config.Config
 	healthChecks map[string]router.HealthCheck
 }
@@ -161,7 +163,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
 		UserLookup:     userRepo.GetByID,
 		HealthChecks:   settings.healthChecks,
-		AppDownloads:   repository.NewAppDownloadRepository(db),
+		AppDownloads:   service.NewAppDownloadService(repository.NewAppDownloadRepository(db), lark.NewWebhook(settings.appHook)),
 		Contractors:    handler.NewContractorHandler(ntSvc, "https://form.test").WithLogin(authSvc.PhoneLogin),
 	}
 

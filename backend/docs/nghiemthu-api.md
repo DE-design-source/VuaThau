@@ -66,8 +66,8 @@ Trạng thái hồ sơ: `nhap` (đang soạn), `tra_lai` (trả lại, CTV sửa
 | POST | `/auth/register` | CTV đăng ký → `AuthResult` |
 | POST | `/auth/google` | `{id_token}` → `AuthResult` hoặc `{registered:false, google:{email,name}}` |
 
-Trang tải app `GET /tai-app` (HTML, ngoài `/api/v1`): cuối trang hiện "Số lượt tải app", là tổng bảng `app_downloads` (mỗi file APK 1 dòng). Chưa có bản app hoặc không đọc được số thì ẩn dòng này.
-Mỗi lần `/tai-app/buildmap.apk` hoặc `/tai-app/vuathau.apk` gửi tới byte cuối của file thì cộng 1; tải dở, `HEAD` không tính.
+Trang tải app `GET /tai-app` (HTML, ngoài `/api/v1`). Mỗi lần `/tai-app/buildmap.apk` hoặc `/tai-app/vuathau.apk` gửi tới byte cuối của file thì tính 1 lượt tải; tải dở, `HEAD`, hoặc chỉ xin phần cuối dưới 5% file không tính.
+Mỗi lượt cộng vào `app_downloads` (theo file APK) và `app_download_days` (theo ngày), rồi báo vào nhóm Lark qua webhook ở biến `LARK_APP_DOWNLOAD_WEBHOOK` (địa chỉ bí mật, chỉ đặt trong `.env`; trống: chỉ đếm). Lời báo gồm giờ tải, phiên bản, số lượt, dung lượng, thiết bị, trình duyệt, thời gian tải (chỉ khi tải liền một mạch); không gồm IP. Trang tự gắn tên máy vào link tải (`?may=&android=`) vì Chrome không gửi sẵn. Tải dồn dập thì báo 5 tin liền rồi 10 giây 1 tin; lượt chưa báo riêng hoặc gửi Lark không được thì tin sau nhắc lại. Bot Lark phải tắt "Signature verification"; bật từ khoá thì dùng chữ "vừa tải app".
 
 `GET /config`:
 ```jsonc

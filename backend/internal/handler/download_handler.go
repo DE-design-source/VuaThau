@@ -10,8 +10,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"vuathau/backend/internal/model"
+	"vuathau/backend/internal/service"
 )
 
 // Tải app Android (link gửi CTV qua Zalo): https://<máy chủ>/tai-app, công khai, không cần đăng nhập.
@@ -33,10 +35,10 @@ type apkFile struct {
 type DownloadHandler struct {
 	dir       string
 	cfg       *PaymentHandler
-	downloads AppDownloads // nil: không đếm lượt tải
+	downloads *service.AppDownloadService // nil: không đếm lượt tải, không báo
 }
 
-func NewDownloadHandler(dataDir string, cfg *PaymentHandler, downloads AppDownloads) *DownloadHandler {
+func NewDownloadHandler(dataDir string, cfg *PaymentHandler, downloads *service.AppDownloadService) *DownloadHandler {
 	return &DownloadHandler{dir: filepath.Join(dataDir, "app"), cfg: cfg, downloads: downloads}
 }
 
@@ -77,15 +79,15 @@ func (h *DownloadHandler) Version(w http.ResponseWriter, _ *http.Request) {
 
 // APK handles GET /tai-app/vuathau.apk
 func (h *DownloadHandler) APK(w http.ResponseWriter, r *http.Request) {
-	h.serveAPK(w, r, h.latest(), "VuaThauMap")
+	h.serveAPK(w, r, h.latest(), "VuaThauMap", "Vua Thầu Map (app cũ)")
 }
 
 // NewAPK handles GET /tai-app/buildmap.apk: bản mới đang thử.
 func (h *DownloadHandler) NewAPK(w http.ResponseWriter, r *http.Request) {
-	h.serveAPK(w, r, h.latestOf(newApkName), "VuaThauMap-ban-moi")
+	h.serveAPK(w, r, h.latestOf(newApkName), "VuaThauMap-ban-moi", "Vua Thầu Map")
 }
 
-func (h *DownloadHandler) serveAPK(w http.ResponseWriter, r *http.Request, a *apkFile, name string) {
+func (h *DownloadHandler) serveAPK(w http.ResponseWriter, r *http.Request, a *apkFile, name, label string) {
 	longWrite(w)
 	if a == nil {
 		http.Error(w, "Chưa có bản app để tải.", http.StatusNotFound)
@@ -101,12 +103,18 @@ func (h *DownloadHandler) serveAPK(w http.ResponseWriter, r *http.Request, a *ap
 	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s.apk"`, name, a.Version))
 	w.Header().Set("Cache-Control", "no-cache")
-	sent := &sentWriter{ResponseWriter: w}
+	sent, start := &sentWriter{ResponseWriter: w}, time.Now()
 	http.ServeContent(sent, r, "", st.ModTime(), f)
-	if sent.finished(st.Size()) {
-		_ = http.NewResponseController(w).Flush() // gửi nốt phần đuôi, người tải không phải chờ database
-		h.countDownload(r.Context(), filepath.Base(a.Path))
+	if h.downloads == nil || !sent.finished(st.Size()) {
+		return
 	}
+	_ = http.NewResponseController(w).Flush() // gửi nốt phần đuôi, người tải không phải chờ database
+	d := service.AppDownload{App: label, File: filepath.Base(a.Path), Version: a.Version, Code: a.Code, Size: st.Size(), At: time.Now(),
+		Client: service.AppClient{UserAgent: r.UserAgent(), Model: r.URL.Query().Get("may"), OSVersion: r.URL.Query().Get("android")}}
+	if sent.status == http.StatusOK { // tải nối tiếp: lần gửi này chỉ là phần cuối, không biết cả lượt mất bao lâu
+		d.Took = max(d.At.Sub(start), time.Millisecond)
+	}
+	h.downloads.Record(r.Context(), d)
 }
 
 // mainAPK: bản hiện trên trang tải. Có bản mới (buildmap-*.apk) thì chỉ hiện bản mới, không thì bản cũ.
@@ -129,16 +137,11 @@ type pageAPK struct {
 // Page handles GET /tai-app: nút tải theo máy (Android / trong Zalo / iPhone).
 func (h *DownloadHandler) Page(w http.ResponseWriter, r *http.Request) {
 	ua := r.UserAgent()
-	apk, downloads := h.mainAPK(), ""
-	if apk != nil {
-		downloads = h.downloadTotal(r.Context())
-	}
 	data := map[string]any{
-		"APK":       apk,
-		"Zalo":      strings.Contains(strings.ToLower(ua), "zalo"),
-		"IPhone":    strings.Contains(ua, "iPhone") || strings.Contains(ua, "iPad"),
-		"Host":      r.Host,
-		"Downloads": downloads,
+		"APK":    h.mainAPK(),
+		"Zalo":   strings.Contains(strings.ToLower(ua), "zalo"),
+		"IPhone": strings.Contains(ua, "iPhone") || strings.Contains(ua, "iPad"),
+		"Host":   r.Host,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -229,5 +232,14 @@ ol{margin:6px 0 0;padding-left:22px}li{margin:6px 0}
 {{else}}
   <div class="card"><h2>Chưa có bản tải</h2><p style="margin:0;color:var(--muted)">App Android đang được chuẩn bị, bạn quay lại sau nhé.</p></div>
 {{end}}
-{{if and .APK .Downloads}}<p class="muted">Số lượt tải app: <b>{{.Downloads}}</b></p>{{end}}
-</main></body></html>`))
+</main>
+<script>
+// Chrome giấu tên máy trong User-Agent và không gửi Client Hints khi bấm link có "download": gắn vào link tải cho lời báo lượt tải
+(function(){
+  var a=document.querySelector('a[download]'),d=navigator.userAgentData;
+  if(a&&d&&d.getHighEntropyValues)d.getHighEntropyValues(['model','platformVersion']).then(function(v){
+    if(v.model)a.href+='?may='+encodeURIComponent(v.model)+'&android='+encodeURIComponent(v.platformVersion||'');
+  }).catch(function(){});
+})();
+</script>
+</body></html>`))

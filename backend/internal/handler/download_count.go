@@ -1,20 +1,9 @@
 package handler
 
 import (
-	"context"
 	"fmt"
-	"log"
 	"net/http"
-	"time"
-
-	"vuathau/backend/internal/service"
 )
-
-// AppDownloads lưu số lượt tải app (repository.AppDownloadRepository).
-type AppDownloads interface {
-	Add(ctx context.Context, file string) error
-	Total(ctx context.Context) (int64, error)
-}
 
 // sentWriter ghi lại mã trả về và số byte đã gửi của 1 lần tải APK.
 type sentWriter struct {
@@ -51,32 +40,4 @@ func (w *sentWriter) finished(size int64) bool {
 		return to == size-1 && w.n == to-from+1 && w.n*20 >= size
 	}
 	return false
-}
-
-// countDownload cộng 1 lượt tải; lỗi chỉ ghi log, không ảnh hưởng người tải.
-func (h *DownloadHandler) countDownload(ctx context.Context, file string) {
-	if h.downloads == nil {
-		return
-	}
-	// người tải đóng kết nối ngay khi nhận đủ file: vẫn phải ghi được
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	if err := h.downloads.Add(ctx, file); err != nil {
-		log.Printf("đếm lượt tải app: %v", err)
-	}
-}
-
-// downloadTotal: tổng lượt tải để hiện cuối trang ("1.234"); rỗng: không đọc được thì ẩn dòng này.
-func (h *DownloadHandler) downloadTotal(ctx context.Context) string {
-	if h.downloads == nil {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	n, err := h.downloads.Total(ctx)
-	if err != nil {
-		log.Printf("đọc lượt tải app: %v", err)
-		return ""
-	}
-	return service.Number(n)
 }

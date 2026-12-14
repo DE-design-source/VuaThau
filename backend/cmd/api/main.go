@@ -143,6 +143,8 @@ func run() error {
 		Drive: drive, Public: cfg.PublicURL, MediaKey: cfg.JWTSecret,
 		Inbox: inboxSrc, Auth: authRepo, Sync: repository.NewSyncRepository(db), Customers: repository.NewCustomerRepository(db), Leads: leads, Dezon: dezonRepo,
 	})
+	dlSvc := service.NewAppDownloadService(repository.NewAppDownloadRepository(db), lark.NewWebhook(cfg.LarkDownloadHook))
+	log.Printf("Báo lượt tải app vào Lark: %v", cfg.LarkDownloadHook != "")
 	paySvc := service.NewPaymentService(payRepo, houseRepo, photoRepo, userRepo, logRepo, settingsRepo, files)
 	ntApp.WithSites(houseSvc) // app nhà thầu thấy công trình CTV đã chụp có SĐT của mình
 
@@ -198,7 +200,7 @@ func run() error {
 			Contractors:    handler.NewContractorHandler(ntSvc, cfg.LarkNTForm).WithLogin(authSvc.PhoneLogin),
 			UserLookup:     userRepo.GetByID,
 			HealthChecks:   checks,
-			AppDownloads:   repository.NewAppDownloadRepository(db),
+			AppDownloads:   dlSvc,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Tải tới 20 ảnh x 20MB qua 4G, và AI kiểm ảnh: cần thời gian dài
@@ -226,5 +228,6 @@ func run() error {
 	defer cancel()
 	err = srv.Shutdown(shutdownCtx)
 	houseSvc.Wait() // chờ AI / Drive đang chạy dở
+	dlSvc.Wait()    // chờ lời báo Lark đang gửi dở
 	return err
 }

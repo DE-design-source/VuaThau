@@ -66,6 +66,8 @@ type Config struct {
 	LarkAPI, LarkAppID, LarkAppSecret, LarkCTVWiki, LarkCTVBase, LarkCTVTable string
 	// Nhà thầu đăng ký: Lark Base "Form Đăng ký nhà thầu - Vua Thầu" (bảng + link form cho nút Thêm nhà thầu)
 	LarkNTBase, LarkNTTable, LarkNTForm string
+	// LarkDownloadHook: bot nhóm Lark nhận lời báo mỗi lượt tải app (địa chỉ bí mật). Trống: không báo.
+	LarkDownloadHook string
 
 	// Đăng nhập / đăng ký bằng Google trong app: OAuth client loại Web (id đầu tiên gửi cho app).
 	GoogleClientIDs []string
@@ -136,6 +138,7 @@ func Load() (*Config, error) {
 		LarkNTBase:         getEnv("LARK_NT_BASE", "FddBboAtMawxDWsDNE6lbtMagxd"),
 		LarkNTTable:        getEnv("LARK_NT_TABLE", "tblTwViWQQB2gLcG"),
 		LarkNTForm:         getEnv("LARK_NT_FORM", "https://decox-design-center.sg.larksuite.com/share/base/form/shrlg2APTfAQsFZuDwtuG9vNjmf"),
+		LarkDownloadHook:   getEnv("LARK_APP_DOWNLOAD_WEBHOOK", ""),
 		GoogleClientIDs:    splitCSV(getEnv("GOOGLE_CLIENT_IDS", "")),
 		GDriveClientID:     getEnv("GDRIVE_CLIENT_ID", ""),
 		GDriveClientSecret: getEnv("GDRIVE_CLIENT_SECRET", ""),

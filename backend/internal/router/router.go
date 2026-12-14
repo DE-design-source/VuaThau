@@ -16,6 +16,7 @@ import (
 	"vuathau/backend/internal/middleware"
 	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/pkg/response"
+	"vuathau/backend/internal/service"
 )
 
 type HealthCheck func(ctx context.Context) error
@@ -34,7 +35,7 @@ type Deps struct {
 	NT             *handler.NTHandler          // tài khoản nhà thầu trên app; nil: tắt
 	Feedback       *handler.FeedbackHandler    // đánh giá app (CTV / nhà thầu); nil: tắt
 	InboxNotify    *handler.InboxNotifyHandler // UniInbox báo có hồ sơ Messenger mới; nil: tắt
-	AppDownloads   handler.AppDownloads        // đếm lượt tải app ở /tai-app; nil: không đếm, không hiện
+	AppDownloads   *service.AppDownloadService // đếm lượt tải app ở /tai-app + báo Lark; nil: tắt
 }
 
 func New(d Deps) http.Handler {
