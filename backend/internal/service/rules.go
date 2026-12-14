@@ -310,7 +310,10 @@ const (
 )
 
 // Money định dạng "35.000đ".
-func Money(n int64) string {
+func Money(n int64) string { return Number(n) + "đ" }
+
+// Number định dạng "35.000".
+func Number(n int64) string {
 	neg := n < 0
 	if neg {
 		n = -n
@@ -324,9 +327,9 @@ func Money(n int64) string {
 		b.WriteRune(c)
 	}
 	if neg {
-		return "-" + b.String() + "đ"
+		return "-" + b.String()
 	}
-	return b.String() + "đ"
+	return b.String()
 }
 
 // CleanFields làm sạch ô thông tin công trình.

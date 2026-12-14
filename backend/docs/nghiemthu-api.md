@@ -66,6 +66,9 @@ Trạng thái hồ sơ: `nhap` (đang soạn), `tra_lai` (trả lại, CTV sửa
 | POST | `/auth/register` | CTV đăng ký → `AuthResult` |
 | POST | `/auth/google` | `{id_token}` → `AuthResult` hoặc `{registered:false, google:{email,name}}` |
 
+Trang tải app `GET /tai-app` (HTML, ngoài `/api/v1`): cuối trang hiện "Số lượt tải app", là tổng bảng `app_downloads` (mỗi file APK 1 dòng). Chưa có bản app hoặc không đọc được số thì ẩn dòng này.
+Mỗi lần `/tai-app/buildmap.apk` hoặc `/tai-app/vuathau.apk` gửi tới byte cuối của file thì cộng 1; tải dở, `HEAD` không tính.
+
 `GET /config`:
 ```jsonc
 { "statuses": { "nhap": {"label": "Đang soạn", "ctv_label": "Chưa gửi", "tone": "draft"}, ... },

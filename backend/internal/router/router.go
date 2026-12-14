@@ -34,6 +34,7 @@ type Deps struct {
 	NT             *handler.NTHandler          // tài khoản nhà thầu trên app; nil: tắt
 	Feedback       *handler.FeedbackHandler    // đánh giá app (CTV / nhà thầu); nil: tắt
 	InboxNotify    *handler.InboxNotifyHandler // UniInbox báo có hồ sơ Messenger mới; nil: tắt
+	AppDownloads   handler.AppDownloads        // đếm lượt tải app ở /tai-app; nil: không đếm, không hiện
 }
 
 func New(d Deps) http.Handler {
@@ -67,7 +68,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/geo/divisions", handler.Divisions) // 34 tỉnh + phường / xã 2025 (form Đăng dự án)
 
 	// Tải app Android (link gửi qua Zalo) + cấu hình cho app Expo cũ (để nó mời tải app mới)
-	dl := handler.NewDownloadHandler(d.Config.DataDir, p)
+	dl := handler.NewDownloadHandler(d.Config.DataDir, p, d.AppDownloads)
 	mux.HandleFunc("GET /tai-app", dl.Page)
 	mux.HandleFunc("GET /tai-app/vuathau.apk", dl.APK)
 	mux.HandleFunc("GET /tai-app/buildmap.apk", dl.NewAPK)

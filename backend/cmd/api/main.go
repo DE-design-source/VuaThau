@@ -198,6 +198,7 @@ func run() error {
 			Contractors:    handler.NewContractorHandler(ntSvc, cfg.LarkNTForm).WithLogin(authSvc.PhoneLogin),
 			UserLookup:     userRepo.GetByID,
 			HealthChecks:   checks,
+			AppDownloads:   repository.NewAppDownloadRepository(db),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Tải tới 20 ảnh x 20MB qua 4G, và AI kiểm ảnh: cần thời gian dài

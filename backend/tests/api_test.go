@@ -161,6 +161,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
 		UserLookup:     userRepo.GetByID,
 		HealthChecks:   settings.healthChecks,
+		AppDownloads:   repository.NewAppDownloadRepository(db),
 		Contractors:    handler.NewContractorHandler(ntSvc, "https://form.test").WithLogin(authSvc.PhoneLogin),
 	}
 
