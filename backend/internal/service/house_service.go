@@ -164,7 +164,7 @@ type HouseDetail struct {
 	Editable   bool             `json:"editable"`
 	QueueLeft  int              `json:"queue_left"` // hồ sơ chờ duyệt khác (không kể hồ sơ đang mở)
 	QueueNext  *int64           `json:"queue_next"` // hồ sơ chờ duyệt kế tiếp theo thứ tự admin đang duyệt
-	Journal    []JournalSet     `json:"journal"` // nhật ký ảnh công trình: bộ ảnh đã duyệt cùng công trình, theo giai đoạn
+	Journal    []JournalSet     `json:"journal"`    // nhật ký ảnh công trình: bộ ảnh đã duyệt cùng công trình, theo giai đoạn
 }
 
 type ReviewResult struct {
@@ -197,9 +197,9 @@ type Overview struct {
 	CTVTotal  int              `json:"ctv_total"`
 	ReadyCTVs int              `json:"ready_ctvs"` // = Owed.ReadyCTVs
 	// Owed: tổng chờ thanh toán toàn hệ thống (gồm thưởng/trừ, bỏ CTV đã xoá), giống trang Thanh toán / Phiếu chi
-	Owed    OwedSummary `json:"owed"`
-	CTVName string      `json:"ctv_name"`
-	Filter    OverviewQuery    `json:"filter"`
+	Owed    OwedSummary   `json:"owed"`
+	CTVName string        `json:"ctv_name"`
+	Filter  OverviewQuery `json:"filter"`
 }
 
 type HouseService interface {
