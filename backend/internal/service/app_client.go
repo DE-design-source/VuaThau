@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"regexp"
 	"strings"
 )
@@ -84,4 +85,27 @@ func headerText(s string) string {
 		return -1
 	}, s)
 	return truncate(s, 25)
+}
+
+// KindAppBuild: bản app BuildMap đầu tiên có ô Loại công trình (1.0.13, versionCode 14). App gửi versionCode ở header
+// X-App-Build (handler đọc, gắn vào ctx bằng WithAppBuild).
+const KindAppBuild = 14
+
+type appBuildKey struct{}
+
+// WithAppBuild: gắn versionCode app (header X-App-Build, 0 = không gửi: app cũ / web) vào ctx.
+func WithAppBuild(ctx context.Context, build int) context.Context {
+	return context.WithValue(ctx, appBuildKey{}, build)
+}
+
+// AppBuild: versionCode app của request (0 = không rõ).
+func AppBuild(ctx context.Context) int {
+	b, _ := ctx.Value(appBuildKey{}).(int)
+	return b
+}
+
+// KindAware: người gửi biết ô Loại công trình (bắt buộc chọn khi gửi duyệt): body có khoá "kind" (sent), hoặc app
+// BuildMap từ bản KindAppBuild. Không phát hiện được (app cũ, X-App-Build không gửi): không bắt buộc.
+func KindAware(ctx context.Context, sent bool) bool {
+	return sent || AppBuild(ctx) >= KindAppBuild
 }

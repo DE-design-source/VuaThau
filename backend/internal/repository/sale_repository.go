@@ -30,6 +30,15 @@ type SalePoint struct {
 	LastAt     time.Time `json:"last_at"`             // lần chụp gần nhất ở công trình này (service điền)
 	CoverID    *int64    `json:"cover_id"`            // hình đại diện: ảnh đầu của lần chụp gần nhất (service điền)
 	CoverURL   string    `json:"cover_url,omitempty"` // bản đồ công khai: link ảnh đại diện có chữ ký (không cần đăng nhập)
+	// Kind, Floors (0 = chưa rõ), Ward: như MapPoint. FoundAt: lần chụp sớm nhất của công trình (service điền).
+	Kind    string    `json:"kind"`
+	Floors  int       `json:"floors"`
+	Ward    string    `json:"ward"`
+	FoundAt time.Time `json:"found_at"`
+	// Verified: hồ sơ đã được admin duyệt (da_duyet, da_chi). Không kèm tiền.
+	Verified bool `json:"verified"`
+	// ContractorKey: khoá trang Nhà thầu như MapPoint (service chuẩn hoá); bản đồ công khai bỏ trống (là SĐT nhà thầu)
+	ContractorKey string `json:"contractor_key,omitempty"`
 }
 
 // SaleCTV: 1 CTV trong ô lọc của sale: chỉ tên và số công trình.
@@ -114,7 +123,10 @@ func (r *houseRepository) SalePoints(ctx context.Context, f SaleFilter) ([]SaleP
 	where, args := f.where()
 	rows, err := r.db.Query(ctx, `SELECT h.id, COALESCE(h.lat, h.map_lat), COALESCE(h.lng, h.map_lng), h.address, h.contractor_name, h.stage,
 		COALESCE(h.province, ''), (h.lat IS NULL AND h.map_src <> 'anh'),
-		h.ctv_id, COALESCE(u.name, ''), COALESCE(h.submitted_at, h.created_at) FROM houses h LEFT JOIN users u ON u.id = h.ctv_id
+		h.ctv_id, COALESCE(u.name, ''), COALESCE(h.submitted_at, h.created_at),
+		h.kind, COALESCE(h.floors, 0), h.ward, h.status IN ('da_duyet', 'da_chi'),
+		CASE WHEN btrim(h.contractor_name) <> '' OR btrim(h.contractor_phone) <> '' THEN `+saleContractorKey+` ELSE '' END
+		FROM houses h LEFT JOIN users u ON u.id = h.ctv_id
 		WHERE `+where+` AND COALESCE(h.lat, h.map_lat) IS NOT NULL AND COALESCE(h.lng, h.map_lng) IS NOT NULL
 		ORDER BY h.id DESC LIMIT 20000`, args...)
 	if err != nil {
@@ -124,7 +136,8 @@ func (r *houseRepository) SalePoints(ctx context.Context, f SaleFilter) ([]SaleP
 	out := []SalePoint{}
 	for rows.Next() {
 		var p SalePoint
-		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Address, &p.Contractor, &p.Stage, &p.Province, &p.Approx, &p.CTVID, &p.CTVName, &p.At); err != nil {
+		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Address, &p.Contractor, &p.Stage, &p.Province, &p.Approx, &p.CTVID, &p.CTVName, &p.At,
+			&p.Kind, &p.Floors, &p.Ward, &p.Verified, &p.ContractorKey); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

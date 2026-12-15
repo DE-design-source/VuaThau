@@ -144,6 +144,14 @@ với `Payout = {id, created_at, ref, house_count, total}`.
 trong hồ sơ (kể cả ảnh gửi trước trong cùng lượt): băm `sim_hash` bỏ phần chữ app in lên ảnh, khác <= 6/64 bit;
 `messages` có dòng `"anh-2.jpg: ảnh gần giống ảnh 01 đã có trong hồ sơ, chụp góc khác"`. Ảnh Messenger không áp dụng.
 
+**Sửa ảnh sau khi gửi** (15/12/2026): bấm Gửi duyệt xong (`PUT /houses/{id}` `submit: true` thành công), CTV chủ hồ sơ còn
+1 tiếng (`model.EditAfterSubmit`) để `POST`/`DELETE` `/houses/{id}/photos` và `/houses/{id}/videos` khi hồ sơ vẫn
+`cho_duyet`: cùng kiểm tra như lúc soạn (trùng ảnh, chụp lại cùng khung, tối đa ảnh / video), AI đọc ảnh vừa thêm,
+tiền tính lại (trừ khi tiền đang sửa tay), lịch sử ghi `"CTV sửa ảnh sau khi gửi"`. Xoá ảnh: phải còn ít nhất 1 ảnh (400).
+Thông tin công trình vẫn khoá. Hết 1 tiếng: 403 `"Hồ sơ đã gửi quá 1 tiếng, không sửa ảnh được nữa."`. Admin xử lý
+(duyệt, trả lại, từ chối) là hết hạn ngay, hoàn tác về chờ duyệt không mở lại; gửi lại sau khi bị trả lại: hạn mới.
+Lúc gửi lưu ở `houses.sent_at` (migration 046; khác `submitted_at` là lần gửi đầu).
+
 ## Hồ sơ (CTV chủ hồ sơ, admin, kế toán, thẩm định viên)
 
 | Method | Path | Mô tả |
@@ -161,7 +169,9 @@ trong hồ sơ (kể cả ảnh gửi trước trong cùng lượt): băm `sim_h
   "bad_fields": ["contractor_phone"],    // ô có giá trị nhưng sai dạng
   "issues": [{"index": 2, "problems": ["..."]}],   // index bắt đầu từ 1
   "ai_fields": ["address", "stage"],     // ô còn giữ nguyên giá trị AI đọc
-  "valid": 5, "pay": 35000, "editable": true, "queue_left": 14 }
+  "valid": 5, "pay": 35000, "editable": true, "queue_left": 14,
+  "edit_until": "2026-12-15T10:30:00+07:00" | null, // hồ sơ đã gửi: CTV còn thêm / xoá ảnh, video tới lúc này; null: không có / hết hạn
+  "can_edit_photos": true }             // CTV chủ hồ sơ thêm / xoá ảnh, video được lúc này (soạn, trả lại, hay còn hạn sửa)
 ```
 
 ## Admin

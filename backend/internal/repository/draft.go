@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -59,6 +60,24 @@ func lockDraft(ctx context.Context, tx pgx.Tx, houseID int64) error {
 	return nil
 }
 
+// lockMedia: như lockDraft cho thêm / xoá ảnh, video: nhận cả hồ sơ vừa gửi duyệt còn trong hạn sửa
+// (model.MediaEditable, hạn tính theo sent_at; admin xử lý là trigger xoá sent_at).
+func lockMedia(ctx context.Context, tx pgx.Tx, houseID int64) error {
+	var status string
+	var sent *time.Time
+	err := tx.QueryRow(ctx, `SELECT status, sent_at FROM houses WHERE id = $1 FOR UPDATE`, houseID).Scan(&status, &sent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if !model.MediaEditable(status, sent, time.Now()) {
+		return ErrNotEditable
+	}
+	return nil
+}
+
 func inTx(ctx context.Context, begin func(context.Context) (pgx.Tx, error), fn func(pgx.Tx) error) error {
 	tx, err := begin(ctx)
 	if err != nil {
@@ -74,7 +93,7 @@ func inTx(ctx context.Context, begin func(context.Context) (pgx.Tx, error), fn f
 // InsertDraft: thêm ảnh vào hồ sơ đang soạn, tối đa max ảnh. ErrNotEditable / ErrFull / ErrDuplicate.
 func (r *photoRepository) InsertDraft(ctx context.Context, p *model.Photo, max int) error {
 	return inTx(ctx, r.db.Begin, func(tx pgx.Tx) error {
-		if err := lockDraft(ctx, tx, p.HouseID); err != nil {
+		if err := lockMedia(ctx, tx, p.HouseID); err != nil {
 			return err
 		}
 		var n int
@@ -98,7 +117,7 @@ func (r *photoRepository) InsertDraft(ctx context.Context, p *model.Photo, max i
 func (r *photoRepository) DeleteDraft(ctx context.Context, id, houseID int64) (*model.Photo, error) {
 	var out *model.Photo
 	err := inTx(ctx, r.db.Begin, func(tx pgx.Tx) error {
-		if err := lockDraft(ctx, tx, houseID); err != nil {
+		if err := lockMedia(ctx, tx, houseID); err != nil {
 			return err
 		}
 		p, err := scanPhoto(tx.QueryRow(ctx, `DELETE FROM photos WHERE id = $1 AND house_id = $2 RETURNING `+photoCols, id, houseID))
@@ -111,7 +130,7 @@ func (r *photoRepository) DeleteDraft(ctx context.Context, id, houseID int64) (*
 // InsertVideoDraft: thêm video vào hồ sơ đang soạn, tối đa max video. ErrNotEditable / ErrFull / ErrDuplicate.
 func (r *photoRepository) InsertVideoDraft(ctx context.Context, v *model.Video, max int) error {
 	return inTx(ctx, r.db.Begin, func(tx pgx.Tx) error {
-		if err := lockDraft(ctx, tx, v.HouseID); err != nil {
+		if err := lockMedia(ctx, tx, v.HouseID); err != nil {
 			return err
 		}
 		var n int
@@ -134,7 +153,7 @@ func (r *photoRepository) InsertVideoDraft(ctx context.Context, v *model.Video, 
 func (r *photoRepository) DeleteVideoDraft(ctx context.Context, id, houseID int64) (*model.Video, error) {
 	var out *model.Video
 	err := inTx(ctx, r.db.Begin, func(tx pgx.Tx) error {
-		if err := lockDraft(ctx, tx, houseID); err != nil {
+		if err := lockMedia(ctx, tx, houseID); err != nil {
 			return err
 		}
 		v, err := scanVideo(tx.QueryRow(ctx, `DELETE FROM videos WHERE id = $1 AND house_id = $2 RETURNING `+videoCols, id, houseID))
@@ -150,8 +169,9 @@ func (r *houseRepository) UpdateDraftFields(ctx context.Context, id int64, f mod
 		if err := lockDraft(ctx, tx, id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE houses SET address = $2, floors = $3, stage = $4, contractor_name = $5, contractor_phone = $6
-			WHERE id = $1`, id, f.Address, f.Floors, f.Stage, f.ContractorName, f.ContractorPhone)
+		_, err := tx.Exec(ctx, `UPDATE houses SET address = $2, floors = $3, stage = $4, contractor_name = $5, contractor_phone = $6,
+			kind = COALESCE($7, kind)
+			WHERE id = $1`, id, f.Address, f.Floors, f.Stage, f.ContractorName, f.ContractorPhone, f.Kind)
 		return err
 	})
 }
@@ -178,7 +198,7 @@ func (r *houseRepository) SubmitDraft(ctx context.Context, id int64, amount int6
 			drive = "'cho'"
 		}
 		_, err := tx.Exec(ctx, `UPDATE houses SET status = 'cho_duyet', note = '', amount = $2, lat = $3, lng = $4, dup = $5, drive = `+drive+`,
-			submitted_at = COALESCE(submitted_at, NOW()) WHERE id = $1`, id, amount, lat, lng, dup)
+			submitted_at = COALESCE(submitted_at, NOW()), sent_at = NOW() WHERE id = $1`, id, amount, lat, lng, dup)
 		return err
 	})
 }

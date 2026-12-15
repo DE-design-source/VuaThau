@@ -8,11 +8,20 @@ export const STAFF_HOME = { admin: '/queue', ketoan: '/accounting', sale: '/sale
 
 export const CTV_REFUSED = 'Tài khoản cộng tác viên dùng app điện thoại. Web này dành cho admin, kế toán, sale và thẩm định viên.'
 
-export const login = createAsyncThunk('auth/login', async ({ login, password }, { rejectWithValue }) => {
+// Ô đăng nhập đã chọn (as): thẩm định viên vào bằng ô Thẩm định, admin / kế toán / sale bằng ô Quản lý
+export const WRONG_TILE = {
+  thamdinh: 'Tài khoản này không phải thẩm định viên. Chọn ô "Quản lý" để đăng nhập.',
+  staff: 'Tài khoản thẩm định viên: chọn ô "Thẩm định" để đăng nhập.',
+}
+
+export const login = createAsyncThunk('auth/login', async ({ login, password, as }, { rejectWithValue }) => {
   try {
     const { data } = await authApi.login({ login, password })
     if (!data?.access_token) return rejectWithValue('Chưa đăng nhập được, thử lại nhé.')
     if (!STAFF_HOME[data.user?.role]) return rejectWithValue(CTV_REFUSED)
+    const isTd = data.user.role === 'thamdinh'
+    if (as === 'thamdinh' && !isTd) return rejectWithValue(WRONG_TILE.thamdinh)
+    if (as === 'staff' && isTd) return rejectWithValue(WRONG_TILE.staff)
     return { token: data.access_token, user: data.user }
   } catch (err) {
     return rejectWithValue(err.message)

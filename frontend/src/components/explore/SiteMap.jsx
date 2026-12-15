@@ -91,7 +91,9 @@ function reopen(marks, o) {
   const mk = o && marks.get(o.k)
   if (mk?.showPop) mk.showPop(o.keep)
 }
-const isSite = (k) => !/^(dz|ctv|kh)/.test(k)
+const isProj = (k) => !/^(ctv|kh)/.test(k) // ghim công trình (hồ sơ CTV + Dezon), vẽ chung 1 lớp gom cụm
+const CLUSTER_UNTIL = 16 // từ mức phóng này hiện từng ghim, không gom cụm
+const CELL = 64 // ô gom cụm (px màn hình)
 
 function cssVar(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
@@ -139,13 +141,18 @@ const FullControl = L.Control.extend({
  * search: tay cầm (useRef) để thanh tìm phía trên trang gọi search.current.find(chữ).
  * full, onFull(bật): bản đồ toàn màn hình. busy: đang tải dữ liệu theo bộ lọc mới (chờ xong mới canh khung).
  */
-export default function SiteMap({ near, onPin, full = false, onFull, busy = false, points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, search, onPlace, onPlaceOff, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
+export default function SiteMap({ near, onPin, full = false, onFull, busy = false, points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, onPlace, onView, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
+  const progRef = useRef(0) // > now: bản đồ đang di chuyển do máy (canh khung, bay tới ghim), không phải người dùng kéo
+  const prog = useCallback(() => {
+    progRef.current = Date.now() + 1500
+  }, [])
+  const viewCb = useRef(onView)
+  const renderRef = useRef(() => {}) // vẽ lại ghim công trình theo khung đang xem (gom cụm)
   const cusLayer = useRef(null) // lớp khách hàng (ghim tròn đỏ chữ KH)
   const ctvLayer = useRef(null) // lớp cộng tác viên (ghim tròn chữ CTV / SALE, nằm trên ghim công trình)
   const el = useRef(null)
   const map = useRef(null)
   const pins = useRef(null)
-  const dzPins = useRef(null) // lớp công trình Dezon (nằm dưới ghim hồ sơ)
   const marks = useRef(new Map()) // khoá ghim (id công trình, dz.., ctv.., kh..) -> marker
   const anchor = useRef([0, -PIN_H]) // điểm neo thẻ, mọi ghim dùng chung: đổi theo cỡ ghim
   const st = useRef({ pinned: null }) // thẻ đang được giữ mở (bấm ghim), xem hoverPop
@@ -202,6 +209,7 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
     ptsRef.current = points
     st.current.onOpen = addDist
     st.current.floatH = () => floatRef.current?.offsetHeight || 0
+    viewCb.current = onView
   })
 
   useEffect(() => {
@@ -239,7 +247,6 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
     m.on('zoomend', zoom)
     zoom()
     areas.current = L.layerGroup().addTo(m)
-    dzPins.current = L.layerGroup().addTo(m)
     pins.current = L.layerGroup().addTo(m)
     cusLayer.current = L.layerGroup().addTo(m)
     ctvLayer.current = L.layerGroup().addTo(m)
@@ -258,6 +265,13 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
         navigate(a.dataset.to)
       }
     }
+    // Khung đang xem (nút "Tìm trong khu vực này", slide 85) + vẽ lại ghim trong khung (gom cụm)
+    m.on('moveend', () => {
+      renderRef.current()
+      const b = m.getBounds()
+      viewCb.current?.({ s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() }, Date.now() > progRef.current)
+    })
+    m.on('popupopen', () => (progRef.current = Date.now() + 1200)) // mở thẻ tự kéo bản đồ: không tính là người dùng kéo
     const node = el.current
     node.addEventListener('click', onClick)
     return () => {
@@ -306,80 +320,137 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
   // Chọn tỉnh: phóng tới tỉnh đó 1 lần (tách khỏi phần tô màu: tự tải lại mỗi 15 giây không kéo bản đồ về khung tỉnh)
   useEffect(() => {
     const ft = selected && geo?.features?.find((x) => x.properties.code === selected)
-    if (ft) map.current?.fitBounds(L.geoJSON(ft).getBounds(), { padding: [20, 20] })
-  }, [geo, selected])
+    if (ft) {
+      prog()
+      map.current?.fitBounds(L.geoJSON(ft).getBounds(), { padding: [20, 20] })
+    }
+  }, [geo, selected, prog])
 
-  // Nhãn công trình
+  // Ghim công trình (hồ sơ CTV + Dezon), góp ý slide 93 (12/12/2026): trước đây vẽ riêng 561 ghim chồng lên nhau, mỗi lần
+  // đổi lọc dựng lại hết (~0,7 giây). Giờ: chỉ vẽ ghim trong khung đang xem (+ viền), gần nhau thì gom 1 cụm có số đếm
+  // (bấm cụm: phóng tới), phóng gần (từ mức 16) thì hiện từng ghim. Nội dung thẻ chỉ dựng khi bấm mở.
+  const pool = useMemo(
+    () => [...points.map((p) => ({ key: p.id, p })), ...dezon.map((d) => ({ key: `dz${d.id}`, p: d, dz: true }))],
+    [points, dezon],
+  )
+  const poolRef = useRef(pool)
+  const iconOf = (it) => {
+    const p = it.p
+    if (it.dz) return `<span class="site-pin dz" role="img" aria-label="${esc(p.contractor || 'Dezon')}">${PIN}</span>`
+    // bản free (ageColors, góp ý 23/11/2026): vàng trong staleDays ngày, xanh lá quá staleDays, xanh dương quá 2 lần (2 tháng)
+    const old = ageColors && isStale(p.last_at || p.at, staleDays * 2)
+    const wait = p.status === 'cho_duyet' // chưa duyệt: ghim viền đứt + chấm tối (góp ý 01/12/2026)
+    const cls = ['site-pin', old ? 'old' : isStale(p.last_at || p.at, staleDays) ? 'stale' : '', fresh?.has(p.id) ? 'new' : '', wait ? 'wait' : '', active === p.id ? 'on' : ''].join(' ')
+    return `<span class="${cls}" role="img" aria-label="${hsId(p.id)} ${esc(stageLabel(p.stage))}${wait ? ' · Chờ duyệt' : ''}">${PIN}</span>`
+  }
+  const single = (it) => {
+    const p = it.p
+    const icon = L.divIcon({ className: 'site-pin-icon', html: iconOf(it), iconSize: null, popupAnchor: anchor.current })
+    const mk = L.marker([p.lat, p.lng], { icon, riseOnHover: true, keyboard: false, zIndexOffset: it.dz ? -500 : 0 })
+    const opts = { className: 'site-pop', minWidth: 260, maxWidth: 260, autoPanPadding: PAD, autoPanPaddingTopLeft: PAD_TL }
+    if (it.dz) {
+      const name = Object.fromEntries(provinces.map((x) => [x.code, x.name]))
+      hoverPop(mk, () => dezonTip(p, { prov: name[p.province] }), opts, st.current)
+    } else {
+      mk.vtContractor = p.contractor_key || ''
+      if (pop) {
+        hoverPop(mk, () => pop(p), opts, st.current)
+        if (p.cover_id) mk.on('popupopen', (e) => fillCover(e.popup.getElement(), p.cover_id))
+      }
+    }
+    mk.on('mouseover', () => hover.current?.(it.key))
+    mk.on('mouseout', () => hover.current?.(null))
+    return mk
+  }
+  const rendered = useRef(new Map()) // khoá đang vẽ (id ghim / "c:..." cụm) -> marker
   useEffect(() => {
     const m = map.current
     const g = pins.current
     if (!m || !g) return
-    const was = openOf(marks.current, isSite, st.current)
+    const was = openOf(marks.current, isProj, st.current)
+    // dữ liệu / lọc đổi: dựng lại từ đầu
     g.clearLayers()
-    for (const k of [...marks.current.keys()]) if (isSite(String(k))) marks.current.delete(k) // giữ ghim CTV / khách / Dezon
-    for (const p of points) {
-      // bản free (ageColors, góp ý 23/11/2026): vàng trong staleDays ngày, xanh lá quá staleDays, xanh dương quá 2 lần (2 tháng)
-      const old = ageColors && isStale(p.last_at || p.at, staleDays * 2)
-      const wait = p.status === 'cho_duyet' // chưa duyệt: ghim viền đứt + chấm tối (góp ý 01/12/2026)
-      const cls = ['site-pin', old ? 'old' : isStale(p.last_at || p.at, staleDays) ? 'stale' : '', fresh?.has(p.id) ? 'new' : '', wait ? 'wait' : ''].join(' ')
-      const icon = L.divIcon({
-        className: 'site-pin-icon',
-        html: `<span class="${cls}" role="img" aria-label="${hsId(p.id)} ${esc(stageLabel(p.stage))}${wait ? ' · Chờ duyệt' : ''}">${PIN}</span>`,
-        iconSize: null,
-        popupAnchor: anchor.current,
-      })
-      const mk = L.marker([p.lat, p.lng], { icon, riseOnHover: true, keyboard: false })
-      mk.vtContractor = p.contractor_key || ''
-      if (pop) {
-        hoverPop(mk, pop(p), { className: 'site-pop', minWidth: 260, maxWidth: 260, autoPanPadding: PAD, autoPanPaddingTopLeft: PAD_TL }, st.current)
-        if (p.cover_id) mk.on('popupopen', (e) => fillCover(e.popup.getElement(), p.cover_id))
+    rendered.current = new Map()
+    for (const k of [...marks.current.keys()]) if (isProj(String(k))) marks.current.delete(k)
+    poolRef.current = pool
+    const render = () => {
+      const z = m.getZoom()
+      const bounds = m.getBounds().pad(0.35)
+      const inView = poolRef.current.filter((it) => bounds.contains([it.p.lat, it.p.lng]))
+      const want = new Map() // khoá -> { it } | { members }
+      if (z >= CLUSTER_UNTIL || inView.length <= 60) {
+        for (const it of inView) want.set(it.key, { it })
+      } else {
+        const cells = new Map()
+        for (const it of inView) {
+          const pt = m.project([it.p.lat, it.p.lng], z)
+          const ck = `${Math.floor(pt.x / CELL)}:${Math.floor(pt.y / CELL)}`
+          const c = cells.get(ck) || []
+          c.push(it)
+          cells.set(ck, c)
+        }
+        for (const [ck, ms] of cells) {
+          if (ms.length === 1) want.set(ms[0].key, { it: ms[0] })
+          else want.set(`c:${z}:${ck}:${ms.length}:${ms[0].key}`, { members: ms })
+        }
       }
-      mk.on('mouseover', () => hover.current?.(p.id))
-      mk.on('mouseout', () => hover.current?.(null))
-      mk.addTo(g)
-      marks.current.set(p.id, mk)
+      // bỏ ghim / cụm không còn (giữ ghim đang mở thẻ)
+      for (const [k, mk] of rendered.current) {
+        if (want.has(k) || mk.isPopupOpen?.()) continue
+        g.removeLayer(mk)
+        rendered.current.delete(k)
+        marks.current.delete(k)
+      }
+      for (const [k, w] of want) {
+        if (rendered.current.has(k)) continue
+        let mk
+        if (w.it) {
+          mk = single(w.it)
+          marks.current.set(k, mk)
+        } else {
+          const n = w.members.length
+          const stale = w.members.filter((it) => !it.dz && isStale(it.p.last_at || it.p.at, staleDays)).length
+          const lat = w.members.reduce((s, it) => s + it.p.lat, 0) / n
+          const lng = w.members.reduce((s, it) => s + it.p.lng, 0) / n
+          const sz = n >= 100 ? 46 : n >= 20 ? 40 : 34
+          mk = L.marker([lat, lng], {
+            icon: L.divIcon({
+              className: 'cl-icon',
+              html: `<span class="cl ${stale * 2 > n ? 'stale' : ''}" style="width:${sz}px;height:${sz}px" role="img" aria-label="${n} công trình, bấm để phóng tới">${n}</span>`,
+              iconSize: [sz, sz],
+              iconAnchor: [sz / 2, sz / 2],
+            }),
+            keyboard: false,
+            zIndexOffset: 200,
+            title: `${n} công trình${stale ? ` · ${stale} cần chụp` : ''}`,
+          })
+          mk.on('click', (e) => {
+            L.DomEvent.stop(e)
+            prog()
+            m.fitBounds(L.latLngBounds(w.members.map((it) => [it.p.lat, it.p.lng])), { padding: [48, 48], maxZoom: Math.max(m.getZoom() + 2, CLUSTER_UNTIL) })
+          })
+        }
+        mk.addTo(g)
+        rendered.current.set(k, mk)
+      }
     }
+    renderRef.current = render
+    render()
     reopen(marks.current, was)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [points, fresh?.size])
+  }, [pool, fresh?.size])
 
   // Canh khung theo công trình của bộ lọc mới: chờ tải xong (busy), không thì canh nhầm theo công trình của bộ lọc cũ
   useEffect(() => {
     const m = map.current
     if (selected) fitted.current = undefined // đang canh theo tỉnh: bỏ chọn tỉnh thì canh lại theo công trình
-    if (!m || busy || selected || fitted.current === fitKey) return // đã canh theo tỉnh / đã canh với bộ lọc này (tự tải lại không làm nhảy)
+    if (!m || busy || selected || near || fitted.current === fitKey) return // đã canh theo tỉnh / quanh địa điểm / với bộ lọc này
     const first = fitted.current === null
     fitted.current = fitKey
+    prog()
     if (points.length) m.fitBounds(points.map((p) => [p.lat, p.lng]), { padding: [40, 40], maxZoom: 14 })
     else if (first) m.fitBounds(VN_MAINLAND) // bộ lọc không có công trình nào có ghim: giữ nguyên chỗ đang xem
-  }, [fitKey, points, busy, selected])
-
-  // Công trình Dezon: ghim xanh dương, nằm dưới ghim hồ sơ; không tính vào canh khung bản đồ
-  useEffect(() => {
-    const g = dzPins.current
-    if (!g) return
-    const own = (k) => k.startsWith('dz')
-    const was = openOf(marks.current, own, st.current)
-    g.clearLayers()
-    for (const k of [...marks.current.keys()]) if (own(String(k))) marks.current.delete(k)
-    const name = Object.fromEntries(provinces.map((p) => [p.code, p.name]))
-    for (const p of dezon) {
-      const icon = L.divIcon({
-        className: 'site-pin-icon',
-        html: `<span class="site-pin dz" role="img" aria-label="${esc(p.contractor || 'Dezon')}">${PIN}</span>`,
-        iconSize: null,
-        popupAnchor: anchor.current,
-      })
-      const key = `dz${p.id}`
-      const mk = L.marker([p.lat, p.lng], { icon, riseOnHover: true, keyboard: false, zIndexOffset: -500 })
-      hoverPop(mk, dezonTip(p, { prov: name[p.province] }), { className: 'site-pop', minWidth: 260, maxWidth: 260, autoPanPadding: PAD, autoPanPaddingTopLeft: PAD_TL }, st.current)
-      mk.addTo(g)
-      mk.on('mouseover', () => hover.current?.(key))
-      mk.on('mouseout', () => hover.current?.(null))
-      marks.current.set(key, mk)
-    }
-    reopen(marks.current, was)
-  }, [dezon, provinces])
+  }, [fitKey, points, busy, selected, near, prog])
 
   // Cộng tác viên (bộ icon 23/11/2026): ghim tròn chữ CTV cam (đặc: tích cực, viền: đã đăng ký), SALE tím (CTV kinh doanh).
   // Nằm trên ghim công trình và khách hàng.
@@ -450,11 +521,24 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
 
   // Bấm "Xem trên bản đồ": bay tới, mở thẻ
   useEffect(() => {
-    const mk = focus && marks.current.get(focus.id)
-    if (!mk) return
-    map.current.setView(mk.getLatLng(), Math.max(map.current.getZoom(), 16))
+    if (!focus || !map.current) return
+    let mk = marks.current.get(focus.id)
+    if (!mk) {
+      // ghim đang nằm trong cụm / ngoài khung: phóng tới rồi vẽ lại để có ghim riêng
+      const it = poolRef.current.find((x) => x.key === focus.id)
+      if (!it) return
+      prog()
+      map.current.setView([it.p.lat, it.p.lng], Math.max(map.current.getZoom(), CLUSTER_UNTIL), { animate: false })
+      renderRef.current()
+      mk = marks.current.get(focus.id)
+      if (!mk) return
+    } else {
+      prog()
+      map.current.setView(mk.getLatLng(), Math.max(map.current.getZoom(), CLUSTER_UNTIL))
+    }
     if (mk.showPop) mk.showPop(true) // giữ thẻ mở tới khi bấm X / bấm ra ngoài
     else mk.openPopup()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
 
   return (
@@ -463,7 +547,7 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
       {/* 2 bảng nổi xếp cạnh nhau, thiếu chỗ thì xuống dòng: không đè lên nhau (góp ý 01/12/2026) */}
       <div className="map-float" ref={floatRef}>
         {overlay}
-        <MapSearch getMap={getMap} points={points} staleDays={staleDays} handle={search} onPlace={onPlace} onPlaceOff={onPlaceOff} initial={near} />
+        <MapSearch getMap={getMap} points={points} staleDays={staleDays} place={near} onPlace={onPlace} prog={prog} />
       </div>
     </div>
   )

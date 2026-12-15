@@ -5,10 +5,9 @@ import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
-import { toast } from '@/services/toast'
 import accountingApi from '@/api/accountingApi'
 import { Button, HouseTable, PageHead, PageState } from '@/components/ui'
-import { money } from '@/utils/format'
+import { copyText, money } from '@/utils/format'
 import AdjustBox from './parts/AdjustBox'
 
 export default function PayPage() {
@@ -23,7 +22,7 @@ export default function PayPage() {
   const min = cfg?.pay_min ?? 5
   const payable = rows.length > 0 && d.total > 0
   const early = rows.length < min // chưa đủ hồ sơ: trả ngoại lệ
-  const copy = (t) => navigator.clipboard?.writeText(String(t)).then(() => toast(`Đã chép: ${t}`), () => {})
+  const copy = (t) => copyText(t, `Đã chép: ${t}`)
 
   const pay = () => {
     if (!window.confirm(`Xác nhận ĐÃ chuyển ${money(d.total)} cho ${ctv.name}?${early ? `\nTrả ngoại lệ: mới ${rows.length}/${min} hồ sơ.` : ''}`)) return

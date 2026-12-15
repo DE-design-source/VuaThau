@@ -6,6 +6,8 @@
 //   - ảnh công trình: che SĐT và mọi dòng chữ trên ảnh (?hide=1; ảnh chưa quét chữ: làm mờ cả ảnh).
 // Thông tin khách hàng (tab Khách hàng) giữ nguyên. Trình duyệt nhớ lựa chọn.
 
+import { toastAfterReload } from '@/services/toast'
+
 const KEY = 'vuathau.hidePII'
 
 export function privacyOn() {
@@ -21,8 +23,10 @@ export function setPrivacy(on) {
   try {
     if (on) localStorage.setItem(KEY, '1')
     else localStorage.removeItem(KEY)
+    toastAfterReload(on ? 'Đã bật Ẩn thông tin CTV, nhà thầu.' : 'Đã tắt Ẩn thông tin, hiện đầy đủ thông tin.')
   } catch {
     /* trình duyệt chặn lưu: không bật được */
+    toastAfterReload('Trình duyệt chặn lưu cài đặt, chưa đổi được Ẩn thông tin.')
   }
   window.location.reload()
 }

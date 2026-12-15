@@ -23,3 +23,22 @@ export function subscribeToast(f) {
 }
 
 export const currentToast = () => msgs
+
+// Báo sau khi tải lại trang (vd bật / tắt Ẩn thông tin: trang tải lại ngay, toast() thường mất theo).
+const LATER = 'vuathau.toastLater'
+export function toastAfterReload(m) {
+  try {
+    sessionStorage.setItem(LATER, JSON.stringify(m))
+  } catch {
+    /* trình duyệt chặn lưu: bỏ qua câu báo */
+  }
+}
+try {
+  const later = sessionStorage.getItem(LATER)
+  if (later) {
+    sessionStorage.removeItem(LATER)
+    toast(JSON.parse(later))
+  }
+} catch {
+  /* không đọc được: bỏ qua */
+}

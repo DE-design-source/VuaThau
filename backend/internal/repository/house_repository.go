@@ -64,6 +64,12 @@ type MapPoint struct {
 	CoverID       *int64    `json:"cover_id"` // hình đại diện: ảnh đầu của lần chụp gần nhất ở công trình (service điền)
 	// Captures: bản đồ admin gộp các lần chụp cùng 1 công trình thành 1 thẻ: số hồ sơ đã gộp (service điền, >= 1)
 	Captures int `json:"captures,omitempty"`
+	// Kind: loại công trình (model.Kinds), Floors: số tầng (0 = chưa rõ), Ward: phường / xã mới ('' = chưa rõ)
+	Kind   string `json:"kind"`
+	Floors int    `json:"floors"`
+	Ward   string `json:"ward"`
+	// FoundAt: lần đầu thấy công trình này: lần chụp sớm nhất trong các hồ sơ đã gộp vào thẻ (service điền)
+	FoundAt time.Time `json:"found_at"`
 }
 
 // CTVSites: số công trình 1 CTV đã chụp.
@@ -102,6 +108,9 @@ type HouseRepository interface {
 	SearchSites(ctx context.Context, q string, ctvID int64) ([]SiteHit, error)
 	CountSource(ctx context.Context, source string) (int, error)
 	SetProvince(ctx context.Context, id int64, code string) error
+	// WardTodo / SetWard: việc nền điền phường / xã mới (ward_repository.go, service/ward_fill.go)
+	WardTodo(ctx context.Context, beforeID int64, limit int) ([]WardRow, error)
+	SetWard(ctx context.Context, w WardRow, ward, src string) (bool, error)
 	NoProvince(ctx context.Context, afterID int64, limit int) ([]GeoRow, error)
 	SiteCounts(ctx context.Context, since time.Time) ([]CTVSites, error)
 	CTVPins(ctx context.Context) ([]CTVPinRow, error)
@@ -191,7 +200,7 @@ func NewHouseRepository(db *pgxpool.Pool) HouseRepository {
 
 const houseCols = `h.id, h.ctv_id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), u.bank, h.status, h.address, h.lat, h.lng, h.contractor_name,
 	h.contractor_phone, h.floors, h.stage, h.note, h.dup, h.amount, h.ai_state, h.ai_json, h.batch_id, h.drive, h.created_at,
-	h.source, h.dup_of, h.submitted_at, COALESCE(h.province, ''), h.scope, h.scope_ai`
+	h.source, h.dup_of, h.submitted_at, COALESCE(h.province, ''), h.scope, h.scope_ai, h.kind, h.ward, h.sent_at`
 
 const houseFrom = ` FROM houses h JOIN users u ON u.id = h.ctv_id `
 
@@ -199,7 +208,7 @@ func scanHouse(row pgx.Row) (*model.House, error) {
 	var h model.House
 	err := row.Scan(&h.ID, &h.CTVID, &h.CTVName, &h.CTVLogin, &h.CTVInboxTel, &h.CTVBank, &h.Status, &h.Address, &h.Lat, &h.Lng,
 		&h.ContractorName, &h.ContractorPhone, &h.Floors, &h.Stage, &h.Note, &h.Dup, &h.Amount, &h.AIState, &h.AIJSON,
-		&h.BatchID, &h.Drive, &h.CreatedAt, &h.Source, &h.DupOf, &h.SubmittedAt, &h.Province, &h.Scope, &h.ScopeAI)
+		&h.BatchID, &h.Drive, &h.CreatedAt, &h.Source, &h.DupOf, &h.SubmittedAt, &h.Province, &h.Scope, &h.ScopeAI, &h.Kind, &h.Ward, &h.SentAt)
 	if err == nil {
 		if p := province.ByCode(h.Province); p != nil {
 			h.ProvinceName = p.Name
@@ -365,8 +374,9 @@ func (r *houseRepository) exec(ctx context.Context, q string, args ...any) error
 }
 
 func (r *houseRepository) UpdateFields(ctx context.Context, id int64, f model.HouseFields) error {
-	return r.exec(ctx, `UPDATE houses SET address = $2, floors = $3, stage = $4, contractor_name = $5, contractor_phone = $6
-		WHERE id = $1`, id, f.Address, f.Floors, f.Stage, f.ContractorName, f.ContractorPhone)
+	return r.exec(ctx, `UPDATE houses SET address = $2, floors = $3, stage = $4, contractor_name = $5, contractor_phone = $6,
+		kind = COALESCE($7, kind)
+		WHERE id = $1`, id, f.Address, f.Floors, f.Stage, f.ContractorName, f.ContractorPhone, f.Kind)
 }
 
 // SetScope: loại chụp admin chọn + số tiền tính lại (chỉ hồ sơ chưa thanh toán).
@@ -551,7 +561,7 @@ func (r *houseRepository) MapNoPos(ctx context.Context, f HouseFilter) ([]MapPoi
 func (r *houseRepository) mapPoints(ctx context.Context, f HouseFilter, pos string) ([]MapPoint, error) {
 	where, args := f.where(false)
 	rows, err := r.db.Query(ctx, `SELECT h.id, COALESCE(h.lat, h.map_lat, 0), COALESCE(h.lng, h.map_lng, 0), h.status, h.ctv_id, u.name, h.address, h.contractor_name, h.stage, h.source,
-		COALESCE(h.submitted_at, h.created_at), COALESCE(h.province, ''), (h.lat IS NULL AND h.map_src <> 'anh'),
+		COALESCE(h.submitted_at, h.created_at), COALESCE(h.province, ''), (h.lat IS NULL AND h.map_src <> 'anh'), h.kind, COALESCE(h.floors, 0), h.ward,
 		CASE WHEN btrim(h.contractor_name) <> '' OR btrim(h.contractor_phone) <> '' THEN `+saleContractorKey+` ELSE '' END `+houseFrom+`WHERE `+where+`
 		AND `+pos+`
 		AND h.status <> 'nhap' ORDER BY h.id DESC LIMIT 20000`, args...)
@@ -562,7 +572,8 @@ func (r *houseRepository) mapPoints(ctx context.Context, f HouseFilter, pos stri
 	out := []MapPoint{}
 	for rows.Next() {
 		var p MapPoint
-		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Status, &p.CTVID, &p.CTVName, &p.Address, &p.Contractor, &p.Stage, &p.Source, &p.At, &p.Province, &p.Approx, &p.ContractorKey); err != nil {
+		if err := rows.Scan(&p.ID, &p.Lat, &p.Lng, &p.Status, &p.CTVID, &p.CTVName, &p.Address, &p.Contractor, &p.Stage, &p.Source, &p.At, &p.Province, &p.Approx,
+			&p.Kind, &p.Floors, &p.Ward, &p.ContractorKey); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

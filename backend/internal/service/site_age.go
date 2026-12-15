@@ -16,10 +16,11 @@ import (
 //   - VIP: hồ sơ chụp công trình đó đầu tiên (không có hồ sơ nào gần đó gửi sớm hơn).
 
 type SiteInfo struct {
-	LastAt time.Time
-	LastID int64 // hồ sơ chụp gần nhất của công trình (lấy hình đại diện)
-	VIP    bool
-	Near   []int64 // các hồ sơ khác của cùng công trình (trong bán kính)
+	LastAt  time.Time
+	FirstAt time.Time // lần chụp sớm nhất ở công trình (hồ sơ trong bán kính, kể cả chính nó)
+	LastID  int64     // hồ sơ chụp gần nhất của công trình (lấy hình đại diện)
+	VIP     bool
+	Near    []int64 // các hồ sơ khác của cùng công trình (trong bán kính)
 }
 
 // siteInfos: mọi hồ sơ có toạ độ → thông tin công trình. Chia lưới ô cỡ bán kính, chỉ so với 9 ô quanh.
@@ -39,7 +40,7 @@ func siteInfos(ds []repository.SiteDate, radiusM float64) map[int64]SiteInfo {
 	earlier := func(a, b repository.SiteDate) bool { return a.At.Before(b.At) || (a.At.Equal(b.At) && a.ID < b.ID) }
 	out := make(map[int64]SiteInfo, len(ds))
 	for _, d := range ds {
-		info := SiteInfo{LastAt: d.At, LastID: d.ID, VIP: true}
+		info := SiteInfo{LastAt: d.At, FirstAt: d.At, LastID: d.ID, VIP: true}
 		c := k(d)
 		for da := int64(-1); da <= 1; da++ {
 			for db := int64(-1); db <= 1; db++ {
@@ -51,6 +52,9 @@ func siteInfos(ds []repository.SiteDate, radiusM float64) map[int64]SiteInfo {
 					info.Near = append(info.Near, o.ID)
 					if o.At.After(info.LastAt) || (o.At.Equal(info.LastAt) && o.ID > info.LastID) {
 						info.LastAt, info.LastID = o.At, o.ID
+					}
+					if o.At.Before(info.FirstAt) {
+						info.FirstAt = o.At
 					}
 					if earlier(o, d) {
 						info.VIP = false

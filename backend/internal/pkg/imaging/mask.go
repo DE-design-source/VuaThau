@@ -100,3 +100,17 @@ func MaskJPEG(data []byte, boxes []RelBox) ([]byte, error) {
 	}
 	return buf.Bytes(), nil
 }
+
+// ShrinkJPEG: thu nhỏ ảnh (cạnh dài <= max) rồi nén JPEG chất lượng quality. Dùng cho ảnh nhỏ (thẻ bản đồ):
+// ảnh vào đã nhỏ (cỡ thẻ 640px) nên dùng CatmullRom cho nét, vẫn nhanh.
+func ShrinkJPEG(data []byte, max, quality int) ([]byte, error) {
+	img, _, err := Decode(data)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, Fit(img, max), &jpeg.Options{Quality: quality}); err != nil {
+		return nil, fmt.Errorf("encode jpeg: %w", err)
+	}
+	return buf.Bytes(), nil
+}

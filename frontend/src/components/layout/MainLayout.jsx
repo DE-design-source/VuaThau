@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { Toasts } from '@/components/ui'
 import useAuth from '@/hooks/useAuth'
-import { noteLocation } from '@/hooks/useKeep'
+import { noteLocation, useScrollKeep } from '@/hooks/useKeep'
 import { pageTitle } from '@/data/navLinks'
 import Header from './Header'
 import Footer from './Footer'
@@ -12,6 +11,7 @@ export default function MainLayout() {
   const location = useLocation()
   const { pathname } = location
   useEffect(() => noteLocation(location), [location])
+  useScrollKeep() // Lùi / F5: cuộn lại đúng chỗ đang xem
   useEffect(() => {
     document.title = `${pageTitle(pathname)} · Vua Thầu Map`
   }, [pathname])
@@ -21,7 +21,6 @@ export default function MainLayout() {
     return (
       <div className="auth-layout">
         <Outlet />
-        <Toasts />
       </div>
     )
   }
@@ -34,7 +33,6 @@ export default function MainLayout() {
         </main>
         <Footer />
       </div>
-      <Toasts />
     </div>
   )
 }

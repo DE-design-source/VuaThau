@@ -14,6 +14,7 @@ import (
 
 	"vuathau/backend/internal/integration/geo"
 	"vuathau/backend/internal/repository"
+	"vuathau/backend/internal/storage"
 )
 
 // Bản đồ công khai (góp ý 20/11/2026): người chưa đăng nhập xem menu Bản đồ và Xem quy hoạch.
@@ -59,6 +60,7 @@ func (s *houseService) PublicMap(ctx context.Context, prov string) (*SaleMapData
 	for i := range d.Points {
 		p := &d.Points[i]
 		p.CTVName = ""
+		p.ContractorKey, p.Verified = "", false // khoá nhà thầu là SĐT; trạng thái duyệt là việc nội bộ
 		if p.CoverID != nil {
 			p.CoverURL = fmt.Sprintf("/api/v1/public/photos/%d?s=%s", *p.CoverID, s.publicSig(*p.CoverID))
 			p.CoverID = nil
@@ -73,8 +75,11 @@ func (s *houseService) PublicMap(ctx context.Context, prov string) (*SaleMapData
 	return d, nil
 }
 
-// PublicPhoto: ảnh đại diện cỡ thẻ cho bản đồ công khai; ảnh có SĐT trả bản đã che.
-func (s *houseService) PublicPhoto(ctx context.Context, pid int64, sig string) ([]byte, error) {
+// PublicPhoto: ảnh đại diện cỡ thẻ (size=thumb: ảnh nhỏ 480px) cho bản đồ công khai; ảnh có SĐT trả bản đã che.
+func (s *houseService) PublicPhoto(ctx context.Context, pid int64, sig, size string) ([]byte, error) {
+	if size != storage.SizeThumb {
+		size = storage.SizeCard
+	}
 	if !hmac.Equal([]byte(sig), []byte(s.publicSig(pid))) {
 		return nil, fail(ErrNotFound, "Không tìm thấy ảnh.")
 	}
@@ -89,14 +94,14 @@ func (s *houseService) PublicPhoto(ctx context.Context, pid int64, sig string) (
 		return nil, fail(ErrNotFound, "Không tìm thấy ảnh.")
 	}
 	// luôn đi qua che SĐT (chưa quét thì quét ngay); lỗi quét: không trả ảnh gốc
-	mb, err := s.maskedPhoto(ctx, p, "card")
+	mb, err := s.maskedPhoto(ctx, p, size)
 	if err != nil {
 		return nil, fail(ErrNotFound, "Không tìm thấy ảnh.")
 	}
 	if mb != nil {
 		return mb, nil
 	}
-	b, err := s.files.ReadCard(p.SHA256)
+	b, err := s.files.ReadSized(p.SHA256, size)
 	if err != nil {
 		return nil, fail(ErrNotFound, "Không tìm thấy file ảnh.")
 	}

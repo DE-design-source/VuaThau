@@ -76,21 +76,19 @@ func (s *houseService) scanMasks(ctx context.Context, id int64, sha, known strin
 
 // hiddenPhoto: ảnh cho người đang bật "Ẩn thông tin" trên web: che SĐT + mọi dòng chữ. Ảnh chưa quét chữ: làm mờ
 // cả ảnh (quét nền sẽ tới, lần xem sau là bản che chữ); máy không có OCR: cũng làm mờ cả ảnh.
-func (s *houseService) hiddenPhoto(p *model.Photo, card bool) ([]byte, error) {
+func (s *houseService) hiddenPhoto(p *model.Photo, size string) ([]byte, error) {
 	var boxes []imaging.RelBox
 	if p.TextMask == nil || json.Unmarshal(p.TextMask, &boxes) != nil || s.ocr == nil || !s.ocr.Enabled() {
-		return s.files.ReadBlurred(p.SHA256, card)
+		return s.files.ReadBlurred(p.SHA256, size)
 	}
 	if len(boxes) == 0 {
-		if card {
-			return s.files.ReadCard(p.SHA256)
-		}
-		return s.files.ReadPhoto(p.SHA256, true)
+		return s.files.ReadSized(p.SHA256, size)
 	}
-	return s.files.ReadHidden(p.SHA256, card, boxes)
+	return s.files.ReadHidden(p.SHA256, size, boxes)
 }
 
-// maskedPhoto: ảnh cho người không xem được gốc: có SĐT thì trả ảnh đã che (cỡ thu nhỏ / thẻ), không thì nil.
+// maskedPhoto: ảnh cho người không xem được gốc: có SĐT thì trả ảnh đã che (cỡ thu nhỏ / thẻ / ảnh nhỏ: size như
+// storage.ReadSized), không thì nil.
 func (s *houseService) maskedPhoto(ctx context.Context, p *model.Photo, size string) ([]byte, error) {
 	known := ""
 	if h, err := s.houses.Get(ctx, p.HouseID); err == nil {
@@ -103,7 +101,7 @@ func (s *houseService) maskedPhoto(ctx context.Context, p *model.Photo, size str
 	if len(boxes) == 0 {
 		return nil, nil
 	}
-	return s.files.ReadMasked(p.SHA256, size == "card", boxes)
+	return s.files.ReadMasked(p.SHA256, size, boxes)
 }
 
 // RunPhoneMaskScan: quét nền các ảnh chưa quét SĐT, mỗi lượt tối đa 50 ảnh, nghỉ giữa các lượt.

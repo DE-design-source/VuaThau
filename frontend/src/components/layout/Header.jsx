@@ -6,6 +6,7 @@ import useAuth from '@/hooks/useAuth'
 import useTheme from '@/hooks/useTheme'
 import Icon from '@/components/ui/Icon'
 import { ROLE_LABEL, initials } from '@/utils/format'
+import { toast } from '@/services/toast'
 import { privacyOn, setPrivacy } from '@/utils/privacy'
 
 /** Logo Vua Thầu (chữ trắng + vệt cam, nền trong: chỉ đặt trên nền tối), dùng chung với app CTV. */
@@ -37,6 +38,7 @@ export default function Header() {
     if (!window.confirm('Đăng xuất khỏi web quản lý?')) return
     logout()
     navigate('/login', { replace: true })
+    toast('Đã đăng xuất.')
   }
 
   return (
@@ -122,7 +124,7 @@ export default function Header() {
             <span className="pii-text">Ẩn thông tin CTV, nhà thầu</span>
           </label>
         )}
-        <button type="button" className="side-icon" onClick={toggleTheme} aria-label="Đổi giao diện sáng/tối" title="Đổi giao diện sáng/tối">
+        <button type="button" className="side-icon" onClick={() => (toggleTheme(), toast(theme === 'dark' ? 'Đã chuyển giao diện sáng.' : 'Đã chuyển giao diện tối.'))} aria-label="Đổi giao diện sáng/tối" title="Đổi giao diện sáng/tối">
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
         </button>
       </header>

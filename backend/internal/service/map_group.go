@@ -2,6 +2,7 @@ package service
 
 import (
 	"strings"
+	"time"
 	"unicode"
 
 	"vuathau/backend/internal/model"
@@ -110,15 +111,19 @@ func newer(a, b repository.MapPoint) bool {
 }
 
 // oneCardPerGroup: mỗi nhóm (group[i]) trong các điểm keep(i) còn 1 thẻ: lần chụp gần nhất, Captures = số hồ sơ của nhóm
-// đang hiện, LastAt = lần chụp gần nhất của nhóm. Giữ thứ tự ps (theo thẻ được giữ).
+// đang hiện, LastAt = lần chụp gần nhất của nhóm, FoundAt = lần chụp sớm nhất của nhóm. Giữ thứ tự ps (theo thẻ được giữ).
 func oneCardPerGroup(ps []repository.MapPoint, group []int, keep func(int) bool) []repository.MapPoint {
 	best, n := map[int]int{}, map[int]int{}
+	first := map[int]time.Time{}
 	for i := range ps {
 		if !keep(i) {
 			continue
 		}
 		g := group[i]
 		n[g]++
+		if f, ok := first[g]; !ok || ps[i].At.Before(f) {
+			first[g] = ps[i].At
+		}
 		if b, ok := best[g]; !ok || newer(ps[i], ps[b]) {
 			best[g] = i
 		}
@@ -130,7 +135,7 @@ func oneCardPerGroup(ps []repository.MapPoint, group []int, keep func(int) bool)
 			continue
 		}
 		p := ps[i]
-		p.Captures, p.LastAt = n[g], p.At
+		p.Captures, p.LastAt, p.FoundAt = n[g], p.At, first[g]
 		out = append(out, p)
 	}
 	return out

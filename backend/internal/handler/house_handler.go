@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -305,7 +307,7 @@ func (h *HouseHandler) Save(w http.ResponseWriter, r *http.Request) {
 	if !bodyOr400(w, r, &in) {
 		return
 	}
-	m, submitted, err := h.svc.Save(r.Context(), me(r), id, in.HouseFields, in.Submit)
+	m, submitted, err := h.svc.Save(appCtx(r), me(r), id, in.HouseFields, in.Submit)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -334,7 +336,7 @@ func (h *HouseHandler) Detail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// ?order=desc: admin duyệt lần lượt theo hàng chờ mới nhất trước (web), queue_next là hồ sơ cũ hơn kế tiếp; mặc định cũ -> mới
-	res, err := h.svc.Detail(r.Context(), me(r), id, r.URL.Query().Get("order") == "desc")
+	res, err := h.svc.Detail(appCtx(r), me(r), id, r.URL.Query().Get("order") == "desc")
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -342,8 +344,8 @@ func (h *HouseHandler) Detail(w http.ResponseWriter, r *http.Request) {
 	ok(w, res)
 }
 
-// Photo handles GET /api/v1/photos/{pid}[?original=1][?size=card][?masked=1]: trả file ảnh (thu nhỏ 1568px / gốc /
-// cỡ thẻ 640px). Sale, CTV: ảnh có SĐT luôn là bản đã che.
+// Photo handles GET /api/v1/photos/{pid}[?original=1][?size=card|thumb][?masked=1][?hide=1]: trả file ảnh (thu nhỏ
+// 1568px / gốc / cỡ thẻ 640px / ảnh nhỏ thẻ bản đồ 480px). Sale, CTV: ảnh có SĐT luôn là bản đã che.
 func (h *HouseHandler) Photo(w http.ResponseWriter, r *http.Request) {
 	pid, valid := idOr400(w, r, "pid")
 	if !valid {
@@ -358,7 +360,10 @@ func (h *HouseHandler) Photo(w http.ResponseWriter, r *http.Request) {
 	}
 	// web bật "Ẩn thông tin CTV, nhà thầu": che cả chữ trên ảnh
 	if r.URL.Query().Get("hide") == "1" {
-		size = map[bool]string{true: "hide-card", false: "hide"}[r.URL.Query().Get("size") == "card"]
+		size = "hide"
+		if s := r.URL.Query().Get("size"); s == "card" || s == "thumb" {
+			size = "hide-" + s
+		}
 	}
 	data, mime, err := h.svc.PhotoFile(r.Context(), me(r), pid, size)
 	if err != nil {
@@ -366,8 +371,10 @@ func (h *HouseHandler) Photo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", mime)
+	// link không có chữ ký / hạn và ảnh còn đổi được (quét lại vùng che SĐT, hồ sơ bị từ chối): giữ 1 ngày, hết hạn thì
+	// trình duyệt hỏi lại bằng ETag (không đổi: 304, không tải lại)
 	w.Header().Set("Cache-Control", "private, max-age=86400")
-	_, _ = w.Write(data)
+	writeImage(w, r, data)
 }
 
 // PublicMap handles GET /api/v1/public/map?province= (không cần đăng nhập)
@@ -394,20 +401,20 @@ func (h *HouseHandler) PublicProject(w http.ResponseWriter, r *http.Request) {
 	ok(w, res)
 }
 
-// PublicPhoto handles GET /api/v1/public/photos/{pid}?s= (ảnh đại diện bản đồ công khai, đã che SĐT)
+// PublicPhoto handles GET /api/v1/public/photos/{pid}?s=[&size=thumb] (ảnh đại diện bản đồ công khai, đã che SĐT)
 func (h *HouseHandler) PublicPhoto(w http.ResponseWriter, r *http.Request) {
 	pid, valid := idOr400(w, r, "pid")
 	if !valid {
 		return
 	}
-	data, err := h.svc.PublicPhoto(r.Context(), pid, r.URL.Query().Get("s"))
+	data, err := h.svc.PublicPhoto(r.Context(), pid, r.URL.Query().Get("s"), r.URL.Query().Get("size"))
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
-	_, _ = w.Write(data)
+	writeImage(w, r, data)
 }
 
 // PublicSearchPlace handles GET /api/v1/public/geo/search?q= (chỉ địa điểm)
@@ -755,4 +762,26 @@ func (h *HouseHandler) Provinces(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/geo+json")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	_, _ = w.Write(province.GeoJSON)
+}
+
+// appCtx: ctx kèm versionCode app BuildMap (header X-App-Build; không gửi / sai: 0). Service dùng để biết app đã có
+// ô Loại công trình chưa (bắt buộc chọn khi gửi duyệt, xem service.KindAware).
+func appCtx(r *http.Request) context.Context {
+	n, err := strconv.Atoi(r.Header.Get("X-App-Build"))
+	if err != nil || n < 0 || n > 1_000_000 {
+		n = 0
+	}
+	return service.WithAppBuild(r.Context(), n)
+}
+
+// writeImage: ghi ảnh kèm ETag (băm nội dung); trình duyệt gửi If-None-Match trùng thì trả 304 không kèm ảnh.
+func writeImage(w http.ResponseWriter, r *http.Request, data []byte) {
+	sum := sha256.Sum256(data)
+	tag := `"` + hex.EncodeToString(sum[:12]) + `"`
+	w.Header().Set("ETag", tag)
+	if r.Header.Get("If-None-Match") == tag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	_, _ = w.Write(data)
 }

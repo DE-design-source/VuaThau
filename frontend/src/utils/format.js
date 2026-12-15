@@ -1,4 +1,6 @@
 // Định dạng giống web cũ / app.
+import { toast } from '@/services/toast'
+
 export const money = (n) => {
   const v = Math.round(Number(n) || 0)
   return (v < 0 ? '-' : '') + String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ'
@@ -75,11 +77,14 @@ export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'A
 /** Link Google Maps của 1 toạ độ: mở được trên máy tính, iPhone, Android (mở app Google Maps nếu có). Không cần key. */
 export const gmapUrl = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
 
-/** Chép link Google Maps để dán vào Zalo, Messenger... */
-export const copyGmap = (lat, lng, toast) =>
-  navigator.clipboard?.writeText(gmapUrl(lat, lng)).then(
-    () => toast?.('Đã chép link Google Maps, dán vào Zalo / Messenger để gửi'),
-    () => {},
+/** Chép link Google Maps để dán vào Zalo, Messenger... (báo chép được hay không). */
+export const copyGmap = (lat, lng) => copyText(gmapUrl(lat, lng), 'Đã chép link Google Maps, dán vào Zalo / Messenger để gửi.')
+
+/** Chép chữ vào bộ nhớ tạm rồi báo; trình duyệt không cho chép thì báo cách chép tay. */
+export const copyText = (text, done = 'Đã chép.') =>
+  (navigator.clipboard?.writeText(String(text)) ?? Promise.reject()).then(
+    () => toast(done),
+    () => toast('Trình duyệt không cho chép. Bôi đen chữ rồi nhấn Ctrl + C.'),
   )
 
 /** Công trình quá staleDays ngày chưa chụp lại (cần cập nhật). */

@@ -37,6 +37,7 @@ type Deps struct {
 	InboxNotify    *handler.InboxNotifyHandler // UniInbox báo có hồ sơ Messenger mới; nil: tắt
 	AppDownloads   *service.AppDownloadService // đếm lượt tải app ở /tai-app + báo Lark; nil: tắt
 	Appraisal      *handler.AppraisalHandler   // phiếu thẩm định công trình; nil: tắt
+	SavedFilters   *handler.SavedFilterHandler // bộ lọc đã lưu (bản đồ...); nil: tắt
 }
 
 func New(d Deps) http.Handler {
@@ -127,6 +128,13 @@ func New(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/feedback/ask", role(fb.Ask, ctv, model.RoleNhaThau))
 		mux.Handle("POST /api/v1/feedback", role(fb.Submit, ctv, model.RoleNhaThau))
 		mux.Handle("GET /api/v1/admin/feedback", role(fb.List, admin))
+	}
+
+	// Bộ lọc đã lưu (trang Bản đồ...): admin, kế toán, sale; admin chia sẻ được cho mọi người
+	if sf := d.SavedFilters; sf != nil {
+		mux.Handle("GET /api/v1/saved-filters", role(sf.List, admin, ketoan, sale))
+		mux.Handle("POST /api/v1/saved-filters", role(sf.Create, admin, ketoan, sale))
+		mux.Handle("DELETE /api/v1/saved-filters/{id}", role(sf.Delete, admin, ketoan, sale))
 	}
 
 	// Tài khoản (mọi vai trò)

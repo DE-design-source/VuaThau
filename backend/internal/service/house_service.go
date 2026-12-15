@@ -162,9 +162,13 @@ type HouseDetail struct {
 	PayScope   map[string]int64 `json:"pay_scope"`   // tiền theo từng loại chụp (nút chọn ở trang duyệt), đã gồm thưởng video
 	VideoBonus int64            `json:"video_bonus"` // thưởng hồ sơ có video (Cấu hình)
 	Editable   bool             `json:"editable"`
-	QueueLeft  int              `json:"queue_left"` // hồ sơ chờ duyệt khác (không kể hồ sơ đang mở)
-	QueueNext  *int64           `json:"queue_next"` // hồ sơ chờ duyệt kế tiếp theo thứ tự admin đang duyệt
-	Journal    []JournalSet     `json:"journal"`    // nhật ký ảnh công trình: bộ ảnh đã duyệt cùng công trình, theo giai đoạn
+	// EditUntil: hồ sơ đã gửi, CTV còn thêm / xoá ảnh, video tới lúc này (nil: không có / đã hết hạn, model.EditAfterSubmit).
+	EditUntil *time.Time `json:"edit_until"`
+	// CanEditPhotos: CTV chủ hồ sơ thêm / xoá ảnh, video được lúc này (đang soạn, bị trả lại, hay còn hạn sửa sau khi gửi).
+	CanEditPhotos bool         `json:"can_edit_photos"`
+	QueueLeft     int          `json:"queue_left"` // hồ sơ chờ duyệt khác (không kể hồ sơ đang mở)
+	QueueNext     *int64       `json:"queue_next"` // hồ sơ chờ duyệt kế tiếp theo thứ tự admin đang duyệt
+	Journal       []JournalSet `json:"journal"`    // nhật ký ảnh công trình: bộ ảnh đã duyệt cùng công trình, theo giai đoạn
 }
 
 type ReviewResult struct {
@@ -261,7 +265,7 @@ type HouseService interface {
 	// ContractorSites: công trình CTV chụp có SĐT nhà thầu trùng phone (app nhà thầu)
 	ContractorSites(ctx context.Context, phone string) ([]NTSite, error)
 	PublicPhotoURL(pid int64) string
-	PublicPhoto(ctx context.Context, pid int64, sig string) ([]byte, error)
+	PublicPhoto(ctx context.Context, pid int64, sig, size string) ([]byte, error)
 	PublicSearchPlace(ctx context.Context, q string) (*PlaceSearch, error)
 	SaleProjects(ctx context.Context, f repository.SaleFilter, page int) (*SaleProjectList, error)
 	SaleProject(ctx context.Context, id int64) (*SaleProjectDetail, error)
@@ -286,6 +290,9 @@ type HouseService interface {
 	// RunCoverScan: AI chấm nền ảnh đại diện (ảnh cũ, ảnh Messenger), chạy tới khi ctx huỷ. Tốn tiền AI: chỉ gọi khi COVER_AI=1
 	RunCoverScan(ctx context.Context, rater ai.CoverRater)
 	RunMapPos(ctx context.Context)
+	// RunWardFill / FillWards: điền phường / xã mới cho hồ sơ (ward_fill.go)
+	RunWardFill(ctx context.Context, geo WardGeo)
+	FillWards(ctx context.Context, geo WardGeo, geoMax int) (int, bool, error)
 	// Đối chiếu tin Messenger báo đã trả tiền (chỉ đọc)
 	MessengerPaid(ctx context.Context, from string, fresh bool) (*MessengerPaidData, error)
 	MessengerPaidImage(ctx context.Context, key string) ([]byte, error)
@@ -1031,8 +1038,15 @@ func (s *houseService) AddPhotos(ctx context.Context, u *model.User, id int64, f
 	if err != nil {
 		return nil, err
 	}
-	if u.Role != model.RoleCTV || !model.Editable(h.Status) {
-		return nil, fail(ErrForbidden, "Hồ sơ đang được duyệt, không thêm ảnh được.")
+	sent, err := s.mediaGate(u, h, "Hồ sơ đang được duyệt, không thêm ảnh được.")
+	if err != nil {
+		return nil, err
+	}
+	var old int64
+	if sent { // gửi rồi, còn hạn sửa: tiền tự tính trước khi thêm
+		if old, err = s.autoPrice(ctx, h); err != nil {
+			return nil, err
+		}
 	}
 	before, err := s.photoIDs(ctx, id)
 	if err != nil {
@@ -1042,10 +1056,16 @@ func (s *houseService) AddPhotos(ctx context.Context, u *model.User, id int64, f
 	if err != nil {
 		return nil, err
 	}
+	msg := s.uploadedMessage(ok)
+	if ok > 0 && sent {
+		if money := s.afterSentEdit(ctx, u, h, old, fmt.Sprintf("Thêm %d ảnh", ok)); money != "" {
+			msg += " Tiền hồ sơ" + strings.TrimPrefix(money, ", tiền") + "."
+		}
+	}
 	if ok > 0 {
 		s.startAIAdded(ctx, h, before)
 	}
-	return &UploadResult{Message: s.uploadedMessage(ok), Messages: msgs, HouseID: ptr(id), Added: ok}, nil
+	return &UploadResult{Message: msg, Messages: msgs, HouseID: ptr(id), Added: ok}, nil
 }
 
 func (s *houseService) DeletePhoto(ctx context.Context, u *model.User, id, pid int64) (string, error) {
@@ -1053,20 +1073,41 @@ func (s *houseService) DeletePhoto(ctx context.Context, u *model.User, id, pid i
 	if err != nil {
 		return "", err
 	}
-	if u.Role != model.RoleCTV || !model.Editable(h.Status) {
-		return "", fail(ErrForbidden, "Hồ sơ đang được duyệt, không xoá ảnh được.")
+	const locked = "Hồ sơ đang được duyệt, không xoá ảnh được."
+	sent, err := s.mediaGate(u, h, locked)
+	if err != nil {
+		return "", err
+	}
+	var old int64
+	if sent {
+		// hồ sơ đã gửi vẫn phải đủ ảnh tối thiểu như lúc gửi (muốn thay ảnh thì thêm ảnh mới trước rồi xoá)
+		n, err := s.photos.Count(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		if n <= SubmitMinPhotos {
+			return "", fail(ErrInvalidInput, "Hồ sơ đã gửi phải còn ít nhất %d ảnh. Thêm ảnh mới trước rồi xoá ảnh này.", SubmitMinPhotos)
+		}
+		if old, err = s.autoPrice(ctx, h); err != nil {
+			return "", err
+		}
 	}
 	p, err := s.photos.DeleteDraft(ctx, pid, id)
 	if errors.Is(err, repository.ErrNotFound) {
 		return "", fail(ErrNotFound, "Không tìm thấy ảnh.")
 	}
 	if errors.Is(err, repository.ErrNotEditable) {
-		return "", fail(ErrForbidden, "Hồ sơ đang được duyệt, không xoá ảnh được.")
+		return "", s.lockedErr(h, locked)
 	}
 	if err != nil {
 		return "", err
 	}
 	s.dropPhoto(ctx, p.SHA256)
+	if sent {
+		if money := s.afterSentEdit(ctx, u, h, old, fmt.Sprintf("Xoá 1 ảnh (mã ảnh %d)", pid)); money != "" {
+			return "Đã xoá ảnh. Tiền hồ sơ" + strings.TrimPrefix(money, ", tiền") + ".", nil
+		}
+	}
 	return "Đã xoá ảnh.", nil
 }
 
@@ -1078,6 +1119,11 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	if u.Role != model.RoleCTV || !model.Editable(h.Status) {
 		return "", false, fail(ErrForbidden, "Hồ sơ đang được duyệt, không sửa được.")
 	}
+	if err := checkKind(f); err != nil {
+		return "", false, err
+	}
+	// loại công trình + số tầng bắt buộc khi gửi từ app đã có ô loại công trình; hồ sơ Messenger không chặn
+	withKind := KindAware(ctx, f.Kind != nil) && h.Source != "inbox"
 	if err := s.houses.UpdateDraftFields(ctx, id, CleanFields(f)); err != nil {
 		if errors.Is(err, repository.ErrNotEditable) {
 			return "", false, fail(ErrForbidden, "Hồ sơ đang được duyệt, không sửa được.")
@@ -1103,7 +1149,7 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	}
 	valid := FillProblems(ps, s.now())
 	miss := []string{}
-	for _, it := range Checklist(h, valid, SubmitMinPhotos) {
+	for _, it := range ChecklistFor(h, valid, SubmitMinPhotos, withKind) {
 		if !it.OK {
 			miss = append(miss, it.Message)
 		}
@@ -1216,13 +1262,14 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 		},
 		VideoBonus: pr.VideoBonus,
 		Editable:   u.Role == model.RoleCTV && model.Editable(h.Status), Todo: []string{}, BadFields: []string{},
-		Issues: []Issue{}, AIFields: []string{}}
+		Issues: []Issue{}, AIFields: []string{}, EditUntil: s.editUntil(h),
+		CanEditPhotos: u.Role == model.RoleCTV && model.MediaEditable(h.Status, h.SentAt, s.now())}
 	d.Videos = s.withSrc(vs)
 	d.Steps = Steps(h, logs, m.Approved, st.PayMin)
 	if d.Journal, err = s.journal(ctx, u, h, st.DupRadiusM); err != nil {
 		return nil, err
 	}
-	d.Checklist = Checklist(h, valid, SubmitMinPhotos)
+	d.Checklist = ChecklistFor(h, valid, SubmitMinPhotos, KindAware(ctx, false) && h.Source != "inbox")
 	for _, it := range d.Checklist {
 		if it.OK {
 			continue
@@ -1268,8 +1315,8 @@ func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, 
 		return nil, "", err
 	}
 	// web đang bật "Ẩn thông tin CTV, nhà thầu" (mọi vai trò): che SĐT + mọi dòng chữ, ảnh chưa quét thì làm mờ
-	if size == "hide" || size == "hide-card" {
-		b, err := s.hiddenPhoto(p, size == "hide-card")
+	if hs, ok := strings.CutPrefix(size, "hide"); ok {
+		b, err := s.hiddenPhoto(p, strings.TrimPrefix(hs, "-"))
 		if err != nil {
 			return nil, "", fail(ErrNotFound, "Không tìm thấy file ảnh.")
 		}
@@ -1277,7 +1324,7 @@ func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, 
 	}
 	// sale, CTV: ảnh có SĐT thì trả bản đã che; admin xem thử bản che: size "masked"
 	if !seesOriginal(u) || size == "masked" {
-		if size != "card" {
+		if size != storage.SizeCard && size != storage.SizeThumb {
 			size = ""
 		}
 		mb, err := s.maskedPhoto(ctx, p, size)
@@ -1290,8 +1337,8 @@ func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, 
 	}
 	var b []byte
 	switch size {
-	case "card":
-		b, err = s.files.ReadCard(p.SHA256)
+	case storage.SizeCard, storage.SizeThumb:
+		b, err = s.files.ReadSized(p.SHA256, size)
 	case "original":
 		b, err = s.files.ReadPhoto(p.SHA256, false)
 	default:
@@ -1721,6 +1768,9 @@ func (s *houseService) EditInfo(ctx context.Context, by *model.User, id int64, f
 	if h.Status == model.StatusPaid {
 		return "", fail(ErrForbidden, "Chỉ sửa được thông tin khi hồ sơ chưa thanh toán.")
 	}
+	if err := checkKind(f); err != nil {
+		return "", err
+	}
 	if isMasked(f) {
 		return "", fail(ErrInvalidInput, "Chưa lưu: tên / SĐT nhà thầu đang bị che. Tắt \"Ẩn thông tin\" rồi sửa lại.")
 	}
@@ -1731,6 +1781,9 @@ func (s *houseService) EditInfo(ctx context.Context, by *model.User, id int64, f
 	after := *h
 	after.Address, after.Floors, after.Stage, after.ContractorName, after.ContractorPhone =
 		nf.Address, nf.Floors, nf.Stage, nf.ContractorName, nf.ContractorPhone
+	if nf.Kind != nil {
+		after.Kind = *nf.Kind
+	}
 	changed := []string{}
 	for _, fl := range model.Fields {
 		if h.Value(fl.Key) != after.Value(fl.Key) {
@@ -2185,6 +2238,10 @@ func (s *houseService) drivePut(ctx context.Context, h *model.House) (string, er
 		if f.Key == "contractor_phone" {
 			continue
 		}
+		if f.Key == model.KindField {
+			fmt.Fprintf(&b, "%s: %s\n", capFirst(f.Label), model.KindLabel(h.Kind))
+			continue
+		}
 		fmt.Fprintf(&b, "%s: %s\n", capFirst(f.Label), h.Value(f.Key))
 	}
 	fmt.Fprintf(&b, "Số tiền dự kiến: %s\n\nẢnh:\n", Money(h.Amount))
@@ -2203,7 +2260,7 @@ func (s *houseService) drivePut(ctx context.Context, h *model.House) (string, er
 			return "", fmt.Errorf("che SĐT ảnh #%d: %w", p.ID, err)
 		}
 		if len(boxes) > 0 {
-			data, err := s.files.ReadMasked(p.SHA256, false, boxes)
+			data, err := s.files.ReadMasked(p.SHA256, "", boxes)
 			if err != nil {
 				return "", err
 			}

@@ -34,6 +34,29 @@ var Statuses = map[string]StatusInfo{
 // CTV sửa được hồ sơ ở các trạng thái này.
 func Editable(status string) bool { return status == StatusDraft || status == StatusReturned }
 
+// EditAfterSubmit: sau khi gửi duyệt từ app, CTV còn thêm / xoá ảnh, video trong chừng này thời gian (hồ sơ vẫn chờ
+// duyệt; admin xử lý trước thì hết sớm). Góp ý 15/12/2026: "bấm gửi xong cho sửa ảnh, sau 1 tiếng mới khoá".
+const EditAfterSubmit = time.Hour
+
+// MediaEditUntil: hạn CTV còn thêm / xoá ảnh, video của hồ sơ đã gửi (chờ duyệt, sentAt = lúc gửi gần nhất từ app),
+// nil nếu không có cửa sổ sửa. Không so với giờ hiện tại: xem MediaEditable.
+func MediaEditUntil(status string, sentAt *time.Time) *time.Time {
+	if status != StatusPending || sentAt == nil {
+		return nil
+	}
+	t := sentAt.Add(EditAfterSubmit)
+	return &t
+}
+
+// MediaEditable: CTV thêm / xoá ảnh, video được lúc now: hồ sơ đang soạn / bị trả lại, hoặc vừa gửi còn trong hạn.
+func MediaEditable(status string, sentAt *time.Time, now time.Time) bool {
+	if Editable(status) {
+		return true
+	}
+	until := MediaEditUntil(status, sentAt)
+	return until != nil && now.Before(*until)
+}
+
 // AI đọc ảnh.
 const (
 	AIReading = "dang_doc"
@@ -49,7 +72,42 @@ type Field struct{ Key, Label string }
 
 var Fields = []Field{
 	{"address", "địa chỉ công trình"}, {"contractor_name", "tên nhà thầu"}, {"contractor_phone", "SĐT nhà thầu"},
-	{"floors", "số tầng"}, {"stage", "giai đoạn thi công"},
+	{"kind", "loại công trình"}, {"floors", "số tầng"}, {"stage", "giai đoạn thi công"},
+}
+
+// KindField: ô loại công trình. Chỉ bắt buộc khi CTV gửi từ app đã có ô này (service.KindAware); app cũ, hồ sơ
+// Messenger, admin sửa: không chặn.
+const KindField = "kind"
+
+// Kind: 1 loại công trình (ô lọc bản đồ, ô chọn trên app). Key lưu ở houses.kind (migration 045), chuỗi rỗng = chưa rõ.
+type Kind struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+}
+
+// Kinds: các loại công trình (thứ tự hiển thị). Đổi danh sách: web, app đọc từ GET /config (kinds).
+var Kinds = []Kind{
+	{"nha_pho", "Nhà phố"},
+	{"biet_thu", "Biệt thự"},
+	{"nha_xuong", "Nhà xưởng, kho"},
+	{"can_ho", "Căn hộ dịch vụ, chung cư mini"},
+	{"toa_nha", "Văn phòng, toà nhà"},
+	{"khac", "Khác"},
+}
+
+// ValidKind: khoá có trong Kinds (chuỗi rỗng = chưa rõ: không hợp lệ ở đây, nơi gọi tự cho phép).
+func ValidKind(k string) bool {
+	return KindLabel(k) != ""
+}
+
+// KindLabel: nhãn của khoá, "" nếu không có.
+func KindLabel(k string) string {
+	for _, x := range Kinds {
+		if x.Key == k {
+			return x.Label
+		}
+	}
+	return ""
 }
 
 // House: 1 hồ sơ (1 căn nhà đang xây). Các trường ctv_* và cover/photos_* được ghép khi đọc.
@@ -68,6 +126,8 @@ type House struct {
 	ContractorName  string            `json:"contractor_name"`
 	ContractorPhone string            `json:"contractor_phone"`
 	Floors          *int              `json:"floors"`
+	Kind            string            `json:"kind"` // loại công trình (Kinds), '' = chưa rõ
+	Ward            string            `json:"ward"` // phường / xã mới (tên trong wards.json), '' = chưa tra / không rõ
 	Stage           string            `json:"stage"`
 	Note            string            `json:"note"`
 	Dup             string            `json:"dup"`
@@ -81,6 +141,7 @@ type House struct {
 	Source          string            `json:"source"` // app | inbox (Messenger)
 	DupOf           *int64            `json:"dup_of"` // hồ sơ trùng công trình (đã chụp trước)
 	SubmittedAt     *time.Time        `json:"submitted_at"`
+	SentAt          *time.Time        `json:"-"`        // lúc gửi duyệt gần nhất từ app (cửa sổ sửa ảnh, xem MediaEditUntil)
 	Province        string            `json:"province"` // mã tỉnh mới (34 tỉnh, từ 1/7/2025), vd VN79
 	Scope           string            `json:"scope"`    // loại chụp admin chọn: ngoai | trong_ngoai ('' = theo AI / hồ sơ cũ)
 	ScopeAI         string            `json:"scope_ai"` // AI gợi ý từ ảnh: ngoai | trong_ngoai ('' = chưa có)
@@ -117,6 +178,8 @@ type HouseFields struct {
 	Stage           string `json:"stage"`
 	ContractorName  string `json:"contractor_name"`
 	ContractorPhone string `json:"contractor_phone"`
+	// Kind: loại công trình. nil = người gửi không có ô này (app cũ, web cũ, AI, Messenger): giữ giá trị đang lưu.
+	Kind *string `json:"kind"`
 }
 
 // Value lấy giá trị 1 ô theo khoá (để so sánh, kiểm tra thiếu).
@@ -130,6 +193,8 @@ func (h *House) Value(key string) string {
 		return h.ContractorPhone
 	case "stage":
 		return h.Stage
+	case KindField:
+		return h.Kind
 	case "floors":
 		if h.Floors != nil && *h.Floors > 0 {
 			return itoa(*h.Floors)

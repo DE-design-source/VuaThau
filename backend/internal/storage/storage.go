@@ -101,72 +101,115 @@ func (f *Files) DeletePhoto(sha string) {
 	}
 	if shaRE.MatchString(sha) {
 		_ = os.Remove(filepath.Join(f.photos, sha+"_c.jpg"))
+		_ = os.Remove(filepath.Join(f.photos, sha+"_t.jpg"))
 	}
 	f.DeleteMasked(sha)
 }
 
-// ReadMasked: ảnh đã che SĐT (vùng boxes) cỡ thu nhỏ (card=false) hoặc cỡ thẻ. Lưu <sha>_m.jpg / <sha>_mc.jpg cho lần
+// Cỡ ảnh đọc ra (ReadSized, ReadMasked...): "" ảnh thu nhỏ 1568px, SizeCard cỡ thẻ 640px, SizeThumb ảnh nhỏ thẻ bản đồ.
+const (
+	SizeCard  = "card"
+	SizeThumb = "thumb"
+)
+
+// suffix: đuôi tên file đã lưu của cỡ ảnh ("" thu nhỏ, "c" thẻ, "t" ảnh nhỏ).
+func suffix(size string) string {
+	switch size {
+	case SizeCard:
+		return "c"
+	case SizeThumb:
+		return "t"
+	}
+	return ""
+}
+
+// ReadSized: ảnh chưa che theo cỡ: thu nhỏ / thẻ / ảnh nhỏ.
+func (f *Files) ReadSized(sha, size string) ([]byte, error) {
+	switch size {
+	case SizeCard:
+		return f.ReadCard(sha)
+	case SizeThumb:
+		return f.ReadThumb(sha)
+	}
+	return f.ReadPhoto(sha, true)
+}
+
+// ReadMasked: ảnh đã che SĐT (vùng boxes) theo cỡ (ReadSized). Lưu <sha>_m.jpg / _mc.jpg / _mt.jpg cho lần
 // sau; vùng che đổi (quét lại) thì gọi DeleteMasked.
-func (f *Files) ReadMasked(sha string, card bool, boxes []imaging.RelBox) ([]byte, error) {
-	return f.readMasked(sha, card, "m", func(src []byte) ([]byte, error) { return imaging.MaskJPEG(src, boxes) })
+func (f *Files) ReadMasked(sha, size string, boxes []imaging.RelBox) ([]byte, error) {
+	return f.readMasked(sha, size, "m", func(src []byte) ([]byte, error) { return imaging.MaskJPEG(src, boxes) })
 }
 
-// ReadHidden: ảnh che SĐT + mọi dòng chữ (chế độ "Ẩn thông tin" trên web), lưu <sha>_h.jpg / _hc.jpg.
-func (f *Files) ReadHidden(sha string, card bool, boxes []imaging.RelBox) ([]byte, error) {
-	return f.readMasked(sha, card, "h", func(src []byte) ([]byte, error) { return imaging.MaskJPEG(src, boxes) })
+// ReadHidden: ảnh che SĐT + mọi dòng chữ (chế độ "Ẩn thông tin" trên web), lưu <sha>_h.jpg / _hc.jpg / _ht.jpg.
+func (f *Files) ReadHidden(sha, size string, boxes []imaging.RelBox) ([]byte, error) {
+	return f.readMasked(sha, size, "h", func(src []byte) ([]byte, error) { return imaging.MaskJPEG(src, boxes) })
 }
 
-// ReadBlurred: ảnh làm mờ cả ảnh (chưa quét chữ mà đang "Ẩn thông tin"), lưu <sha>_b.jpg / _bc.jpg.
-func (f *Files) ReadBlurred(sha string, card bool) ([]byte, error) {
-	return f.readMasked(sha, card, "b", imaging.BlurJPEG)
+// ReadBlurred: ảnh làm mờ cả ảnh (chưa quét chữ mà đang "Ẩn thông tin"), lưu <sha>_b.jpg / _bc.jpg / _bt.jpg.
+func (f *Files) ReadBlurred(sha, size string) ([]byte, error) {
+	return f.readMasked(sha, size, "b", imaging.BlurJPEG)
 }
 
-// readMasked: ảnh thu nhỏ / cỡ thẻ đã xử lý (make), lưu <sha>_<tag>.jpg / <sha>_<tag>c.jpg cho lần sau.
-func (f *Files) readMasked(sha string, card bool, tag string, mk func([]byte) ([]byte, error)) ([]byte, error) {
+// readMasked: ảnh đã xử lý (mk) theo cỡ, lưu <sha>_<tag><đuôi cỡ>.jpg cho lần sau. Ảnh nhỏ (thumb): thu nhỏ từ bản cỡ
+// thẻ đã xử lý (vùng che giữ nguyên), không xử lý lại.
+func (f *Files) readMasked(sha, size, tag string, mk func([]byte) ([]byte, error)) ([]byte, error) {
 	if !shaRE.MatchString(sha) {
 		return nil, fmt.Errorf("sha256 không hợp lệ")
 	}
-	name := sha + "_" + tag + ".jpg"
-	if card {
-		name = sha + "_" + tag + "c.jpg"
-	}
-	p := filepath.Join(f.photos, name)
+	p := filepath.Join(f.photos, sha+"_"+tag+suffix(size)+".jpg")
 	if b, err := os.ReadFile(p); err == nil {
 		return b, nil
 	}
-	var src []byte
-	var err error
-	if card {
-		src, err = f.ReadCard(sha)
+	var b []byte
+	if size == SizeThumb {
+		card, err := f.readMasked(sha, SizeCard, tag, mk)
+		if err != nil {
+			return nil, err
+		}
+		if b, err = imaging.ShrinkJPEG(card, ThumbSize, ThumbQuality); err != nil {
+			return nil, err // không thu nhỏ được: không trả ảnh khác cỡ / chưa che
+		}
 	} else {
-		src, err = f.ReadPhoto(sha, true)
+		src, err := f.ReadSized(sha, size)
+		if err != nil {
+			return nil, err
+		}
+		if b, err = mk(src); err != nil {
+			return nil, err // không che được: không trả ảnh chưa che
+		}
 	}
-	if err != nil {
-		return nil, err
-	}
-	b, err := mk(src)
-	if err != nil {
-		return nil, err // không che được: không trả ảnh chưa che
-	}
+	writeFile(p, b)
+	return b, nil
+}
+
+// writeFile: ghi file tạm rồi đổi tên: người khác không đọc phải file đang ghi dở. Lỗi: bỏ qua (lần sau tạo lại).
+func writeFile(p string, b []byte) {
 	tmp := p + ".tmp" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	if os.WriteFile(tmp, b, 0o644) == nil && os.Rename(tmp, p) != nil {
 		_ = os.Remove(tmp)
 	}
-	return b, nil
 }
 
 // DeleteMasked: xoá ảnh đã che (để tạo lại theo vùng che mới).
 func (f *Files) DeleteMasked(sha string) {
 	if shaRE.MatchString(sha) {
 		for _, tag := range []string{"m", "h", "b"} {
-			_ = os.Remove(filepath.Join(f.photos, sha+"_"+tag+".jpg"))
-			_ = os.Remove(filepath.Join(f.photos, sha+"_"+tag+"c.jpg"))
+			for _, sz := range []string{"", "c", "t"} {
+				_ = os.Remove(filepath.Join(f.photos, sha+"_"+tag+sz+".jpg"))
+			}
 		}
 	}
 }
 
 // CardSize: cạnh dài ảnh cỡ thẻ (lưới thẻ công trình trên web).
 const CardSize = 640
+
+// ThumbSize, ThumbQuality: ảnh nhỏ trên thẻ bản đồ (góp ý 12/2026: ảnh cỡ thẻ 37-117 KB, tải chậm): cạnh dài 480px,
+// JPEG chất lượng 68, thường 15-30 KB.
+const (
+	ThumbSize    = 480
+	ThumbQuality = 68
+)
 
 // ReadCard: ảnh cỡ thẻ (cạnh dài <= CardSize). Tạo lần đầu từ ảnh thu nhỏ rồi lưu <sha>_c.jpg cho lần sau.
 func (f *Files) ReadCard(sha string) ([]byte, error) {
@@ -189,13 +232,29 @@ func (f *Files) ReadCard(sha string) ([]byte, error) {
 	if err != nil {
 		return src, nil
 	}
-	// ghi file tạm rồi đổi tên: người khác không đọc phải file đang ghi dở
-	tmp := p + ".tmp" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	if os.WriteFile(tmp, b, 0o644) == nil {
-		if os.Rename(tmp, p) != nil {
-			_ = os.Remove(tmp)
-		}
+	writeFile(p, b)
+	return b, nil
+}
+
+// ReadThumb: ảnh nhỏ thẻ bản đồ (cạnh dài <= ThumbSize, JPEG chất lượng ThumbQuality). Tạo lần đầu từ ảnh cỡ thẻ rồi
+// lưu <sha>_t.jpg cho lần sau.
+func (f *Files) ReadThumb(sha string) ([]byte, error) {
+	if !shaRE.MatchString(sha) {
+		return nil, fmt.Errorf("sha256 không hợp lệ")
 	}
+	p := filepath.Join(f.photos, sha+"_t.jpg")
+	if b, err := os.ReadFile(p); err == nil {
+		return b, nil
+	}
+	src, err := f.ReadCard(sha)
+	if err != nil {
+		return nil, err
+	}
+	b, err := imaging.ShrinkJPEG(src, ThumbSize, ThumbQuality)
+	if err != nil {
+		return src, nil // không đọc được: trả ảnh cỡ thẻ
+	}
+	writeFile(p, b)
 	return b, nil
 }
 

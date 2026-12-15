@@ -162,6 +162,12 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 		if ok && in.LastAt.After(p.LastAt) {
 			p.LastAt = in.LastAt // lần chụp gần nhất ở công trình (kể cả hồ sơ ngoài bộ lọc)
 		}
+		if p.FoundAt.IsZero() || p.FoundAt.After(p.At) {
+			p.FoundAt = p.At // thẻ chưa có toạ độ (no_pos): không gộp
+		}
+		if ok && in.FirstAt.Before(p.FoundAt) {
+			p.FoundAt = in.FirstAt // lần đầu thấy công trình (kể cả hồ sơ ngoài bộ lọc), cùng cách tính với LastAt
+		}
 		if q.ContractorKey != "" && res.ContractorName == "" {
 			res.ContractorName = p.Contractor
 		}

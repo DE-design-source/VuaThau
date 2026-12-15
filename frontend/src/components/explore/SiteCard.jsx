@@ -1,4 +1,4 @@
-// Thẻ công trình (thiết kế 19/11): ảnh 4:3 bo góc (ảnh cỡ thẻ 640px, chỉ tải khi cuộn tới), nhãn giai đoạn nổi góc trái,
+// Thẻ công trình (thiết kế 19/11): ảnh 4:3 bo góc (ảnh nhỏ 480px ~20KB, chỉ tải khi cuộn tới), nhãn giai đoạn nổi góc trái,
 // nút ghim góc phải (bay tới trên bản đồ); bên dưới: số nhà + đường, khu vực, nhà thầu; dòng cuối: CTV và ngày chụp.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -18,7 +18,7 @@ function CardImage({ id }) {
     const load = () => {
       if (!cache.has(id)) {
         const entry = { url: null }
-        entry.p = getBlob(`/photos/${id}`, { size: 'card' }).then(
+        entry.p = getBlob(`/photos/${id}`, { size: 'thumb' }).then(
           (b) => (entry.url = URL.createObjectURL(b)),
           () => null,
         )

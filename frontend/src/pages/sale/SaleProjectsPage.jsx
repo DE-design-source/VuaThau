@@ -5,7 +5,6 @@ import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import useCfg from '@/hooks/useCfg'
 import saleApi from '@/api/saleApi'
-import { toast } from '@/services/toast'
 import { Cover, Empty, Filters, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
 import { copyGmap, gmapUrl, hsId, vnDate } from '@/utils/format'
 
@@ -108,7 +107,7 @@ export default function SaleProjectsPage() {
                         <a href={gmapUrl(r.lat, r.lng)} target="_blank" rel="noreferrer">
                           Google Maps
                         </a>
-                        <a className="d-block" href="#chep-link" onClick={(e) => (e.preventDefault(), copyGmap(r.lat, r.lng, toast))}>
+                        <a className="d-block" href="#chep-link" onClick={(e) => (e.preventDefault(), copyGmap(r.lat, r.lng))}>
                           Chép link
                         </a>
                       </>

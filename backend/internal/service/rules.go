@@ -196,13 +196,22 @@ func capFirst(s string) string {
 	return strings.ToUpper(string(r[0])) + string(r[1:])
 }
 
-// Checklist: điều kiện để CTV gửi duyệt hồ sơ.
+// Checklist: điều kiện để CTV gửi duyệt hồ sơ (app cũ: không có ô loại công trình).
 func Checklist(h *model.House, valid, minPhotos int) []CheckItem {
+	return ChecklistFor(h, valid, minPhotos, false)
+}
+
+// ChecklistFor: như Checklist; withKind: bắt buộc cả loại công trình (CTV gửi từ app đã có ô này, xem KindAware).
+// App cũ không chọn được loại công trình: không đưa vào, kẻo nút Gửi duyệt bị khoá mãi.
+func ChecklistFor(h *model.House, valid, minPhotos int, withKind bool) []CheckItem {
 	items := []CheckItem{{
 		Key: "anh", Label: fmt.Sprintf("Ít nhất %d ảnh hợp lệ", minPhotos), OK: valid >= minPhotos,
 		Message: fmt.Sprintf("Cần ít nhất %d ảnh hợp lệ (đang có %d)", minPhotos, valid),
 	}}
 	for _, f := range model.Fields {
+		if f.Key == model.KindField && !withKind {
+			continue
+		}
 		v := h.Value(f.Key)
 		badPhone := strings.HasSuffix(f.Key, "phone") && v != "" && !ValidPhone(v)
 		msg := "Thiếu " + f.Label
@@ -356,6 +365,10 @@ func CleanFields(f model.HouseFields) model.HouseFields {
 			out.Stage = s
 		}
 	}
+	if f.Kind != nil && (*f.Kind == "" || model.ValidKind(*f.Kind)) {
+		k := *f.Kind
+		out.Kind = &k
+	}
 	return out
 }
 
@@ -376,4 +389,12 @@ func validOrEmpty(phone string) string {
 		return phone
 	}
 	return ""
+}
+
+// checkKind: loại công trình gửi lên phải là khoá trong model.Kinds (chuỗi rỗng = chưa rõ, nil = không gửi: đều được).
+func checkKind(f model.HouseFields) error {
+	if f.Kind != nil && *f.Kind != "" && !model.ValidKind(*f.Kind) {
+		return fail(ErrInvalidInput, "Loại công trình không hợp lệ.")
+	}
+	return nil
 }

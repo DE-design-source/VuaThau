@@ -162,6 +162,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		NT:             handler.NewNTHandler(ntApp),
 		Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
 		Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db))),
+		SavedFilters:   handler.NewSavedFilterHandler(service.NewSavedFilterService(repository.NewSavedFilterRepository(db))),
 		UserLookup:     userRepo.GetByID,
 		HealthChecks:   settings.healthChecks,
 		AppDownloads:   service.NewAppDownloadService(repository.NewAppDownloadRepository(db), lark.NewWebhook(settings.appHook)),

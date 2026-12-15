@@ -129,7 +129,10 @@ func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*Sa
 		at[p.ID] = i
 	}
 	for _, c := range oneCardPerGroup(pool, group, func(i int) bool { return inCTV(i) && inProv(i) }) {
-		res.Points = append(res.Points, all[at[c.ID]])
+		p := all[at[c.ID]]
+		p.FoundAt = c.FoundAt
+		p.ContractorKey = contractorKey(p.ContractorKey)
+		res.Points = append(res.Points, p)
 	}
 	var dz map[string]int
 	if res.CTV == 0 { // lọc theo CTV thì bản đồ không hiện Dezon
@@ -161,6 +164,9 @@ func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*Sa
 		res.Points[i].LastAt = res.Points[i].At
 		if in, ok := idx[res.Points[i].ID]; ok {
 			res.Points[i].LastAt = in.LastAt
+			if in.FirstAt.Before(res.Points[i].FoundAt) {
+				res.Points[i].FoundAt = in.FirstAt
+			}
 		}
 	}
 	return res, nil

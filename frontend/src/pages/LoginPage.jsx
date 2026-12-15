@@ -6,16 +6,18 @@ import { Mark } from '@/components/layout/Header'
 import { STAFF_HOME } from '@/redux/slices/authSlice'
 import authApi from '@/api/authApi'
 import configApi from '@/api/configApi'
+import { toast } from '@/services/toast'
 
 // Đăng nhập (góp ý 24/11/2026): chọn vai trò trước.
 //   Cộng tác viên / Nhà thầu: nhập SĐT -> kiểm tra trên máy chủ (đúng vai trò, đã có tài khoản) -> mở app web /app/
 //     đăng nhập sẵn (link /app/?as=...&phone=...). CTV chưa có tài khoản đăng ký trong app; nhà thầu chưa có thì
 //     mở form Đăng ký nhà thầu.
-//   Quản lý (admin, kế toán, sale, thẩm định viên): tên đăng nhập + mật khẩu như cũ.
+//   Quản lý (admin, kế toán, sale) và Thẩm định (thẩm định viên, ô riêng từ 15/12/2026): tên đăng nhập + mật khẩu.
 const ROLES = [
-  { key: 'ctv', title: 'Cộng tác viên', sub: 'Chụp công trình, nhận tiền', icon: 'pin' },
-  { key: 'nhathau', title: 'Nhà thầu', sub: 'Nhật ký thi công, hồ sơ năng lực', icon: 'houses' },
-  { key: 'staff', title: 'Quản lý', sub: 'Admin, kế toán, sale, thẩm định viên', icon: 'staff' },
+  { key: 'ctv', title: 'Cộng tác viên', icon: 'pin' },
+  { key: 'nhathau', title: 'Nhà thầu', icon: 'houses' },
+  { key: 'staff', title: 'Quản lý', icon: 'staff' },
+  { key: 'thamdinh', title: 'Thẩm định', icon: 'check' },
 ]
 
 /** Trang đang mở lúc bị chuyển sang đăng nhập, kèm cả bộ lọc (?status=...&page=...). */
@@ -67,10 +69,12 @@ export default function LoginPage() {
     e.preventDefault()
     if (!form.login.trim() || !form.password) return
     try {
-      const r = await login({ login: form.login.trim(), password: form.password })
+      const r = await login({ login: form.login.trim(), password: form.password, as: role })
       navigate(backUrl(location.state?.from) || STAFF_HOME[r.user?.role] || '/', { replace: true })
-    } catch {
-      // câu báo nằm trong auth.error
+      toast(`Đăng nhập thành công. Chào ${r.user?.name || r.user?.username || 'bạn'}!`)
+    } catch (err) {
+      // câu báo nằm trong auth.error (hiện dưới ô), báo thêm 1 dòng nổi
+      toast(typeof err === 'string' ? err : err?.message || 'Chưa đăng nhập được, thử lại nhé.')
     }
   }
 
@@ -85,12 +89,15 @@ export default function LoginPage() {
       const r = await authApi.phone({ phone: p, as })
       if (r?.data?.registered || as === 'ctv') {
         // đã có tài khoản (hoặc CTV mới: app mở trang Đăng ký, điền sẵn SĐT)
+        toast('Đang mở app Vua Thầu Map…')
         goApp(as, r?.data?.phone || p)
         return
       }
       setPhoneState({ busy: false, err: '', switchTo: '', ntNew: true, ntPending: !!r?.data?.nt_pending })
+      toast(r?.data?.nt_pending ? 'Hồ sơ nhà thầu của số này đang chờ xác minh.' : 'Số này chưa có tài khoản nhà thầu.')
     } catch (err) {
       const m = err.message || 'Có lỗi xảy ra.'
+      toast(m)
       setPhoneState({ busy: false, err: m, switchTo: m.includes('"Nhà thầu"') ? 'nhathau' : m.includes('"Cộng tác viên"') ? 'ctv' : '', ntNew: false })
     }
   }
@@ -105,7 +112,7 @@ export default function LoginPage() {
         </div>
         <div className="login-pitch">
           <span className="eyebrow">Bản đồ công trình toàn quốc</span>
-          <h2>CTV chụp công trình nhận tiền. Nhà thầu ghi nhật ký thi công, gửi báo cáo cho chủ nhà.</h2>
+          <h2>CTV chụp công trình. Nhà thầu ghi nhật ký thi công, gửi báo cáo cho chủ nhà.</h2>
           <dl className="login-stats">
             <div>
               <dt>Ảnh có giờ + GPS</dt>
@@ -145,12 +152,11 @@ export default function LoginPage() {
                   <Icon name={r.icon} size={20} />
                 </span>
                 <b>{r.title}</b>
-                <small>{r.sub}</small>
               </button>
             ))}
           </div>
 
-          {role === 'staff' && (
+          {(role === 'staff' || role === 'thamdinh') && (
             <form className="stack" onSubmit={submit} noValidate>
               <Input label="Tên đăng nhập hoặc số điện thoại" name="login" autoComplete="username" value={form.login} onChange={change} autoFocus />
               <Input label="Mật khẩu" name="password" type="password" autoComplete="current-password" value={form.password} onChange={change} />

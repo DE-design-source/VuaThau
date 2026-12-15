@@ -1,7 +1,7 @@
-// Bản đồ công trình (/map, admin + kế toán), kiểu Airbnb: thanh tìm (ô tìm | Tỉnh thành) + Bộ lọc (CTV, trạng thái, ngày...),
-// tab Công trình | Cộng tác viên, bảng Lớp bản đồ (layout 21/11/2026).
-// lưới thẻ công trình có ảnh bên trái, bản đồ nhãn mã hồ sơ bên phải. Nút Bộ lọc: cập nhật theo thời gian thực,
-// lọc theo lịch sử (từ ngày - đến ngày). Cuối danh sách: số liệu + thống kê theo CTV.
+// Bản đồ công trình (/map, admin + kế toán), kiểu Airbnb: ô tìm có gợi ý, tab Công trình | Cộng tác viên | Khách hàng,
+// lưới thẻ công trình có ảnh bên trái, bản đồ gom cụm ghim bên phải. Bộ lọc (tỉnh, phường, giai đoạn, loại, nhà thầu, ngày,
+// trạng thái...) lọc ngay trên máy, nằm trên URL (components/explore/Explorer). Máy chủ chỉ lọc khi xem riêng 1 CTV /
+// 1 nhà thầu (?ctv=, ?contractor=). Nút "Cập nhật theo thời gian thực" cạnh tab (góp ý slide 88). Cuối danh sách: số liệu.
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -10,7 +10,8 @@ import mapApi from '@/api/mapApi'
 import dezonApi from '@/api/dezonApi'
 import Explorer from '@/components/explore/Explorer'
 import { cardProps, gmapBtn, siteGmap, siteTip } from '@/utils/siteTip'
-import { Button, DateRange, Kpi, PageState, Pill, Select } from '@/components/ui'
+import { Kpi, PageState, Pill } from '@/components/ui'
+import useAuth from '@/hooks/useAuth'
 import { displayCompanyName, isStale, vnDate } from '@/utils/format'
 
 const LIVE_MS = 15000 // thời gian thực: tự tải lại mỗi 15 giây
@@ -20,15 +21,12 @@ export default function MapPage() {
   const cur = {
     ctv: sp.get('ctv') || '',
     contractor: sp.get('contractor') || '', // khoá nhà thầu (nút "Xem bản đồ" ở trang Nhà thầu)
-    status: sp.get('status') || '',
-    from: sp.get('from') || '',
-    to: sp.get('to') || '',
-    province: sp.get('province') || '',
   }
   const curKey = JSON.stringify(cur)
-  const { data: d, err, busy, stale: oldData, reload } = usePage(() => mapApi.get(cur), [cur.ctv, cur.contractor, cur.status, cur.from, cur.to, cur.province])
-  const dz = usePage(() => dezonApi.projects({ province: cur.province }), [cur.province]) // lỗi: bỏ qua, chỉ thiếu lớp Dezon
+  const { data: d, err, busy, stale: oldData, reload } = usePage(() => mapApi.get(cur), [cur.ctv, cur.contractor])
+  const dz = usePage(() => dezonApi.projects({}), []) // lỗi: bỏ qua, chỉ thiếu lớp Dezon
   const cfg = useCfg()
+  const { role } = useAuth()
   // Cập nhật theo thời gian thực: tự tải lại mỗi LIVE_MS, đánh dấu công trình mới xuất hiện
   const [live, setLive] = useState(false)
   const [liveAt, setLiveAt] = useState(null)
@@ -51,10 +49,13 @@ export default function MapPage() {
     if (live) setLiveAt(new Date())
     known.current = { key: curKey, ids }
   }, [d, live, oldData, curKey])
-  const set = (patch) => {
-    const next = { ...cur, ...patch }
-    setSp(Object.fromEntries(Object.entries(next).filter(([, v]) => v)))
-  }
+  // chỉ đổi khoá của trang, giữ nguyên bộ lọc của Explorer trên URL
+  const set = (patch) =>
+    setSp(() => {
+      const n = new URLSearchParams(window.location.search) // URL mới nhất (React Router đưa URL của lần vẽ cũ)
+      for (const [k, v] of Object.entries(patch)) v ? n.set(k, v) : n.delete(k)
+      return n
+    })
   const toggleLive = () => {
     if (live) {
       setLive(false)
@@ -63,7 +64,6 @@ export default function MapPage() {
     }
     setLive(true)
     setLiveAt(new Date())
-    if (cur.to) set({ to: '' }) // xem tới hiện tại
   }
   if (!d) return <PageState err={err} retry={reload} />
   const points = d.points || []
@@ -85,56 +85,23 @@ export default function MapPage() {
     },
   ].filter(Boolean)
 
-  const sel = (label, value, onChange, options) => (
-    <Select label={label} value={value} onChange={onChange} options={options} />
-  )
-  const filterPanel = (
-    <div className="ex-panel">
-      <div>
-        <b>Lọc công trình</b>
-        {sel('Cộng tác viên', cur.ctv, (v) => set({ ctv: v }), [{ value: '', label: 'Tất cả' }, ...ctvs.map((c) => ({ value: String(c.id), label: `${c.name} (${c.on_map})` }))])}
-        {sel('Trạng thái hồ sơ', cur.status, (v) => set({ status: v }), [
-          { value: '', label: 'Tất cả' },
-          ...Object.entries(statuses)
-            .filter(([k]) => k !== 'nhap' && k !== 'tu_choi') // hồ sơ bị từ chối không lên bản đồ (góp ý #77)
-            .map(([k, st]) => ({ value: k, label: st.label })),
-        ])}
-      </div>
-      <div>
-        <b>Cập nhật theo thời gian thực</b>
-        <p className="muted">Tự tải lại mỗi {LIVE_MS / 1000} giây; công trình mới có nhãn đỏ.</p>
-        <button type="button" className={`btn btn-live ${live ? 'on' : ''}`} onClick={toggleLive} aria-pressed={live}>
-          {live ? (
-            <span className="live">
-              <i /> Đang cập nhật · bấm để tắt
-            </span>
-          ) : (
-            'Bật cập nhật theo thời gian thực'
-          )}
-        </button>
-        {live && (
-          <small className="muted d-block">
-            {liveAt ? `Lần cuối ${liveAt.toLocaleTimeString('vi-VN')}` : ''}
-            {fresh.size > 0 && <b className="text-bad"> · {fresh.size} công trình mới</b>}
-          </small>
+  // nút thời gian thực cạnh tab (trước nằm trong Bộ lọc khác, góp ý slide 88)
+  const head = (
+    <div className="ex-live">
+      <button type="button" className={`btn btn-live ${live ? 'on' : ''}`} onClick={toggleLive} aria-pressed={live} title={`Tự tải lại mỗi ${LIVE_MS / 1000} giây; công trình mới có nhãn đỏ`}>
+        {live ? (
+          <span className="live">
+            <i /> Đang cập nhật · tắt
+          </span>
+        ) : (
+          'Cập nhật theo thời gian thực'
         )}
-      </div>
-      <div>
-        <b>Lọc theo lịch sử</b>
-        <DateRange
-          label="Khoảng ngày"
-          from={cur.from}
-          to={cur.to}
-          onChange={(v) => {
-            if (v.to) setLive(false) // xem quá khứ: tắt thời gian thực
-            set(v)
-          }}
-        />
-      </div>
-      {Object.values(cur).some(Boolean) && (
-        <Button variant="ghost" type="button" onClick={() => setSp({})}>
-          Bỏ mọi bộ lọc
-        </Button>
+      </button>
+      {live && (
+        <small className="muted">
+          {liveAt ? liveAt.toLocaleTimeString('vi-VN') : ''}
+          {fresh.size > 0 && <b className="text-bad"> · {fresh.size} mới</b>}
+        </small>
       )}
     </div>
   )
@@ -148,26 +115,13 @@ export default function MapPage() {
       staleDays={days}
       busy={busy}
       fresh={fresh}
-      dezon={cur.ctv || cur.contractor || cur.status || cur.from || cur.to ? undefined : dz.data?.rows} // Dezon không thuộc bộ lọc CTV / nhà thầu / trạng thái / ngày
-      fitKey={`${cur.ctv}|${cur.contractor}|${cur.status}|${cur.from}|${cur.to}|${cur.province}`}
-      selectedProvince={cur.province}
-      onProvince={(code) => set({ province: code === cur.province ? '' : code })}
-      filterPanel={filterPanel}
-      filterCount={[cur.from, cur.to, live, cur.ctv, cur.contractor, cur.status].filter(Boolean).length}
+      dezon={dz.data?.rows}
+      fitKey={`${cur.ctv}|${cur.contractor}`}
+      head={head}
+      role={role}
+      statuses={statuses}
       ctvPins={d.ctv_pins || []}
       customers={d.customers || []}
-      selects={[
-        {
-          key: 'province',
-          label: 'Tỉnh thành',
-          value: cur.province,
-          onChange: (v) => set({ province: v }),
-          options: [
-            { value: '', label: 'Cả nước' },
-            ...[...provinces].sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((p) => ({ value: p.code, label: `${p.name} (${p.total + p.dezon})` })),
-          ],
-        },
-      ]}
       pop={(p) =>
         siteTip(p, { staleDays: days, prov: name[p.province], status: statuses[p.status]?.label, ctvLink: true, ntLink: true }) +
         `<div class="site-pop-actions"><a href="/houses/${p.id}" data-to="/houses/${p.id}">Mở hồ sơ</a>` +

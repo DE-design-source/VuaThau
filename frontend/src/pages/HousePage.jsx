@@ -11,10 +11,10 @@ import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
 import houseApi from '@/api/houseApi'
 import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId } from '@/components/ui'
-import { toast } from '@/services/toast'
 import AppraisalBox from './parts/AppraisalBox'
 import { privacyOn } from '@/utils/privacy'
 import { REASONS, aiDiffText, bankParts, copyGmap, gmapUrl, money, parseMoney, vnDate, vnTime } from '@/utils/format'
+import { KINDS, KIND_LABEL } from '@/utils/mapFilter'
 
 // Mô tả 8 giai đoạn (hiện khi rê chuột ở nhật ký công trình)
 const STAGE_DESC = {
@@ -767,6 +767,7 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
   const init = {
     address: h.address || '',
     floors: h.floors ?? '',
+    kind: h.kind || '',
     stage: h.stage || '',
     contractor_name: h.contractor_name || '',
     contractor_phone: h.contractor_phone || '',
@@ -851,6 +852,18 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
             </label>
           </div>
         )}
+        {more && (
+          <div className="hp-cell-row">
+            <label className="hp-cell">
+              <span className="cap">Loại công trình</span>
+              {editable ? (
+                <Select variant="cell" ariaLabel="Loại công trình" value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={[{ value: '', label: 'Chưa chọn' }, ...KINDS.map((k) => ({ value: k.value, label: k.label }))]} />
+              ) : (
+                <input value={KIND_LABEL[f.kind] || '—'} readOnly />
+              )}
+            </label>
+          </div>
+        )}
       </div>
       {hidden && <p className="muted">Đang bật Ẩn thông tin nên khoá sửa tên, SĐT nhà thầu. Tắt nút gạt ở thanh trên để sửa.</p>}
       <div className="hp-info-foot">
@@ -863,7 +876,7 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
               </svg>
               Xem trên Google Maps
             </a>
-            <button type="button" className="hp-copy" title="Chép link Google Maps" onClick={() => copyGmap(h.lat, h.lng, toast)}>
+            <button type="button" className="hp-copy" title="Chép link Google Maps" onClick={() => copyGmap(h.lat, h.lng)}>
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 <rect x="5" y="5" width="9" height="9" rx="1.5" />
                 <path d="M11 2.5H3.5a1 1 0 0 0-1 1V11" />

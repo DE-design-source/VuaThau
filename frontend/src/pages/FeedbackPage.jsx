@@ -1,5 +1,5 @@
 // Đánh giá app (/danh-gia, chỉ admin; góp ý 25/11/2026): CTV / nhà thầu chụp đủ 30 ảnh thì app hỏi 1-5 sao + góp ý.
-import { useState } from 'react'
+import { useKeptState } from '@/hooks/useKeep'
 import usePage from '@/hooks/usePage'
 import adminApi from '@/api/adminApi'
 import { PageHead, PageState } from '@/components/ui'
@@ -9,7 +9,7 @@ const ROLE = { ctv: 'CTV', nhathau: 'Nhà thầu' }
 
 export default function FeedbackPage() {
   const { data: d, err, reload } = usePage(() => adminApi.feedback())
-  const [only, setOnly] = useState('') // '' | 'comment' | '1'..'5'
+  const [only, setOnly] = useKeptState('only', '') // '' | 'comment' | '1'..'5'
   if (!d) return <PageState err={err} retry={reload} />
   const rows = (d.items || []).filter((f) => (only === 'comment' ? f.comment : only ? String(f.stars) === only : true))
 

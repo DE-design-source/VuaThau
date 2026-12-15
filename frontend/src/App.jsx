@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import MainLayout from '@/components/layout/MainLayout'
-import { PageState } from '@/components/ui'
+import { PageState, Toasts } from '@/components/ui'
 import { useDispatch } from 'react-redux'
 import useAuth from '@/hooks/useAuth'
 import { STAFF_HOME, refreshTodo } from '@/redux/slices/authSlice'
@@ -108,43 +108,47 @@ export default function App() {
 
   const g = (el, roles = STAFF) => <Guard roles={roles}>{el}</Guard>
 
+  // Thông báo nổi gắn 1 lần ở gốc: mọi trang (quản lý, đăng nhập, công khai /ban-do /quy-hoach /nt /bc) đều thấy, đổi trang không mất
   return (
-    <Routes>
-      {/* báo cáo gửi chủ nhà: trang riêng, không menu quản lý */}
-      <Route path="bc/:code" element={<Suspense fallback={<PageState err="" />}><PublicReportPage /></Suspense>} />
-      <Route path="nt/:code" element={<Suspense fallback={<PageState err="" />}><PortfolioPage /></Suspense>} />
-      <Route element={<MainLayout />}>
-        <Route index element={<Index />} />
-        <Route path="ban-do" element={<PublicMap />} />
-        <Route path="ban-do/:id" element={<Suspense fallback={<PageState err="" />}><PublicProjectPage /></Suspense>} />
-        <Route path="login" element={<LoginPage />} />
-        <Route path="queue" element={g(<QueuePage />, ['admin'])} />
-        <Route path="houses/:id" element={g(<HousePage />, HOUSES)} />
-        <Route path="houses" element={g(<OverviewPage />, HOUSES)} />
-        <Route path="ctvs" element={g(<CtvListPage />)} />
-        <Route path="ctvs/:id" element={g(<CtvPage />)} />
-        <Route path="contractors" element={g(<Suspense fallback={<PageState err="" />}><ContractorListPage /></Suspense>)} />
-        <Route path="contractors/:key" element={g(<Suspense fallback={<PageState err="" />}><ContractorPage /></Suspense>)} />
-        <Route path="map" element={g(<Suspense fallback={<PageState err="" />}><MapPage /></Suspense>)} />
-        <Route path="quy-hoach" element={<Suspense fallback={<PageState err="" />}><PlanPage /></Suspense>} />
-        <Route path="sale/map" element={g(<Suspense fallback={<PageState err="" />}><SaleMapPage /></Suspense>, SALE)} />
-        <Route path="sale/projects" element={g(<SaleProjectsPage />, SALE)} />
-        <Route path="sale/projects/:id" element={g(<SaleProjectPage />, SALE)} />
-        <Route path="sale/contractors" element={g(<ContractorsPage />, SALE)} />
-        <Route path="staff" element={g(<StaffPage />, ['admin'])} />
-        <Route path="tham-dinh-vien" element={g(<StaffPage key="thamdinh" appraisers />, ['admin'])} />
-        <Route path="danh-gia" element={g(<FeedbackPage />, ['admin'])} />
-        <Route path="nha-thau-app" element={g(<Suspense fallback={<PageState err="" />}><NtPage /></Suspense>, ['admin'])} />
-        <Route path="settings" element={g(<SettingsPage />, ['admin'])} />
-        <Route path="accounting" element={g(<AccountingPage />, ['ketoan'])} />
-        <Route path="payouts/:ctvId" element={g(<PayPage />, ['ketoan'])} />
-        <Route path="batches" element={g(<PaymentsPage />)} />
-        <Route path="doi-chieu-messenger" element={g(<Suspense fallback={<PageState err="" />}><MessengerPaidPage /></Suspense>)} />
-        <Route path="batches/:id" element={g(<BatchPage />)} />
-        <Route path="reports" element={g(<ReportPage />)} />
-        <Route path="me" element={g(<AccountPage />, [...STAFF, 'sale', 'thamdinh'])} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+    <>
+      <Toasts />
+      <Routes>
+        {/* báo cáo gửi chủ nhà: trang riêng, không menu quản lý */}
+        <Route path="bc/:code" element={<Suspense fallback={<PageState err="" />}><PublicReportPage /></Suspense>} />
+        <Route path="nt/:code" element={<Suspense fallback={<PageState err="" />}><PortfolioPage /></Suspense>} />
+        <Route element={<MainLayout />}>
+          <Route index element={<Index />} />
+          <Route path="ban-do" element={<PublicMap />} />
+          <Route path="ban-do/:id" element={<Suspense fallback={<PageState err="" />}><PublicProjectPage /></Suspense>} />
+          <Route path="login" element={<LoginPage />} />
+          <Route path="queue" element={g(<QueuePage />, ['admin'])} />
+          <Route path="houses/:id" element={g(<HousePage />, HOUSES)} />
+          <Route path="houses" element={g(<OverviewPage />, HOUSES)} />
+          <Route path="ctvs" element={g(<CtvListPage />)} />
+          <Route path="ctvs/:id" element={g(<CtvPage />)} />
+          <Route path="contractors" element={g(<Suspense fallback={<PageState err="" />}><ContractorListPage /></Suspense>)} />
+          <Route path="contractors/:key" element={g(<Suspense fallback={<PageState err="" />}><ContractorPage /></Suspense>)} />
+          <Route path="map" element={g(<Suspense fallback={<PageState err="" />}><MapPage /></Suspense>)} />
+          <Route path="quy-hoach" element={<Suspense fallback={<PageState err="" />}><PlanPage /></Suspense>} />
+          <Route path="sale/map" element={g(<Suspense fallback={<PageState err="" />}><SaleMapPage /></Suspense>, SALE)} />
+          <Route path="sale/projects" element={g(<SaleProjectsPage />, SALE)} />
+          <Route path="sale/projects/:id" element={g(<SaleProjectPage />, SALE)} />
+          <Route path="sale/contractors" element={g(<ContractorsPage />, SALE)} />
+          <Route path="staff" element={g(<StaffPage />, ['admin'])} />
+          <Route path="tham-dinh-vien" element={g(<StaffPage key="thamdinh" appraisers />, ['admin'])} />
+          <Route path="danh-gia" element={g(<FeedbackPage />, ['admin'])} />
+          <Route path="nha-thau-app" element={g(<Suspense fallback={<PageState err="" />}><NtPage /></Suspense>, ['admin'])} />
+          <Route path="settings" element={g(<SettingsPage />, ['admin'])} />
+          <Route path="accounting" element={g(<AccountingPage />, ['ketoan'])} />
+          <Route path="payouts/:ctvId" element={g(<PayPage />, ['ketoan'])} />
+          <Route path="batches" element={g(<PaymentsPage />)} />
+          <Route path="doi-chieu-messenger" element={g(<Suspense fallback={<PageState err="" />}><MessengerPaidPage /></Suspense>)} />
+          <Route path="batches/:id" element={g(<BatchPage />)} />
+          <Route path="reports" element={g(<ReportPage />)} />
+          <Route path="me" element={g(<AccountPage />, [...STAFF, 'sale', 'thamdinh'])} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </>
   )
 }

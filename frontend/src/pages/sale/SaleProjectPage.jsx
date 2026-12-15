@@ -2,7 +2,6 @@
 import { useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import saleApi from '@/api/saleApi'
-import { toast } from '@/services/toast'
 import { BackLink, Button, Icon, PageHead, PageState, PhotoGrid } from '@/components/ui'
 import { copyGmap, gmapUrl, hsId, vnDate } from '@/utils/format'
 
@@ -51,7 +50,7 @@ export default function SaleProjectPage() {
                 <a className="btn btn-secondary" href={gmapUrl(p.lat, p.lng)} target="_blank" rel="noreferrer">
                   <Icon name="pin" size={16} /> Xem Google Maps
                 </a>
-                <Button variant="ghost" onClick={() => copyGmap(p.lat, p.lng, toast)}>
+                <Button variant="ghost" onClick={() => copyGmap(p.lat, p.lng)}>
                   Chép link
                 </Button>
               </span>

@@ -159,6 +159,8 @@ func TestConcurrentUploadsRespectMax(t *testing.T) {
 }
 
 // Hồ sơ đã gửi duyệt: lệnh ghi của CTV bị chặn ngay trong giao dịch (không chỉ ở bước kiểm trước).
+// Từ 15/12/2026 ảnh / video còn sửa được trong model.EditAfterSubmit sau khi gửi (TestEditPhotosAfterSubmit):
+// thông tin công trình chặn ngay, ảnh / video chặn sau khi hết hạn.
 func TestDraftWritesBlockedAfterSubmit(t *testing.T) {
 	t.Parallel()
 	e := newTestEnv(t)
@@ -167,11 +169,14 @@ func TestDraftWritesBlockedAfterSubmit(t *testing.T) {
 	photos := repository.NewPhotoRepository(e.db)
 	houses := repository.NewHouseRepository(e.db)
 	ctx := context.Background()
-	if err := photos.InsertDraft(ctx, &model.Photo{HouseID: hid, SHA256: strings.Repeat("ab", 32)}, model.MaxPhotos); err != repository.ErrNotEditable {
-		t.Fatalf("thêm ảnh vào hồ sơ đã gửi: %v", err)
-	}
 	if err := houses.UpdateDraftFields(ctx, hid, model.HouseFields{Address: "sửa lén"}); err != repository.ErrNotEditable {
 		t.Fatalf("sửa hồ sơ đã gửi: %v", err)
+	}
+	if _, err := e.db.Exec(ctx, `UPDATE houses SET sent_at = NOW() - interval '2 hours' WHERE id = $1`, hid); err != nil {
+		t.Fatal(err)
+	}
+	if err := photos.InsertDraft(ctx, &model.Photo{HouseID: hid, SHA256: strings.Repeat("ab", 32)}, model.MaxPhotos); err != repository.ErrNotEditable {
+		t.Fatalf("thêm ảnh vào hồ sơ đã gửi: %v", err)
 	}
 	ps, err := photos.ListByHouse(ctx, hid)
 	if err != nil || len(ps) == 0 {

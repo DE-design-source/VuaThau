@@ -153,8 +153,15 @@ func (s *houseService) AddVideos(ctx context.Context, u *model.User, id int64, n
 	if err != nil {
 		return nil, err
 	}
-	if u.Role != model.RoleCTV || !model.Editable(h.Status) {
-		return nil, fail(ErrForbidden, "Hồ sơ đang được duyệt, không thêm video được.")
+	sent, err := s.mediaGate(u, h, "Hồ sơ đang được duyệt, không thêm video được.")
+	if err != nil {
+		return nil, err
+	}
+	var old int64
+	if sent { // gửi rồi, còn hạn sửa: tiền tự tính trước khi thêm (thưởng video)
+		if old, err = s.autoPrice(ctx, h); err != nil {
+			return nil, err
+		}
 	}
 	have, err := s.photos.Videos(ctx, id)
 	if err != nil {
@@ -195,6 +202,11 @@ func (s *houseService) AddVideos(ctx context.Context, u *model.User, id int64, n
 			return nil, fail(ErrInvalidInput, "Chưa chọn video nào.")
 		}
 		m = "Không video nào được nhận."
+	}
+	if ok > 0 && sent {
+		if money := s.afterSentEdit(ctx, u, h, old, fmt.Sprintf("Thêm %d video", ok)); money != "" {
+			m += " Tiền hồ sơ" + strings.TrimPrefix(money, ", tiền") + "."
+		}
 	}
 	return &UploadResult{Message: m, Messages: msgs, HouseID: ptr(id), Added: ok}, nil
 }
@@ -292,20 +304,33 @@ func (s *houseService) DeleteVideo(ctx context.Context, u *model.User, id, vid i
 	if err != nil {
 		return "", err
 	}
-	if u.Role != model.RoleCTV || !model.Editable(h.Status) {
-		return "", fail(ErrForbidden, "Hồ sơ đang được duyệt, không xoá video được.")
+	const locked = "Hồ sơ đang được duyệt, không xoá video được."
+	sent, err := s.mediaGate(u, h, locked)
+	if err != nil {
+		return "", err
+	}
+	var old int64
+	if sent {
+		if old, err = s.autoPrice(ctx, h); err != nil {
+			return "", err
+		}
 	}
 	v, err := s.photos.DeleteVideoDraft(ctx, vid, id)
 	if errors.Is(err, repository.ErrNotFound) {
 		return "", fail(ErrNotFound, "Không tìm thấy video.")
 	}
 	if errors.Is(err, repository.ErrNotEditable) {
-		return "", fail(ErrForbidden, "Hồ sơ đang được duyệt, không xoá video được.")
+		return "", s.lockedErr(h, locked)
 	}
 	if err != nil {
 		return "", err
 	}
 	s.dropVideo(ctx, v.SHA256)
+	if sent {
+		if money := s.afterSentEdit(ctx, u, h, old, fmt.Sprintf("Xoá 1 video (mã video %d)", vid)); money != "" {
+			return "Đã xoá video. Tiền hồ sơ" + strings.TrimPrefix(money, ", tiền") + ".", nil
+		}
+	}
 	return "Đã xoá video.", nil
 }
 

@@ -22,6 +22,7 @@ import (
 	"vuathau/backend/internal/integration/inbox"
 	"vuathau/backend/internal/integration/lark"
 	"vuathau/backend/internal/integration/ocr"
+	"vuathau/backend/internal/integration/vietmap"
 	"vuathau/backend/internal/pkg/safe"
 	"vuathau/backend/internal/repository"
 	"vuathau/backend/internal/router"
@@ -162,6 +163,13 @@ func run() error {
 		go houseSvc.RunCoverScan(maskCtx, ai.NewCoverRater(cfg.AIEnabled, cfg.CoverModel, cfg.AIWorkspace)) // AI chấm ảnh đại diện (ảnh cũ + ảnh Messenger)
 	}
 	go houseSvc.RunMapPos(maskCtx) // vị trí bản đồ cho hồ sơ chưa có toạ độ
+	// phường / xã mới (ô lọc bản đồ): khớp địa chỉ, không được thì tra toạ độ Vietmap (có khoá)
+	var wardGeo service.WardGeo
+	if vm := vietmap.New(cfg.VietmapKey); vm != nil {
+		wardGeo = vm
+	}
+	log.Printf("Điền phường / xã: tra toạ độ Vietmap: %v", wardGeo != nil)
+	go houseSvc.RunWardFill(maskCtx, wardGeo)
 	houseSvc.StartInboxSync(cfg.InboxSyncEvery)
 	houseSvc.StartCustomerSync(15 * time.Minute)
 	userSvc.StartLarkCTVSync(15 * time.Minute)
@@ -199,6 +207,7 @@ func run() error {
 			NT:             handler.NewNTHandler(ntApp),
 			Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
 			Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db))),
+			SavedFilters:   handler.NewSavedFilterHandler(service.NewSavedFilterService(repository.NewSavedFilterRepository(db))),
 			InboxNotify:    handler.NewInboxNotifyHandler(cfg.InboxNotifySecret, houseSvc.NotifyInbox),
 			Dezon:          handler.NewDezonHandler(dezon.ListURL, dezonRepo),
 			Contractors:    handler.NewContractorHandler(ntSvc, cfg.LarkNTForm).WithLogin(authSvc.PhoneLogin),
