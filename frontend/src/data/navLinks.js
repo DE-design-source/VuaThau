@@ -1,3 +1,5 @@
+import { hsId } from '@/utils/format'
+
 // Menu theo vai trò. roles: ai thấy mục này. badge: mục ứng với số việc chờ `todo` của GET /me. icon: tên trong Icon.jsx.
 // group: nhóm trên thanh bên.
 const navLinks = [
@@ -28,5 +30,21 @@ export const guestLinks = [
   { to: '/ban-do', label: 'Bản đồ', icon: 'map', group: 'Xem tự do' },
   { to: '/quy-hoach', label: 'Xem quy hoạch', icon: 'layers', group: 'Xem tự do' },
 ]
+
+/** Tên trang theo đường dẫn. links: menu đang hiện (ưu tiên). Đường dẫn lạ (trang 404): "Không tìm thấy trang". */
+export function pageLabel(pathname, links = []) {
+  const at = (to) => pathname === to || pathname.startsWith(`${to}/`)
+  return (
+    [...links, ...navLinks, ...guestLinks].find((l) => at(l.to))?.label ||
+    (at('/me') ? 'Tài khoản' : at('/payouts') ? 'Thanh toán' : at('/login') ? 'Đăng nhập' : pathname === '/' ? 'Tổng quan' : 'Không tìm thấy trang')
+  )
+}
+
+/** Tên tab trình duyệt: kèm mã hồ sơ / phiếu chi khi đang xem chi tiết, để phân biệt nhiều tab. */
+export function pageTitle(pathname) {
+  const m = /^\/(houses|ban-do|sale\/projects|batches)\/(\d+)$/.exec(pathname)
+  if (!m) return pageLabel(pathname)
+  return m[1] === 'batches' ? `Phiếu chi #${m[2]}` : `Công trình ${hsId(Number(m[2]))}`
+}
 
 export default navLinks

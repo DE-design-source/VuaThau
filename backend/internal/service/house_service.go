@@ -62,7 +62,7 @@ type Meta struct {
 }
 
 func (m Meta) clean() Meta {
-	out := Meta{Addr: truncate(m.Addr, MaxAddressLen), CtName: truncate(strings.TrimSpace(m.CtName), 200), CtPhone: validOrEmpty(CleanPhone(m.CtPhone))}
+	out := Meta{Addr: truncate(m.Addr, MaxAddressLen), CtName: truncate(strings.TrimSpace(m.CtName), 200), CtPhone: validOrEmpty(normPhone(m.CtPhone))}
 	if minuteRE.MatchString(m.T) {
 		out.T = m.T
 	}
@@ -290,6 +290,8 @@ type HouseService interface {
 	MessengerPaid(ctx context.Context, from string, fresh bool) (*MessengerPaidData, error)
 	MessengerPaidImage(ctx context.Context, key string) ([]byte, error)
 	ScanMapPos(ctx context.Context) (found, n int, err error)
+	// ResumeAI: hồ sơ còn "AI đang đọc" từ lần chạy trước (máy chủ tắt giữa chừng). Gọi 1 lần lúc khởi động.
+	ResumeAI(ctx context.Context) error
 	// Wait chờ các việc chạy nền (AI, Drive) xong: dùng khi tắt máy chủ và trong test.
 	Wait()
 }
@@ -387,6 +389,7 @@ func withStats(ctx context.Context, photos repository.PhotoRepository, rows []mo
 	now := time.Now()
 	for i := range rows {
 		ps := by[rows[i].ID]
+		rows[i].CTVPhone = ctvPhone(rows[i].CTVLogin, rows[i].CTVInboxTel)
 		rows[i].PhotosTotal = len(ps)
 		rows[i].PhotosValid = fillFor(&rows[i], ps, now)
 		if len(ps) > 0 {
@@ -403,7 +406,11 @@ func (s *houseService) load(ctx context.Context, u *model.User, id int64) (*mode
 	if errors.Is(err, repository.ErrNotFound) || (err == nil && u.Role == model.RoleCTV && h.CTVID != u.ID) || u.Role == model.RoleSale {
 		return nil, fail(ErrNotFound, "Không tìm thấy hồ sơ.")
 	}
-	return h, err
+	if err != nil {
+		return nil, err
+	}
+	h.CTVPhone = ctvPhone(h.CTVLogin, h.CTVInboxTel)
+	return h, nil
 }
 
 func (s *houseService) note(ctx context.Context, by *model.User, action string, houseID int64, text string) {
@@ -587,6 +594,12 @@ func (s *houseService) CheckPhoto(ctx context.Context, u *model.User, f Upload, 
 		return nil, err
 	} else if hid > 0 {
 		return &CheckResult{Problems: []string{fmt.Sprintf("Ảnh này đã nộp ở hồ sơ %s", hsID(hid))}}, nil
+	}
+	// ảnh admin đã xoá: lúc nộp không nhận (savePhoto), báo luôn từ lúc chụp
+	if hid, why, err := s.photos.RemovedSHA(ctx, sha); err != nil {
+		return nil, err
+	} else if hid > 0 {
+		return &CheckResult{Problems: []string{truncate(fmt.Sprintf("Ảnh này đã bị admin xoá khỏi hồ sơ %s vì không đạt: %s", hsID(hid), why), 300)}}, nil
 	}
 	release, err := takeSlot(ctx)
 	if err != nil {
@@ -971,26 +984,45 @@ func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload
 		return nil, fail(ErrInvalidInput, "Chưa chọn ảnh nào.")
 	}
 	// gửi lại lô tạo hồ sơ sau khi hết giờ chờ (cùng request_id): trả hồ sơ đã tạo, không thêm ảnh
-	if hid := s.created.get(u.ID, requestID, s.now()); hid > 0 {
-		if h, err := s.houses.Get(ctx, hid); err == nil && h.CTVID == u.ID {
-			return &UploadResult{Message: "Hồ sơ đã được tạo từ lần gửi trước.", Messages: []string{}, HouseID: ptr(hid)}, nil
+	var finish func(int64)
+	for finish == nil {
+		old, f, err := s.created.claim(ctx, u.ID, requestID, s.now)
+		if err != nil {
+			return nil, err
 		}
+		if old > 0 {
+			if h, err := s.houses.Get(ctx, old); err == nil && h.CTVID == u.ID {
+				return &UploadResult{Message: "Hồ sơ đã được tạo từ lần gửi trước.", Messages: []string{}, HouseID: ptr(old)}, nil
+			} else if err != nil && !errors.Is(err, repository.ErrNotFound) {
+				return nil, err
+			}
+			s.created.forget(u.ID, requestID, old)
+		}
+		finish = f
 	}
+	var made int64
+	defer func() { finish(made) }()
+	// Ảnh đã lên tới máy chủ: app rớt mạng giữa chừng thì vẫn lưu cho xong, không để lại nháp thiếu ảnh
+	keep := context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(keep, createSaveTime)
+	defer cancel()
 	hid, err := s.houses.Create(ctx, u.ID)
 	if err != nil {
 		return nil, err
 	}
 	ok, msgs, err := s.takeFiles(ctx, hid, files, ParseMetas(meta), saveDraft)
 	if err != nil || ok == 0 {
-		_ = s.houses.Delete(ctx, hid)
+		if e := s.houses.Delete(keep, hid); e != nil {
+			log.Printf("dọn hồ sơ #%d tạo dở: %v", hid, e)
+		}
 		if err != nil {
 			return nil, err
 		}
 		return &UploadResult{Message: s.uploadedMessage(0), Messages: msgs}, nil
 	}
 	s.note(ctx, u, ActCreate, hid, "")
-	s.created.put(u.ID, requestID, hid, s.now())
-	s.startAI(hid)
+	made = hid
+	s.startAI(hid, nil)
 	return &UploadResult{Message: s.uploadedMessage(ok), Messages: msgs, HouseID: ptr(hid), Added: ok}, nil
 }
 
@@ -1002,12 +1034,16 @@ func (s *houseService) AddPhotos(ctx context.Context, u *model.User, id int64, f
 	if u.Role != model.RoleCTV || !model.Editable(h.Status) {
 		return nil, fail(ErrForbidden, "Hồ sơ đang được duyệt, không thêm ảnh được.")
 	}
+	before, err := s.photoIDs(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	ok, msgs, err := s.takeFiles(ctx, id, files, ParseMetas(meta), saveDraft)
 	if err != nil {
 		return nil, err
 	}
 	if ok > 0 {
-		s.startAI(id)
+		s.startAIAdded(ctx, h, before)
 	}
 	return &UploadResult{Message: s.uploadedMessage(ok), Messages: msgs, HouseID: ptr(id), Added: ok}, nil
 }
@@ -1030,7 +1066,7 @@ func (s *houseService) DeletePhoto(ctx context.Context, u *model.User, id, pid i
 	if err != nil {
 		return "", err
 	}
-	s.files.DeletePhoto(p.SHA256)
+	s.dropPhoto(ctx, p.SHA256)
 	return "Đã xoá ảnh.", nil
 }
 
@@ -1273,7 +1309,8 @@ func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, 
 
 // ---------- AI đọc ảnh (chạy nền) ----------
 
-func (s *houseService) startAI(hid int64) {
+// startAI: AI đọc ảnh hồ sơ (chạy nền). only nil: cả hồ sơ; khác nil: chỉ các ảnh này (house_ai.go).
+func (s *houseService) startAI(hid int64, only []int64) {
 	if !s.ai.Enabled() {
 		return
 	}
@@ -1289,26 +1326,35 @@ func (s *houseService) startAI(hid int64) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		var err error
-		if !safe.Run(fmt.Sprintf("AI hồ sơ #%d", hid), func() { err = s.runAI(ctx, hid) }) {
+		if !safe.Run(fmt.Sprintf("AI hồ sơ #%d", hid), func() { err = s.runAI(ctx, hid, only) }) {
 			err = errors.New("lỗi bất ngờ (panic)")
 		}
 		if err != nil {
 			log.Printf("AI hồ sơ #%d: %v", hid, err)
 			// không để hồ sơ kẹt ở "AI đang đọc"
-			_ = s.houses.ApplyAI(context.Background(), hid, model.HouseFields{}, false)
+			bg := context.Background()
+			if only == nil {
+				_ = s.houses.ApplyAI(bg, hid, model.HouseFields{}, false)
+			} else if h, err := s.houses.Get(bg, hid); err == nil {
+				_ = s.houses.ApplyAIPart(bg, hid, model.HouseFields{}, partState(h, false))
+			}
 		}
 	}()
 }
 
+
 // runAI: AI đọc giờ chụp, địa chỉ, bảng nhà thầu; chỉ điền ô còn trống.
 // Ảnh đã được AI kiểm lúc vừa chụp/chọn thì dùng lại kết quả, chỉ gửi AI những ảnh chưa đọc.
-func (s *houseService) runAI(ctx context.Context, hid int64) error {
+// only khác nil: chỉ đọc các ảnh này, xong tính lại tiền (applyPart).
+func (s *houseService) runAI(ctx context.Context, hid int64, only []int64) error {
 	ps, err := s.photos.ListByHouse(ctx, hid)
 	if err != nil {
 		return err
 	}
 	// ảnh trùng: không gửi AI (đỡ tốn tiền), không lấy làm thông tin hồ sơ
-	ps = slices.DeleteFunc(ps, func(p model.Photo) bool { return p.DupOf != nil })
+	ps = slices.DeleteFunc(ps, func(p model.Photo) bool {
+		return p.DupOf != nil || (only != nil && !slices.Contains(only, p.ID))
+	})
 	shas := make([]string, len(ps))
 	for i, p := range ps {
 		shas[i] = p.SHA256
@@ -1359,14 +1405,17 @@ func (s *houseService) runAI(ctx context.Context, hid int64) error {
 			}
 		}
 	}
-	for pid, it := range items {
-		var lat, lng *float64
-		if it.Lat != 0 || it.Lng != 0 {
-			lat, lng = ptr(it.Lat), ptr(it.Lng)
+	write := func() error {
+		for pid, it := range items {
+			var lat, lng *float64
+			if it.Lat != 0 || it.Lng != 0 {
+				lat, lng = ptr(it.Lat), ptr(it.Lng)
+			}
+			if err := s.photos.ApplyAI(ctx, pid, it.Time, truncate(it.Address, MaxAddressLen), it.IsSite, lat, lng, it.Cover); err != nil {
+				return err
+			}
 		}
-		if err := s.photos.ApplyAI(ctx, pid, it.Time, truncate(it.Address, MaxAddressLen), it.IsSite, lat, lng, it.Cover); err != nil {
-			return err
-		}
+		return nil
 	}
 	addr := ""
 	for _, p := range ps {
@@ -1386,19 +1435,25 @@ func (s *houseService) runAI(ctx context.Context, hid int64) error {
 	}
 	got := MergeReads(reads)
 	got.Address = truncate(addr, MaxAddressLen)
-	if err := s.houses.ApplyAI(ctx, hid, got, ok); err != nil {
-		return err
-	}
 	// gợi ý loại chụp: thấy ít nhất 1 ảnh công trình chụp bên trong thì "trong + ngoài"
-	if len(items) == 0 {
-		return nil
-	}
 	scope := model.ScopeOut
 	for _, it := range items {
 		if it.IsSite && it.Inside {
 			scope = model.ScopeBoth
 			break
 		}
+	}
+	if only != nil {
+		return s.applyPart(ctx, hid, got, ok, scope == model.ScopeBoth, write)
+	}
+	if err := write(); err != nil {
+		return err
+	}
+	if err := s.houses.ApplyAI(ctx, hid, got, ok); err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		return nil
 	}
 	return s.houses.SetScopeAI(ctx, hid, scope)
 }
@@ -1448,7 +1503,7 @@ func MergeReads(rs []*ai.Read) model.HouseFields {
 			}
 		}
 	}
-	out.ContractorPhone = CleanPhone(out.ContractorPhone)
+	out.ContractorPhone = normPhone(out.ContractorPhone)
 	floors, stage := 0, -1
 	for _, r := range rs {
 		if r == nil {
@@ -1582,7 +1637,10 @@ func (s *houseService) Undo(ctx context.Context, by *model.User, id int64) (stri
 	if err != nil {
 		return "", err
 	}
-	changed, err := s.houses.SetStatus(ctx, id, []string{model.StatusApproved, model.StatusReturned, model.StatusRejected},
+	if h.Status == model.StatusReturned {
+		return s.undoReturned(ctx, by, h)
+	}
+	changed, err := s.houses.SetStatus(ctx, id, []string{model.StatusApproved, model.StatusRejected},
 		model.StatusPending, "")
 	if err != nil {
 		return "", err
@@ -1594,6 +1652,68 @@ func (s *houseService) Undo(ctx context.Context, by *model.User, id int64) (stri
 	return fmt.Sprintf("Hồ sơ #%d đã về lại Chờ duyệt.", id), nil
 }
 
+// undoReturned: hoàn tác "Trả lại". Trong lúc đó CTV có thể đã thêm / xoá ảnh, video: tiền và toạ độ tính lại theo bộ
+// hiện tại (giá và tuổi ảnh theo lần gửi trước), trừ tiền admin đã sửa tay.
+func (s *houseService) undoReturned(ctx context.Context, by *model.User, h *model.House) (string, error) {
+	if h.AIState == model.AIReading {
+		return "", fail(ErrConflict, "AI đang đọc ảnh CTV vừa thêm, đợi vài giây rồi hoàn tác.")
+	}
+	ps, err := s.photos.ListByHouse(ctx, h.ID)
+	if err != nil {
+		return "", err
+	}
+	if len(ps) == 0 {
+		return "", fail(ErrConflict, "CTV đã xoá hết ảnh của hồ sơ này, không đưa về Chờ duyệt được. Đợi CTV chụp lại rồi gửi.")
+	}
+	vs, err := s.photos.Videos(ctx, h.ID)
+	if err != nil {
+		return "", err
+	}
+	pend := *h
+	pend.Status = model.StatusPending
+	st, err := s.priceSettings(ctx, &pend)
+	if err != nil {
+		return "", err
+	}
+	amount := st.WithVideo(st.AmountFor(fillFor(&pend, ps, s.now()), h.EffScope()), len(vs))
+	money := ""
+	if amount != h.Amount {
+		hand, err := s.handPriced(ctx, h.ID)
+		if err != nil {
+			return "", err
+		}
+		if hand {
+			money, amount = fmt.Sprintf(", tiền đang sửa tay %s, giữ nguyên", Money(h.Amount)), h.Amount
+		} else {
+			money = fmt.Sprintf(", tiền %s → %s", Money(h.Amount), Money(amount))
+		}
+	}
+	lat, lng := firstGPS(ps)
+	if lat == nil {
+		lat, lng = h.Lat, h.Lng
+	}
+	if err := s.houses.SubmitDraft(ctx, h.ID, amount, lat, lng, h.Dup, false, repository.SigOf(ps, vs)); err != nil {
+		switch {
+		case errors.Is(err, repository.ErrNotFound), errors.Is(err, repository.ErrNotEditable), errors.Is(err, repository.ErrChanged):
+			return "", fail(ErrConflict, "Hồ sơ vừa thay đổi, tải lại trang nhé.")
+		}
+		return "", err
+	}
+	s.assignProvince(ctx, h.ID)
+	s.note(ctx, by, ActUndo, h.ID, "trước đó: "+model.Statuses[h.Status].Label+money)
+	return fmt.Sprintf("Hồ sơ #%d đã về lại Chờ duyệt%s.", h.ID, money), nil
+}
+
+// firstGPS: toạ độ ảnh đạt đầu tiên có GPS (Problems đã điền); nil: không có.
+func firstGPS(ps []model.Photo) (lat, lng *float64) {
+	for _, p := range ps {
+		if len(p.Problems) == 0 && p.Lat != nil && p.Lng != nil {
+			return p.Lat, p.Lng
+		}
+	}
+	return nil, nil
+}
+
 func (s *houseService) EditInfo(ctx context.Context, by *model.User, id int64, f model.HouseFields) (string, error) {
 	h, err := s.load(ctx, by, id)
 	if err != nil {
@@ -1602,7 +1722,13 @@ func (s *houseService) EditInfo(ctx context.Context, by *model.User, id int64, f
 	if h.Status == model.StatusPaid {
 		return "", fail(ErrForbidden, "Chỉ sửa được thông tin khi hồ sơ chưa thanh toán.")
 	}
+	if isMasked(f) {
+		return "", fail(ErrInvalidInput, "Chưa lưu: tên / SĐT nhà thầu đang bị che. Tắt \"Ẩn thông tin\" rồi sửa lại.")
+	}
 	nf := CleanFields(f)
+	if nf.ContractorPhone != "" && nf.ContractorPhone != h.ContractorPhone && !ValidPhone(nf.ContractorPhone) {
+		return "", fail(ErrInvalidInput, "Chưa lưu: SĐT nhà thầu không hợp lệ (vd 0901234567).")
+	}
 	after := *h
 	after.Address, after.Floors, after.Stage, after.ContractorName, after.ContractorPhone =
 		nf.Address, nf.Floors, nf.Stage, nf.ContractorName, nf.ContractorPhone
@@ -1639,8 +1765,10 @@ func (s *houseService) SetAmount(ctx context.Context, by *model.User, id int64, 
 	if amount < 0 || amount > 10_000_000 || reason == "" {
 		return "", fail(ErrInvalidInput, "Chưa sửa: nhập số tiền (0 đến 10.000.000đ) và lý do.")
 	}
-	if err := s.houses.SetAmount(ctx, id, amount); err != nil {
+	if set, err := s.houses.RepriceIf(ctx, id, h.Amount, amount); err != nil {
 		return "", err
+	} else if !set {
+		return "", fail(ErrConflict, "Hồ sơ vừa đổi trạng thái hoặc số tiền, tải lại trang nhé.")
 	}
 	s.note(ctx, by, ActAmount, id, fmt.Sprintf("%s → %s: %s", Money(h.Amount), Money(amount), reason))
 	return fmt.Sprintf("Hồ sơ #%d giờ là %s.", id, Money(amount)), nil
@@ -1767,6 +1895,10 @@ func (s *houseService) AdminAddPhotos(ctx context.Context, by *model.User, id in
 	if err != nil {
 		return nil, err
 	}
+	before, err := s.photoIDs(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	ok, msgs, err := s.takeFiles(ctx, id, files, ParseMetas(meta), saveAdmin)
 	if err != nil {
 		return nil, err
@@ -1796,7 +1928,7 @@ func (s *houseService) AdminAddPhotos(ctx context.Context, by *model.User, id in
 		}
 	}
 	s.note(ctx, by, ActAdminAdd, id, truncate(fmt.Sprintf("Thêm %d ảnh, có %d ảnh%s", ok, n, money), 500))
-	s.startAI(id)
+	s.startAIAdded(ctx, h, before)
 	return &UploadResult{Message: fmt.Sprintf("Đã thêm %d ảnh vào hồ sơ #%d, có %d ảnh%s.", ok, id, n, money), Messages: msgs,
 		HouseID: ptr(id), Added: ok}, nil
 }
@@ -1834,7 +1966,7 @@ func (s *houseService) Split(ctx context.Context, by *model.User, id int64, in S
 	if err != nil {
 		return nil, err
 	}
-	pick := map[int64]bool{}
+	all, pick := ps, map[int64]bool{}
 	for _, p := range in.Photos {
 		pick[p] = true
 	}
@@ -1883,10 +2015,17 @@ func (s *houseService) Split(ctx context.Context, by *model.User, id int64, in S
 		if err != nil {
 			return nil, err
 		}
-		if err := s.houses.SetAmount(ctx, hid, a); err != nil {
+		if set, err := s.houses.RepriceIf(ctx, hid, x.Amount, a); err != nil {
 			return nil, err
+		} else if !set { // vừa bị đổi trạng thái / tiền: không đè
+			a = x.Amount
 		}
 		amounts[hid] = a
+		if hid == id {
+			if err := s.relocateSplit(ctx, h, all, pick, ps); err != nil {
+				return nil, err
+			}
+		}
 	}
 	s.assignProvince(ctx, nid)
 	what := fmt.Sprintf("%d ảnh", np)
@@ -1897,6 +2036,24 @@ func (s *houseService) Split(ctx context.Context, by *model.User, id int64, in S
 	s.note(ctx, by, ActSplit, nid, fmt.Sprintf("Tách từ hồ sơ %s: %s, %s", hsID(id), what, Money(amounts[nid])))
 	return &SplitResult{NewID: nid, Message: fmt.Sprintf("Đã tách %s sang hồ sơ mới #%d (%s). #%d còn %s, #%d: %s.",
 		what, nid, addr, id, Money(amounts[id]), nid, Money(amounts[nid]))}, nil
+}
+
+// relocateSplit: hồ sơ gốc đang lấy toạ độ của ảnh vừa tách đi thì lấy lại từ ảnh còn lại (rest, đã điền Problems); không
+// ảnh nào có GPS: bỏ trống để bản đồ tra theo địa chỉ. Toạ độ của ảnh còn lại hoặc tra từ địa chỉ: giữ nguyên.
+func (s *houseService) relocateSplit(ctx context.Context, h *model.House, all []model.Photo, moved map[int64]bool, rest []model.Photo) error {
+	if h.Lat == nil || h.Lng == nil {
+		return nil
+	}
+	here := func(p model.Photo) bool { return p.Lat != nil && p.Lng != nil && *p.Lat == *h.Lat && *p.Lng == *h.Lng }
+	if slices.ContainsFunc(rest, here) || !slices.ContainsFunc(all, func(p model.Photo) bool { return moved[p.ID] && here(p) }) {
+		return nil
+	}
+	lat, lng := firstGPS(rest)
+	if err := s.houses.SetLatLng(ctx, h.ID, lat, lng); err != nil {
+		return err
+	}
+	s.assignProvince(ctx, h.ID)
+	return nil
 }
 
 // dayRange: "YYYY-MM-DD" -> [đầu ngày, đầu ngày hôm sau) theo giờ Việt Nam.

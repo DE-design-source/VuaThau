@@ -139,7 +139,7 @@ const FullControl = L.Control.extend({
  * search: tay cầm (useRef) để thanh tìm phía trên trang gọi search.current.find(chữ).
  * full, onFull(bật): bản đồ toàn màn hình. busy: đang tải dữ liệu theo bộ lọc mới (chờ xong mới canh khung).
  */
-export default function SiteMap({ near, onPin, full = false, onFull, busy = false, points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, search, onPlace, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
+export default function SiteMap({ near, onPin, full = false, onFull, busy = false, points, provinces = [], selected, onProvince, fitKey, pop, staleDays = 30, active, onHover, focus, fresh, search, onPlace, onPlaceOff, dezon = [], ctvPins, ctvPop, customers, cusPop, overlay, ageColors = false }) {
   const cusLayer = useRef(null) // lớp khách hàng (ghim tròn đỏ chữ KH)
   const ctvLayer = useRef(null) // lớp cộng tác viên (ghim tròn chữ CTV / SALE, nằm trên ghim công trình)
   const el = useRef(null)
@@ -301,11 +301,13 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
       },
     })
     layer.addTo(g)
-    if (selected) {
-      const hit = layer.getLayers().find((l) => l.feature?.properties.code === selected)
-      if (hit) map.current.fitBounds(hit.getBounds(), { padding: [20, 20] })
-    }
   }, [geo, provinces, count, selected])
+
+  // Chọn tỉnh: phóng tới tỉnh đó 1 lần (tách khỏi phần tô màu: tự tải lại mỗi 15 giây không kéo bản đồ về khung tỉnh)
+  useEffect(() => {
+    const ft = selected && geo?.features?.find((x) => x.properties.code === selected)
+    if (ft) map.current?.fitBounds(L.geoJSON(ft).getBounds(), { padding: [20, 20] })
+  }, [geo, selected])
 
   // Nhãn công trình
   useEffect(() => {
@@ -344,6 +346,7 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
   // Canh khung theo công trình của bộ lọc mới: chờ tải xong (busy), không thì canh nhầm theo công trình của bộ lọc cũ
   useEffect(() => {
     const m = map.current
+    if (selected) fitted.current = undefined // đang canh theo tỉnh: bỏ chọn tỉnh thì canh lại theo công trình
     if (!m || busy || selected || fitted.current === fitKey) return // đã canh theo tỉnh / đã canh với bộ lọc này (tự tải lại không làm nhảy)
     const first = fitted.current === null
     fitted.current = fitKey
@@ -460,7 +463,7 @@ export default function SiteMap({ near, onPin, full = false, onFull, busy = fals
       {/* 2 bảng nổi xếp cạnh nhau, thiếu chỗ thì xuống dòng: không đè lên nhau (góp ý 01/12/2026) */}
       <div className="map-float" ref={floatRef}>
         {overlay}
-        <MapSearch getMap={getMap} points={points} staleDays={staleDays} handle={search} onPlace={onPlace} />
+        <MapSearch getMap={getMap} points={points} staleDays={staleDays} handle={search} onPlace={onPlace} onPlaceOff={onPlaceOff} initial={near} />
       </div>
     </div>
   )

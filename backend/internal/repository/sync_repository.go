@@ -17,6 +17,8 @@ type SyncRepository interface {
 	SeenMedia(ctx context.Context, keys []string) (map[string]int64, error)
 	// MarkMedia: ghi các ảnh Messenger đã xử lý (houseID 0: không thuộc hồ sơ nào, vd ảnh đã có ở hồ sơ khác).
 	MarkMedia(ctx context.Context, keys []string, houseID int64) error
+	// LooseDrafts: hồ sơ ảnh lẻ (ext_id msg:...) còn nháp vì lượt đồng bộ trước bị ngắt -> đã ghi nhận đủ ảnh (MarkMedia) chưa.
+	LooseDrafts(ctx context.Context) (map[int64]bool, error)
 }
 
 type syncRepository struct{ db *pgxpool.Pool }
@@ -57,6 +59,25 @@ func (r *syncRepository) SeenMedia(ctx context.Context, keys []string) (map[stri
 			return nil, err
 		}
 		out[k] = h
+	}
+	return out, rows.Err()
+}
+
+func (r *syncRepository) LooseDrafts(ctx context.Context) (map[int64]bool, error) {
+	rows, err := r.db.Query(ctx, `SELECT h.id, EXISTS (SELECT 1 FROM inbox_media m WHERE m.house_id = h.id) FROM houses h
+		WHERE h.source = 'inbox' AND h.ext_id LIKE 'msg:%' AND h.status = 'nhap'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		var marked bool
+		if err := rows.Scan(&id, &marked); err != nil {
+			return nil, err
+		}
+		out[id] = marked
 	}
 	return out, rows.Err()
 }

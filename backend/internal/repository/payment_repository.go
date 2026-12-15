@@ -86,7 +86,10 @@ type PaymentRepository interface {
 	Payouts(ctx context.Context, ctvID int64) ([]model.Payout, error)
 
 	Adjustments(ctx context.Context, ctvID int64, pendingOnly bool) ([]model.Adjustment, error)
+	// BatchAdjustments: thưởng / trừ của phiếu; phiếu đã huỷ lấy bản chụp lúc huỷ (batch_adjustments).
 	BatchAdjustments(ctx context.Context, batchID, ctvID int64) ([]model.Adjustment, error)
+	// BatchAmounts: tiền từng hồ sơ lúc lập phiếu (batch_houses).
+	BatchAmounts(ctx context.Context, batchID int64) (map[int64]int64, error)
 	AddAdjustment(ctx context.Context, a *model.Adjustment) error
 	Adjustment(ctx context.Context, id int64) (*model.Adjustment, error)
 	DeleteAdjustment(ctx context.Context, id int64) error
@@ -311,6 +314,11 @@ func (r *paymentRepository) Cancel(ctx context.Context, id int64) ([]int64, erro
 	if err != nil {
 		return nil, err
 	}
+	if _, err := tx.Exec(ctx, `INSERT INTO batch_adjustments (batch_id, adjustment_id, ctv_id, amount, note, created_by, created_at)
+		SELECT batch_id, id, ctv_id, amount, note, created_by, created_at FROM adjustments WHERE batch_id = $1
+		ON CONFLICT DO NOTHING`, id); err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE adjustments SET batch_id = NULL WHERE batch_id = $1`, id); err != nil {
 		return nil, err
 	}
@@ -343,8 +351,18 @@ func (r *paymentRepository) Payouts(ctx context.Context, ctvID int64) ([]model.P
 const adjSelect = `SELECT a.id, a.ctv_id, a.amount, a.note, a.batch_id, a.created_by, COALESCE(k.name, ''), a.created_at
 	FROM adjustments a LEFT JOIN users k ON k.id = a.created_by `
 
+// batchAdjSelect: khoản đang gắn phiếu + bản chụp của phiếu đã huỷ (huỷ xong thì adjustments.batch_id về NULL).
+const batchAdjSelect = `SELECT a.id, a.ctv_id, a.amount, a.note, a.batch_id, a.created_by, COALESCE(k.name, ''), a.created_at
+	FROM (SELECT id, ctv_id, amount, note, batch_id, created_by, created_at FROM adjustments WHERE batch_id = $1
+		UNION ALL SELECT adjustment_id, ctv_id, amount, note, batch_id, created_by, created_at FROM batch_adjustments WHERE batch_id = $1) a
+	LEFT JOIN users k ON k.id = a.created_by `
+
 func (r *paymentRepository) adjs(ctx context.Context, q string, args ...any) ([]model.Adjustment, error) {
-	rows, err := r.db.Query(ctx, adjSelect+q, args...)
+	return r.adjRows(ctx, adjSelect+q, args...)
+}
+
+func (r *paymentRepository) adjRows(ctx context.Context, q string, args ...any) ([]model.Adjustment, error) {
+	rows, err := r.db.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +386,24 @@ func (r *paymentRepository) Adjustments(ctx context.Context, ctvID int64, pendin
 }
 
 func (r *paymentRepository) BatchAdjustments(ctx context.Context, batchID, ctvID int64) ([]model.Adjustment, error) {
-	return r.adjs(ctx, `WHERE a.batch_id = $1 AND ($2 = 0 OR a.ctv_id = $2) ORDER BY a.id`, batchID, ctvID)
+	return r.adjRows(ctx, batchAdjSelect+`WHERE $2 = 0 OR a.ctv_id = $2 ORDER BY a.id`, batchID, ctvID)
+}
+
+func (r *paymentRepository) BatchAmounts(ctx context.Context, batchID int64) (map[int64]int64, error) {
+	rows, err := r.db.Query(ctx, `SELECT house_id, amount FROM batch_houses WHERE batch_id = $1`, batchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int64{}
+	for rows.Next() {
+		var id, a int64
+		if err := rows.Scan(&id, &a); err != nil {
+			return nil, err
+		}
+		out[id] = a
+	}
+	return out, rows.Err()
 }
 
 func (r *paymentRepository) AddAdjustment(ctx context.Context, a *model.Adjustment) error {

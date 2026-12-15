@@ -2,8 +2,9 @@ import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import MainLayout from '@/components/layout/MainLayout'
 import { PageState } from '@/components/ui'
+import { useDispatch } from 'react-redux'
 import useAuth from '@/hooks/useAuth'
-import { STAFF_HOME } from '@/redux/slices/authSlice'
+import { STAFF_HOME, refreshTodo } from '@/redux/slices/authSlice'
 import { phoneGoesToApp } from '@/utils/phone'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
@@ -98,6 +99,12 @@ export default function App() {
   useEffect(() => {
     if (token && !user) fetchMe().catch(() => {})
   }, [token, user, fetchMe])
+  // Vừa đăng nhập: API đăng nhập không trả số việc chờ, hỏi thêm
+  const dispatch = useDispatch()
+  const noTodo = Boolean(token && user) && user.todo === undefined
+  useEffect(() => {
+    if (noTodo) dispatch(refreshTodo())
+  }, [noTodo, dispatch])
 
   const g = (el, roles = STAFF) => <Guard roles={roles}>{el}</Guard>
 

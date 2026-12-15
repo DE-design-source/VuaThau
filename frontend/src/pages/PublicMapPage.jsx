@@ -46,18 +46,19 @@ export default function PublicMapPage() {
       }
       card={(p) => ({ ...cardProps(p, { to: `/ban-do/${p.id}`, prov: name[p.province], staleDays: stale }), img: p.cover_url })}
       ageColors
-      footer={
+      hint="Địa chỉ, toạ độ / link Google Maps…"
+      footer={({ sites, total }) => (
         <>
           <div className="kpis ex-kpis">
-            <Kpi label="Công trình" value={points.length} sub={name[province] || 'cả nước'} />
-            <Kpi label="Cần cập nhật" value={points.filter((p) => isStale(p.last_at || p.at, stale)).length} sub={`quá ${stale} ngày`} />
-            <Kpi label="Tỉnh, thành có công trình" value={`${provinces.filter((p) => p.total > 0).length}/34`} />
+            <Kpi label="Công trình" value={total} sub={name[province] || 'đang hiện trong danh sách'} />
+            <Kpi label="Cần cập nhật" value={sites.filter((p) => isStale(p.last_at || p.at, stale)).length} sub={`quá ${stale} ngày`} />
+            <Kpi label="Tỉnh, thành có công trình" value={`${new Set(sites.map((p) => p.province).filter(Boolean)).size}/34`} />
           </div>
           <p className="muted">
             Xem thêm hồ sơ, nhà thầu, báo cáo: <Link to="/login">đăng nhập</Link>.
           </p>
         </>
-      }
+      )}
     />
   )
 }

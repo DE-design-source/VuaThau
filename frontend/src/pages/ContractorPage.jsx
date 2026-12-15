@@ -7,7 +7,7 @@ import useAuth from '@/hooks/useAuth'
 import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import contractorApi from '@/api/contractorApi'
-import { Icon, PageState } from '@/components/ui'
+import { BackLink, Icon, PageState } from '@/components/ui'
 import SiteCard from '@/components/explore/SiteCard'
 import { cardProps } from '@/utils/siteTip'
 import { displayCompanyName, gmapUrl, initials, vnDate } from '@/utils/format'
@@ -48,9 +48,9 @@ export default function ContractorPage() {
 
   return (
     <section className="stack">
-      <Link className="nt-back" to="/contractors">
+      <BackLink className="nt-back" to="/contractors">
         ‹ Danh sách nhà thầu
-      </Link>
+      </BackLink>
       <div className="card nt-hero">
         <div className="nt-band" />
         <div className="nt-hero-main">

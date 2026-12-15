@@ -1,8 +1,8 @@
 // Nhà thầu (/contractors, góp ý 23/11/2026, theo thiết kế "Danh sách nhà thầu"): 2 nguồn gộp theo SĐT
 //   - đăng ký qua form Lark "Form Đăng ký nhà thầu - Vua Thầu" (tự đồng bộ 15 phút / lần; nút Thêm nhà thầu mở form);
 //   - trích từ ảnh CTV chụp công trình (tên, SĐT trên bảng hiệu).
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useMemo } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
@@ -47,10 +47,13 @@ export default function ContractorListPage() {
   const { data: d, err, reload } = usePage(() => contractorApi.list({ no_name: 1 }))
   const [act, busy] = useAct(reload)
   const { user } = useAuth()
-  const [q, setQ] = useState('')
-  const [f, setF] = useState(NO_F)
+  // bộ lọc + số dòng đang mở nằm trên URL: mở 1 nhà thầu rồi bấm Lùi thì còn nguyên
+  const [sp, setSp] = useSearchParams()
+  const q = sp.get('q') || ''
+  const f = Object.fromEntries(Object.keys(NO_F).map((k) => [k, sp.get(k) || '']))
+  const n = Math.max(PAGE, Number(sp.get('n')) || 0)
+  const go = (v, opt) => setSp(Object.fromEntries(Object.entries(v).filter(([, x]) => x)), opt)
   const [dr, setDr, dirty] = useDraft({ q, ...f })
-  const [n, setN] = useState(PAGE)
   const nav = useNavigate()
   const every = useMemo(() => d?.rows || [], [d])
   // dòng chưa điền Tên công ty / Cá nhân (máy chủ đánh no_name, xếp cuối): ẩn mặc định, lọc "Chưa có tên" mới thấy
@@ -119,19 +122,12 @@ export default function ContractorListPage() {
         q={dr.q}
         onQ={(v) => setDr({ q: v })}
         placeholder="Tìm tên công ty, người đại diện, SĐT, khu vực"
-        onSubmit={() => {
-          const { q: text, ...rest } = dr
-          setQ(text)
-          setF(rest)
-          setN(PAGE)
-        }}
+        onSubmit={() => dirty && go({ ...dr, q: dr.q.trim() })}
         dirty={dirty}
         active={any}
         onClear={() => {
           setDr({ q: '', ...NO_F })
-          setQ('')
-          setF(NO_F)
-          setN(PAGE)
+          go({})
         }}
       >
         <Select label="Tên nhà thầu" value={dr.name} options={NAME_OPTS} onChange={(v) => setDr({ name: v })} />
@@ -201,7 +197,7 @@ export default function ContractorListPage() {
         {!rows.length && <p className="muted">Không có nhà thầu phù hợp bộ lọc.</p>}
         {rows.length > n && (
           <div className="ex-more">
-            <button type="button" className="btn btn-secondary" onClick={() => setN(n + PAGE)}>
+            <button type="button" className="btn btn-secondary" onClick={() => go({ q, ...f, n: String(n + PAGE) }, { replace: true })}>
               Xem thêm {Math.min(PAGE, rows.length - n)} nhà thầu
             </button>
           </div>

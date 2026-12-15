@@ -232,7 +232,7 @@ function downloadOriginal(id) {
 }
 
 /** Lưới ảnh hồ sơ + xem lớn (vuốt bằng phím ← →). */
-export function PhotoGrid({ ps, checks = true }) {
+export function PhotoGrid({ ps, checks = true, info = true }) {
   const [at, setAt] = useState(null)
   return (
     <>
@@ -245,13 +245,14 @@ export function PhotoGrid({ ps, checks = true }) {
           </button>
         ))}
       </div>
-      <Lightbox ps={ps} at={at} setAt={setAt} checks={checks} />
+      <Lightbox ps={ps} at={at} setAt={setAt} checks={checks} info={info} />
     </>
   )
 }
 
-/** Xem ảnh lớn: at = vị trí ảnh đang xem (null: đóng), phím ← → Esc. */
-export function Lightbox({ ps, at, setAt, checks = true }) {
+/** Xem ảnh lớn: at = vị trí ảnh đang xem (null: đóng), phím ← → Esc.
+ *  info: false: chỉ biết id ảnh, không hiện dòng giờ chụp / vị trí. masked: bản đã che SĐT (như sale, CTV thấy). */
+export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = false }) {
   useEffect(() => {
     if (at === null) return
     const key = (e) => {
@@ -287,8 +288,9 @@ export function Lightbox({ ps, at, setAt, checks = true }) {
             </Button>
           </div>
           <div className="lightbox-img" onClick={(e) => e.stopPropagation()}>
-            <AuthImage key={p.id} path={`/photos/${p.id}`} alt={`Ảnh ${at + 1}`} />
+            <AuthImage key={p.id} path={`/photos/${p.id}${masked ? '?masked=1' : ''}`} alt={`Ảnh ${at + 1}`} />
           </div>
+          {info && (
           <div className="lightbox-info" onClick={(e) => e.stopPropagation()}>
             <span className="inline"><Icon name="clock" size={15} /> <span className="mono">{p.exif_time || p.ai_time || 'Không đọc được giờ chụp'}</span>
               {p.exif_time && p.ai_time && p.ai_time !== p.exif_time && <span className="muted"> · giờ in trên ảnh (AI đọc): <span className="mono">{p.ai_time}</span></span>}
@@ -319,6 +321,7 @@ export function Lightbox({ ps, at, setAt, checks = true }) {
               checks && <span className="text-ok inline"><Icon name="check" size={14} /> Ảnh đạt</span>
             )}
           </div>
+          )}
         </div>
       )}
     </>

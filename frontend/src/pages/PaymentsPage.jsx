@@ -1,18 +1,42 @@
 // Phiếu chi đã lập (/batches): mỗi lần trả cho 1 CTV, kể cả phiếu đã huỷ.
 // Phiếu chi do kế toán lập ở trang Thanh toán (/accounting, /payouts/:ctvId); trang này chỉ đường sang đó
 // và báo số hồ sơ / tiền đang chờ thanh toán (owed) để không chỉ thấy "chưa có phiếu".
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
+import useDraft from '@/hooks/useDraft'
 import useAuth from '@/hooks/useAuth'
 import accountingApi from '@/api/accountingApi'
-import { Empty, PageHead, PageState, Pill } from '@/components/ui'
+import { DateRange, Empty, Filters, PageHead, PageState, Pill, Select } from '@/components/ui'
 import { money, vnTime } from '@/utils/format'
+import { fold } from '@/utils/mapLayers'
+
+const STATUS = [
+  { value: '', label: 'Tất cả' },
+  { value: 'da_chi', label: 'Đã chi' },
+  { value: 'huy', label: 'Đã huỷ' },
+]
+const vnDay = (s) => new Date(s).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
 export default function PaymentsPage() {
   const { data: d, err, reload } = usePage(() => accountingApi.batches())
   const { role } = useAuth()
+  // lọc trong số phiếu máy chủ gửi về (tối đa d.limit phiếu gần nhất), bộ lọc nằm trên URL
+  const [sp, setSp] = useSearchParams()
+  const cur = { q: sp.get('q') || '', status: sp.get('status') || '', from: sp.get('from') || '', to: sp.get('to') || '' }
+  const [dr, setDr, dirty] = useDraft(cur)
   if (!d) return <PageState err={err} retry={reload} />
   const rows = d.rows || []
+  const k = fold(cur.q.trim())
+  const shown = rows.filter((b) => {
+    const day = vnDay(b.created_at)
+    return (
+      (!cur.status || (b.status === 'huy' ? 'huy' : 'da_chi') === cur.status) &&
+      (!cur.from || day >= cur.from) &&
+      (!cur.to || day <= cur.to) &&
+      (!k || fold([`#${b.id}`, b.ctv_name, b.ref].join(' ')).includes(k))
+    )
+  })
+  const active = [cur.q, cur.status, cur.from || cur.to].filter(Boolean).length
   const owed = d.owed || {}
   const canPay = role === 'ketoan' // máy chủ chỉ cho kế toán lập phiếu chi
   const waitingLink = '/houses?status=da_duyet'
@@ -41,8 +65,33 @@ export default function PaymentsPage() {
           </p>
         </div>
       )}
+      {rows.length > 0 && (
+        <Filters
+          q={dr.q}
+          onQ={(q) => setDr({ q })}
+          placeholder="Tìm tên CTV, mã phiếu, mã giao dịch"
+          onSubmit={() => (dirty ? setSp(Object.fromEntries(Object.entries({ ...dr, q: dr.q.trim() }).filter(([, v]) => v))) : reload())}
+          dirty={dirty}
+          active={active}
+          onClear={() => {
+            setDr({ q: '', status: '', from: '', to: '' })
+            setSp({})
+          }}
+        >
+          <Select label="Trạng thái" value={dr.status} options={STATUS} onChange={(status) => setDr({ status })} />
+          <DateRange label="Ngày chi" from={dr.from} to={dr.to} onChange={setDr} />
+        </Filters>
+      )}
+      {d.truncated && (
+        <div className="note tone-wait">
+          Trang này chỉ có {d.limit || rows.length} phiếu gần nhất, tìm và lọc cũng trong số đó. Phiếu cũ hơn: mở trang của CTV ở mục{' '}
+          <Link to="/ctvs">Cộng tác viên</Link>, phần Các lần nhận tiền.
+        </div>
+      )}
       <div className="card">
-        {rows.length ? (
+        {rows.length > 0 && !shown.length ? (
+          <Empty title="Không có phiếu chi nào khớp bộ lọc" text={d.truncated ? 'Phiếu cũ hơn không nằm trong danh sách này.' : 'Thử bỏ bớt bộ lọc.'} />
+        ) : rows.length ? (
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -56,7 +105,7 @@ export default function PaymentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((b) => (
+                {shown.map((b) => (
                   <tr key={b.id} className={b.status === 'huy' ? 'row-off' : ''}>
                     <td>
                       <Link to={`/batches/${b.id}`}>#{b.id}</Link> {b.status === 'huy' && <Pill tone="bad">Đã huỷ</Pill>}

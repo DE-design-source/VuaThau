@@ -25,29 +25,32 @@ export default function MapPage() {
     to: sp.get('to') || '',
     province: sp.get('province') || '',
   }
-  const { data: d, err, busy, reload } = usePage(() => mapApi.get(cur), [cur.ctv, cur.contractor, cur.status, cur.from, cur.to, cur.province])
+  const curKey = JSON.stringify(cur)
+  const { data: d, err, busy, stale: oldData, reload } = usePage(() => mapApi.get(cur), [cur.ctv, cur.contractor, cur.status, cur.from, cur.to, cur.province])
   const dz = usePage(() => dezonApi.projects({ province: cur.province }), [cur.province]) // lỗi: bỏ qua, chỉ thiếu lớp Dezon
   const cfg = useCfg()
   // Cập nhật theo thời gian thực: tự tải lại mỗi LIVE_MS, đánh dấu công trình mới xuất hiện
   const [live, setLive] = useState(false)
   const [liveAt, setLiveAt] = useState(null)
   const [fresh, setFresh] = useState(() => new Set())
-  const known = useRef(null)
+  const known = useRef(null) // { key: bộ lọc, ids }: chỉ so với lần tải trước của CÙNG bộ lọc
   useEffect(() => {
     if (!live) return
     const t = setInterval(() => !document.hidden && reload(), LIVE_MS)
     return () => clearInterval(t)
   }, [live, reload])
   useEffect(() => {
-    if (!d) return
+    if (!d || oldData) return
     const ids = new Set((d.points || []).map((p) => p.id))
-    if (live && known.current) {
-      const added = [...ids].filter((id) => !known.current.has(id))
+    const old = known.current?.key === curKey ? known.current.ids : null
+    if (!old) setFresh((s) => (s.size ? new Set() : s)) // đổi bộ lọc: công trình của bộ lọc mới không phải "mới xuất hiện"
+    else if (live) {
+      const added = [...ids].filter((id) => !old.has(id))
       if (added.length) setFresh((s) => new Set([...s, ...added]))
-      setLiveAt(new Date())
     }
-    known.current = ids
-  }, [d, live])
+    if (live) setLiveAt(new Date())
+    known.current = { key: curKey, ids }
+  }, [d, live, oldData, curKey])
   const set = (patch) => {
     const next = { ...cur, ...patch }
     setSp(Object.fromEntries(Object.entries(next).filter(([, v]) => v)))

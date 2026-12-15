@@ -135,13 +135,13 @@ func (s *houseService) saveVideo(ctx context.Context, hid int64, p VideoPart, dr
 		case errors.Is(err, repository.ErrDuplicate):
 			return "video này vừa được nộp", nil
 		case errors.Is(err, repository.ErrFull):
-			s.files.DeleteVideo(sha)
+			s.dropVideo(ctx, sha)
 			return fmt.Sprintf("mỗi hồ sơ tối đa %d video", model.MaxVideos), nil
 		case errors.Is(err, repository.ErrNotEditable):
-			s.files.DeleteVideo(sha)
+			s.dropVideo(ctx, sha)
 			return "hồ sơ đã gửi duyệt, không thêm video được", nil
 		}
-		s.files.DeleteVideo(sha)
+		s.dropVideo(ctx, sha)
 		return "", err
 	}
 	return "", nil
@@ -305,8 +305,21 @@ func (s *houseService) DeleteVideo(ctx context.Context, u *model.User, id, vid i
 	if err != nil {
 		return "", err
 	}
-	s.files.DeleteVideo(v.SHA256)
+	s.dropVideo(ctx, v.SHA256)
 	return "Đã xoá video.", nil
+}
+
+// dropVideo / dropPhoto: xoá file khi không còn hồ sơ / nhật ký nhà thầu nào dùng (chung thư mục theo sha256).
+func (s *houseService) dropVideo(ctx context.Context, sha string) {
+	if used, err := s.photos.FileInUse(ctx, sha); err == nil && !used {
+		s.files.DeleteVideo(sha)
+	}
+}
+
+func (s *houseService) dropPhoto(ctx context.Context, sha string) {
+	if used, err := s.photos.FileInUse(ctx, sha); err == nil && !used {
+		s.files.DeletePhoto(sha)
+	}
 }
 
 // VideoFile: file video theo link có chữ ký (đúng chữ ký, chưa hết hạn).

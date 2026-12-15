@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,6 +21,8 @@ type AuthRepository interface {
 	FindByGoogle(ctx context.Context, sub string) (*model.User, error)
 	// PhoneDeleted: SĐT này từng có tài khoản tự xoá (đồng bộ Lark không tự tạo lại)
 	PhoneDeleted(ctx context.Context, phone string) (bool, error)
+	// DeletedSince: SĐT hoặc mã khách Messenger nào trong keys có tài khoản tự xoá từ lúc at trở đi
+	DeletedSince(ctx context.Context, at time.Time, keys ...string) (bool, error)
 	// ForgetDeletedPhone: chủ số tự đăng ký lại trong app: bỏ dấu đã xoá để tạo được tài khoản mới
 	ForgetDeletedPhone(ctx context.Context, phone string) error
 	LinkGoogle(ctx context.Context, id int64, sub, email string) error
@@ -69,6 +72,13 @@ func (r *authRepository) FindByLogin(ctx context.Context, login string) (*model.
 func (r *authRepository) PhoneDeleted(ctx context.Context, phone string) (bool, error) {
 	var ok bool
 	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_phones WHERE phone_hash = encode(sha256(convert_to($1::text, 'UTF8')), 'hex'))`, phone).Scan(&ok)
+	return ok, err
+}
+
+func (r *authRepository) DeletedSince(ctx context.Context, at time.Time, keys ...string) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_phones WHERE deleted_at >= $1
+		AND phone_hash IN (SELECT encode(sha256(convert_to(k, 'UTF8')), 'hex') FROM unnest($2::text[]) k WHERE k <> ''))`, at, keys).Scan(&ok)
 	return ok, err
 }
 
@@ -137,7 +147,8 @@ func (r *authRepository) SwitchRole(ctx context.Context, id int64, from, to, com
 				return err
 			}
 		}
-		u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET role = $2, updated_at = NOW() WHERE id = $1 RETURNING `+userCols, id, to))
+		// tăng token_version: máy khác đang mở giao diện vai trò cũ phải đăng nhập lại (máy này nhận token mới)
+		u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET role = $2, token_version = token_version + 1, updated_at = NOW() WHERE id = $1 RETURNING `+userCols, id, to))
 		return err
 	})
 	if err != nil || busy > 0 {

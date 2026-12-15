@@ -540,6 +540,9 @@ a:hover {
   background: none;
   font: inherit;
   color: var(--color-link);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
@@ -1585,7 +1588,7 @@ details summary {
 /* ---------- Màn hẹp ---------- */
 @media (max-width: 1000px) {
   .grid-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr); /* bảng rộng cuộn trong khung, không đẩy cả trang rộng ra */
   }
 }
 
@@ -2637,6 +2640,7 @@ a {
    ===================================================================== */
 .hp {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* không cho nhật ký 8 bước (cuộn ngang) đẩy cả trang rộng ra */
   gap: 24px;
 }
 .hp-cols {
@@ -5434,5 +5438,25 @@ html.no-scroll body {
 @media (max-width: 760px) {
   .kpis.kpis-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Bảng trên máy nhỏ: giữ bề rộng đọc được cho cột tên / địa chỉ, bảng cuộn ngang trong khung .table-wrap
+   (trước đây cột địa chỉ bị bóp còn ~50px, mỗi dòng 1-2 chữ). Cột ô chọn, số, ngày giữ nguyên. */
+@media (max-width: 1100px) {
+  .table td:not(.num, .nowrap, .mono, :has(> input[type='checkbox'])) {
+    min-width: 150px;
+  }
+  .table td.ctv-addr-col {
+    min-width: 230px;
+  }
+  .table td:has(> .ctv-name) {
+    min-width: 170px;
+  }
+  .table td:first-child:not(.num, .nowrap, .mono, :has(> input[type='checkbox'])) {
+    min-width: 170px;
+  }
+  .table .row-link {
+    min-width: 270px;
   }
 }

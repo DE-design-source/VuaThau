@@ -149,8 +149,7 @@ type HouseRepository interface {
 	SubmitDraft(ctx context.Context, id int64, amount int64, lat, lng *float64, dup string, queueDrive bool, sig MediaSig) error
 	SetStatus(ctx context.Context, id int64, from []string, to, note string) (bool, error)
 	ApproveMany(ctx context.Context, ids []int64) ([]int64, error)
-	SetAmount(ctx context.Context, id int64, amount int64) error
-	// RepriceIf: đổi tiền from -> to chỉ khi hồ sơ còn chờ duyệt / đã duyệt và tiền vẫn là from (không đè lúc kế toán vừa chi
+	// RepriceIf (cách duy nhất đổi riêng tiền hồ sơ): đổi tiền from -> to chỉ khi hồ sơ còn chờ duyệt / đã duyệt và tiền vẫn là from (không đè lúc kế toán vừa chi
 	// hay admin vừa sửa tay).
 	RepriceIf(ctx context.Context, id, from, to int64) (bool, error)
 	NextPending(ctx context.Context, after int64, desc bool) (*int64, int, error)
@@ -161,6 +160,10 @@ type HouseRepository interface {
 	SetAIState(ctx context.Context, id int64, state string) error
 	// ApplyAI điền các ô còn trống bằng giá trị AI đọc, ghi ai_state + ai_json.
 	ApplyAI(ctx context.Context, id int64, got model.HouseFields, ok bool) error
+	// ApplyAIPart: AI chỉ đọc ảnh vừa thêm: điền ô còn trống, ghi ai_state, giữ ai_json của lần đọc cả hồ sơ.
+	ApplyAIPart(ctx context.Context, id int64, got model.HouseFields, state string) error
+	// AIReading: hồ sơ đang ở trạng thái "AI đang đọc".
+	AIReading(ctx context.Context) ([]model.House, error)
 
 	DriveQueue(ctx context.Context) ([]model.House, error)
 	SetDrive(ctx context.Context, id int64, folder string) error
@@ -186,7 +189,7 @@ func NewHouseRepository(db *pgxpool.Pool) HouseRepository {
 	return &houseRepository{db: db}
 }
 
-const houseCols = `h.id, h.ctv_id, u.name, u.username, u.bank, h.status, h.address, h.lat, h.lng, h.contractor_name,
+const houseCols = `h.id, h.ctv_id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), u.bank, h.status, h.address, h.lat, h.lng, h.contractor_name,
 	h.contractor_phone, h.floors, h.stage, h.note, h.dup, h.amount, h.ai_state, h.ai_json, h.batch_id, h.drive, h.created_at,
 	h.source, h.dup_of, h.submitted_at, COALESCE(h.province, ''), h.scope, h.scope_ai`
 
@@ -194,7 +197,7 @@ const houseFrom = ` FROM houses h JOIN users u ON u.id = h.ctv_id `
 
 func scanHouse(row pgx.Row) (*model.House, error) {
 	var h model.House
-	err := row.Scan(&h.ID, &h.CTVID, &h.CTVName, &h.CTVPhone, &h.CTVBank, &h.Status, &h.Address, &h.Lat, &h.Lng,
+	err := row.Scan(&h.ID, &h.CTVID, &h.CTVName, &h.CTVLogin, &h.CTVInboxTel, &h.CTVBank, &h.Status, &h.Address, &h.Lat, &h.Lng,
 		&h.ContractorName, &h.ContractorPhone, &h.Floors, &h.Stage, &h.Note, &h.Dup, &h.Amount, &h.AIState, &h.AIJSON,
 		&h.BatchID, &h.Drive, &h.CreatedAt, &h.Source, &h.DupOf, &h.SubmittedAt, &h.Province, &h.Scope, &h.ScopeAI)
 	if err == nil {
@@ -253,17 +256,21 @@ func (f HouseFilter) where(skipStatus bool) (string, []any) {
 		add("h.created_at < ?", *f.To)
 	}
 	if q := strings.TrimSpace(f.Q); q != "" {
-		digits := strings.TrimPrefix(spacesRE.ReplaceAllString(q, ""), "#")
 		id := int64(-1)
 		if n, ok := HouseIDQuery(q); ok {
 			id = n
 		}
-		args = append(args, id, "%"+q+"%")
-		ia, la := len(args)-1, len(args)
-		cond := fmt.Sprintf("(h.id = $%d OR h.address ILIKE $%d OR h.contractor_name ILIKE $%d OR u.name ILIKE $%d", ia, la, la, la)
-		if _, err := strconv.Atoi(digits); err == nil && len(digits) >= 3 { // chỉ so SĐT khi gõ từ 3 chữ số
-			args = append(args, "%"+digits+"%")
-			cond += fmt.Sprintf(" OR h.contractor_phone LIKE $%d OR u.username LIKE $%d", len(args), len(args))
+		args = append(args, id, textPattern(q))
+		cond := fmt.Sprintf("(h.id = $%d", len(args)-1)
+		for _, col := range []string{"h.address", "h.contractor_name", "u.name"} {
+			cond += fmt.Sprintf(" OR %s LIKE $%d", foldSQL(col), len(args))
+		}
+		if p, ok := phonePattern(strings.TrimPrefix(q, "#")); ok { // chỉ so SĐT khi gõ từ 3 chữ số
+			args = append(args, p)
+			// CTV Messenger chưa đăng nhập bằng SĐT: số nằm ở inbox_info
+			for _, col := range []string{"h.contractor_phone", "u.username", "COALESCE(u.inbox_info->>'phone', '')"} {
+				cond += fmt.Sprintf(" OR %s LIKE $%d", phoneSQL(col), len(args))
+			}
 		}
 		w = append(w, cond+")")
 	}
@@ -619,9 +626,6 @@ func (r *houseRepository) SetPrices(ctx context.Context, id int64, p model.Price
 	return r.exec(ctx, `UPDATE houses SET prices = $2 WHERE id = $1`, id, p)
 }
 
-func (r *houseRepository) SetAmount(ctx context.Context, id int64, amount int64) error {
-	return r.exec(ctx, `UPDATE houses SET amount = $2 WHERE id = $1`, id, amount)
-}
 
 func (r *houseRepository) RepriceIf(ctx context.Context, id, from, to int64) (bool, error) {
 	tag, err := r.db.Exec(ctx, `UPDATE houses SET amount = $3 WHERE id = $1 AND amount = $2 AND status IN ('cho_duyet', 'da_duyet')`,
@@ -687,8 +691,27 @@ func (r *houseRepository) ApplyAI(ctx context.Context, id int64, got model.House
 	return err
 }
 
+func (r *houseRepository) ApplyAIPart(ctx context.Context, id int64, got model.HouseFields, state string) error {
+	_, err := r.db.Exec(ctx, `UPDATE houses SET
+		address = CASE WHEN address = '' THEN $2 ELSE address END,
+		contractor_name = CASE WHEN contractor_name = '' THEN $3 ELSE contractor_name END,
+		contractor_phone = CASE WHEN contractor_phone = '' THEN $4 ELSE contractor_phone END,
+		floors = CASE WHEN COALESCE(floors, 0) = 0 THEN $5 ELSE floors END,
+		stage = CASE WHEN stage = '' THEN $6 ELSE stage END, ai_state = $7
+		WHERE id = $1`, id, got.Address, got.ContractorName, got.ContractorPhone, got.Floors, got.Stage, state)
+	return err
+}
+
+func (r *houseRepository) AIReading(ctx context.Context) ([]model.House, error) {
+	return r.listWhere(ctx, `h.ai_state = 'dang_doc'`)
+}
+
 func (r *houseRepository) DriveQueue(ctx context.Context) ([]model.House, error) {
-	rows, err := r.db.Query(ctx, `SELECT `+houseCols+houseFrom+`WHERE h.drive = 'cho' ORDER BY h.id`)
+	return r.listWhere(ctx, `h.drive = 'cho'`)
+}
+
+func (r *houseRepository) listWhere(ctx context.Context, cond string) ([]model.House, error) {
+	rows, err := r.db.Query(ctx, `SELECT `+houseCols+houseFrom+`WHERE `+cond+` ORDER BY h.id`)
 	if err != nil {
 		return nil, err
 	}

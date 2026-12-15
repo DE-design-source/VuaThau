@@ -180,8 +180,9 @@ func (s *userService) UpdateBank(ctx context.Context, u *model.User, name, no, o
 	if u.Role != model.RoleCTV {
 		return nil, ErrForbidden
 	}
-	// App vào bằng SĐT (ai biết SĐT cũng vào được): đã có tài khoản nhận tiền thì CTV không tự đổi, nhờ admin đổi trên web
-	if u.Bank != "" {
+	// App vào bằng SĐT (ai biết SĐT cũng vào được): đã có tài khoản nhận tiền thì CTV không tự đổi, nhờ admin đổi trên web.
+	// Chữ bot Messenger ghi mà không có số tài khoản ("gửi sau") thì coi như chưa có
+	if hasBankNo(u.Bank) {
 		return nil, fail(ErrForbidden, "Tài khoản ngân hàng đã lưu. Muốn đổi, liên hệ admin Vua Thầu để đổi giúp.")
 	}
 	bank := BankFrom(name, no, owner)
@@ -299,6 +300,9 @@ var roleLabel = map[string]string{model.RoleCTV: "cộng tác viên", model.Role
 
 func (s *userService) AddStaff(ctx context.Context, by *model.User, in AddStaffInput) (*model.User, string, error) {
 	login, name := LoginID(in.Login), truncate(in.Name, 100)
+	if p := normPhone(in.Login); ValidPhone(p) { // như Login: +84 9xx lưu thành 09xx
+		login = p
+	}
 	if !slices.Contains([]string{model.RoleAdmin, model.RoleKetoan, model.RoleSale, model.RoleThamDinh}, in.Role) || name == "" || !validNewPassword(in.Role, in.Password) ||
 		!(ValidPhone(login) || staffLogin.MatchString(login)) {
 		return nil, "", fail(ErrInvalidInput, "Chưa thêm: tên đăng nhập 3-30 ký tự a-z, 0-9, _ (hoặc SĐT), có họ tên, mật khẩu từ 8 ký tự.")

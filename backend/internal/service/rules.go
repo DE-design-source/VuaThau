@@ -156,6 +156,9 @@ func photoProblemsAt(p *model.Photo, now, ageAt time.Time) []string {
 // FillProblems tính Problems cho từng ảnh, trả số ảnh hợp lệ.
 func FillProblems(ps []model.Photo, now time.Time) int { return fillProblemsAt(ps, now, now) }
 
+// FillFor: fillFor cho lệnh ntctl.
+func FillFor(h *model.House, ps []model.Photo, now time.Time) int { return fillFor(h, ps, now) }
+
 // fillFor: như FillProblems cho ảnh của hồ sơ h. Hồ sơ đã gửi (không còn sửa được) tính tuổi ảnh tới lúc gửi:
 // ảnh đạt lúc gửi thì vẫn đạt, không thành "quá cũ" (0 ảnh đạt, 0đ) chỉ vì hôm nay đã qua MaxAgeDays.
 func fillFor(h *model.House, ps []model.Photo, now time.Time) int {
@@ -309,6 +312,11 @@ const (
 	ActNTAltPhones   = "Gán SĐT phụ nhà thầu"
 )
 
+// AutoAmountNote: ntctl reprice ghi cùng thao tác ActAmount nhưng là tính lại theo luật, không phải admin sửa tay.
+const AutoAmountNote = "Tính lại tiền: "
+
+func isAutoAmount(note string) bool { return strings.HasPrefix(note, AutoAmountNote) }
+
 // Money định dạng "35.000đ".
 func Money(n int64) string { return Number(n) + "đ" }
 
@@ -337,7 +345,7 @@ func CleanFields(f model.HouseFields) model.HouseFields {
 	out := model.HouseFields{
 		Address:         truncate(f.Address, MaxAddressLen),
 		ContractorName:  truncate(f.ContractorName, 200),
-		ContractorPhone: CleanPhone(strings.TrimSpace(f.ContractorPhone)),
+		ContractorPhone: normPhone(f.ContractorPhone), // +84... lưu thành 0...
 	}
 	if f.Floors != nil && *f.Floors > 0 && *f.Floors < 200 {
 		v := *f.Floors
@@ -349,6 +357,14 @@ func CleanFields(f model.HouseFields) model.HouseFields {
 		}
 	}
 	return out
+}
+
+// maskedNT: tên nhà thầu đang che ở chế độ "Ẩn thông tin" trên web (frontend/src/utils/privacy.js: "Nhà thầu NT-3FA9").
+var maskedNT = regexp.MustCompile(`(?i)^(nhà thầu\s+)?NT-[0-9A-F]{4}$`)
+
+// isMasked: giá trị là bản che của web, không phải dữ liệu thật (lưu vào là mất tên / SĐT nhà thầu).
+func isMasked(f model.HouseFields) bool {
+	return strings.Contains(f.ContractorName+f.ContractorPhone, "•") || maskedNT.MatchString(strings.TrimSpace(f.ContractorName))
 }
 
 // ValidDay: chuỗi "YYYY-MM-DD".

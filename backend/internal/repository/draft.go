@@ -182,3 +182,13 @@ func (r *houseRepository) SubmitDraft(ctx context.Context, id int64, amount int6
 		return err
 	})
 }
+
+// FileInUse: file theo sha256 còn được dùng ở đâu không (hồ sơ CTV, nhật ký / logo nhà thầu, ảnh admin xoá giữ để khôi phục):
+// các nơi lưu chung thư mục anh/, video/ nên chỉ xoá file khi không còn ai dùng.
+func (r *photoRepository) FileInUse(ctx context.Context, sha string) (bool, error) {
+	var used bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM photos WHERE sha256 = $1) OR EXISTS (SELECT 1 FROM videos WHERE sha256 = $1)
+		OR EXISTS (SELECT 1 FROM nt_media WHERE sha256 = $1) OR EXISTS (SELECT 1 FROM nt_profiles WHERE logo_sha = $1)
+		OR EXISTS (SELECT 1 FROM photo_removed WHERE sha256 = $1)`, sha).Scan(&used)
+	return used, err
+}

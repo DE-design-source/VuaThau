@@ -54,8 +54,9 @@ export const DEZON_PRO = 'https://dezon.tech'
 const KEY = 'vuathau.mapLayers'
 
 /** Lớp đang bật, nhớ theo trình duyệt (mở lại trang vẫn giữ). */
-export function useLayers() {
+export function useLayers(init) {
   const [layers, setLayers] = useState(() => {
+    if (init) return init // quay lại trang đang xem (useKeep)
     try {
       return { ...ALL_LAYERS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }
     } catch {

@@ -77,7 +77,7 @@ func (s *ContractorService) WithAccounts(ensure func(ctx context.Context, c *rep
 	return s
 }
 
-// Pending: SĐT đã đăng ký form nhà thầu nhưng chưa được xác minh (màn đăng nhập báo "đang xác minh").
+// Pending: SĐT đã đăng ký form nhà thầu nhưng chưa dòng nào được xác minh (màn đăng nhập báo "đang xác minh").
 func (s *ContractorService) Pending(ctx context.Context, phone string) bool {
 	k := ntKey(phone)
 	if len(k) < 9 {
@@ -87,12 +87,17 @@ func (s *ContractorService) Pending(ctx context.Context, phone string) bool {
 	if err != nil {
 		return false
 	}
+	found := false
 	for _, c := range regs {
-		if ntKey(c.Phone) == k {
-			return !c.Verified
+		if ntKey(c.Phone) != k {
+			continue
 		}
+		if c.Verified {
+			return false
+		}
+		found = true
 	}
-	return false
+	return found
 }
 
 func NewContractorService(repo repository.ContractorRepository, houses repository.HouseRepository, src LarkCTVSource) *ContractorService {

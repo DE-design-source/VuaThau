@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -96,6 +98,8 @@ func (s *houseService) SyncCustomers(ctx context.Context) (int, error) {
 	return len(keep), nil
 }
 
+var errGeoDown = errors.New("dịch vụ bản đồ đang lỗi")
+
 // geocodeCustomers: tìm toạ độ khách mới / đổi địa chỉ (tối đa 60 khách mỗi lượt, dịch vụ bản đồ giới hạn tốc độ).
 func (s *houseService) geocodeCustomers(ctx context.Context) {
 	if s.geo == nil {
@@ -117,6 +121,30 @@ func (s *houseService) geocodeCustomers(ctx context.Context) {
 		}
 		return nil, nil
 	}
+	// search: điểm đúng tỉnh của khách (khu vực bên Dezon Pro, không có thì theo địa chỉ); tra kèm khu vực trước
+	search := func(c repository.Customer) (*float64, *float64, error) {
+		want := province.FromAddress(c.Area)
+		if want == nil {
+			want = province.FromAddress(c.Address)
+		}
+		var lastErr error
+		for _, q := range slices.Compact([]string{strings.Join(nonEmpty(c.Address, c.Area), ", "), c.Address}) {
+			gctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			ps, err := s.geo.Search(gctx, q)
+			cancel()
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			for _, p := range ps {
+				if at := province.At(p.Lat, p.Lng); at != nil && (want == nil || at.Code == want.Code) {
+					return ptr(p.Lat), ptr(p.Lng), nil
+				}
+			}
+		}
+		return nil, nil, lastErr
+	}
+	down := 0 // số lần lỗi liên tiếp: dịch vụ bản đồ đang hỏng thì thôi tra, lượt sau làm tiếp
 	for _, c := range todo {
 		q := strings.Join(nonEmpty(c.Address, c.Area), ", ")
 		var lat, lng *float64
@@ -124,13 +152,18 @@ func (s *houseService) geocodeCustomers(ctx context.Context) {
 			// chỉ có khu vực (đọc từ ghi chú): đặt ở trung tâm tỉnh, không tra địa chỉ (góp ý 22/11/2026)
 			lat, lng = center(c.ID, c.Area)
 		} else {
-			gctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			ps, err := s.geo.Search(gctx, c.Address)
-			cancel()
-			if err == nil && len(ps) > 0 {
-				lat, lng = ptr(ps[0].Lat), ptr(ps[0].Lng)
+			err := errGeoDown
+			if down < 3 {
+				lat, lng, err = search(c)
+			}
+			if err != nil {
+				down++
+				q = "" // chưa tra được vì lỗi: không ghi là đã tra, lượt sau tra lại
 			} else {
-				lat, lng = center(c.ID, c.Address, c.Area) // địa chỉ không tra được: trung tâm tỉnh
+				down = 0
+			}
+			if lat == nil {
+				lat, lng = center(c.ID, c.Area, c.Address) // địa chỉ không tra được: trung tâm tỉnh
 			}
 		}
 		if err := s.customers.SetGeo(ctx, c.ID, q, lat, lng); err != nil {

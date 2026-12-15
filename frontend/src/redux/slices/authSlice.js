@@ -30,6 +30,11 @@ export const fetchMe = createAsyncThunk('auth/fetchMe', async (_, { rejectWithVa
   }
 })
 
+/** Đếm lại số việc chờ (số trên thanh bên): sau đăng nhập, sau mỗi thao tác. Lỗi thì giữ số cũ, không báo. */
+export const refreshTodo = createAsyncThunk('auth/refreshTodo', async () => (await userApi.getMe()).data, {
+  condition: (_, { getState }) => ['admin', 'ketoan'].includes(getState().auth.user?.role),
+})
+
 const authSlice = createSlice({
   name: 'auth',
   initialState: {
@@ -70,6 +75,9 @@ const authSlice = createSlice({
       .addCase(fetchMe.fulfilled, (s, a) => {
         s.status = 'succeeded'
         s.user = a.payload
+      })
+      .addCase(refreshTodo.fulfilled, (s, a) => {
+        if (s.user && s.user.id === a.payload?.user?.id) s.user.todo = a.payload.todo || 0
       })
       .addCase(fetchMe.rejected, (s, a) => {
         s.status = 'failed'

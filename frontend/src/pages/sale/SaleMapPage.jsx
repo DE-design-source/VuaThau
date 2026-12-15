@@ -8,6 +8,7 @@ import { Kpi, PageState } from '@/components/ui'
 import Explorer from '@/components/explore/Explorer'
 import { cardProps, siteGmap, siteTip } from '@/utils/siteTip'
 import { isStale } from '@/utils/format'
+import { privacyOn } from '@/utils/privacy' // đang ẩn: mọi tên CTV thành 1 chữ, không đếm được
 
 export default function SaleMapPage() {
   const [sp, setSp] = useSearchParams()
@@ -60,14 +61,18 @@ export default function SaleMapPage() {
         `<a href="${siteGmap(p)}" target="_blank" rel="noreferrer">Google Maps</a></div>`
       }
       card={(p) => cardProps(p, { to: `/sale/projects/${p.id}`, prov: name[p.province], staleDays: stale })}
-      footer={
+      footer={({ sites, dezon, total }) => ( // đếm từ đúng danh sách đang hiện, như bản đồ quản lý
         <div className="kpis ex-kpis">
-          <Kpi label="Công trình" value={points.length} sub={[name[cur.province], ctvs.find((c) => String(c.id) === cur.ctv)?.name].filter(Boolean).join(' · ') || 'cả nước'} />
-          <Kpi label="Cần cập nhật" value={points.filter((p) => isStale(p.last_at || p.at, stale)).length} sub={`quá ${stale} ngày`} />
-          <Kpi label="Tỉnh, thành có công trình" value={`${provinces.filter((p) => p.total > 0).length}/34`} />
-          <Kpi label="Cộng tác viên đã chụp" value={ctvs.length} />
+          <Kpi
+            label="Công trình"
+            value={total}
+            sub={[name[cur.province], ctvs.find((c) => String(c.id) === cur.ctv)?.name, dezon && `${dezon} Dezon`].filter(Boolean).join(' · ') || 'đang hiện trong danh sách'}
+          />
+          <Kpi label="Cần cập nhật" value={sites.filter((p) => isStale(p.last_at || p.at, stale)).length} sub={`quá ${stale} ngày`} />
+          <Kpi label="Tỉnh, thành có công trình" value={`${new Set(sites.map((p) => p.province).filter(Boolean)).size}/34`} />
+          <Kpi label="Cộng tác viên đã chụp" value={privacyOn() ? '—' : new Set(sites.map((p) => p.ctv_name).filter(Boolean)).size} />
         </div>
-      }
+      )}
     />
   )
 }

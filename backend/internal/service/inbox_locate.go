@@ -55,9 +55,11 @@ func (s *houseService) locateInbox(ctx context.Context, by *model.User, h *model
 	if h.Status == model.StatusPending {
 		st, err := s.priceSettings(ctx, h) // giá lúc gửi duyệt
 		if err == nil {
-			amount, err := s.priceOf(ctx, st, h.ID, FillProblems(ps, s.now()), h.EffScope())
+			amount, err := s.priceOf(ctx, st, h.ID, fillFor(h, ps, s.now()), h.EffScope())
 			if err == nil && amount != h.Amount {
-				if err := s.houses.SetAmount(ctx, h.ID, amount); err == nil {
+				if hand, err := s.handPriced(ctx, h.ID); err != nil || hand {
+					done = append(done, "tiền đang sửa tay, giữ nguyên")
+				} else if set, err := s.houses.RepriceIf(ctx, h.ID, h.Amount, amount); err == nil && set {
 					done = append(done, fmt.Sprintf("tiền %s → %s", Money(h.Amount), Money(amount)))
 				}
 			}

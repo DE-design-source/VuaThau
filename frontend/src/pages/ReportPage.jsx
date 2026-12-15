@@ -106,7 +106,7 @@ export default function ReportPage() {
     </>
   )
   const go = (chg) => {
-    const next = { from: d.from || '', to: d.to || '', group, ...chg }
+    const next = { from: cur.from || d.from || '', to: cur.to || d.to || '', group: cur.group || group, ...chg }
     setSp(Object.fromEntries(Object.entries(next).filter(([, v]) => v)))
   }
   const excel = () =>
@@ -124,7 +124,7 @@ export default function ReportPage() {
       </PageHead>
 
       <div className="card filters">
-        <DateRange label="Thời gian" className="rp-date" from={d.from || ''} to={d.to || ''} onChange={go} clearable={false} />
+        <DateRange label="Thời gian" className="rp-date" from={cur.from || d.from || ''} to={cur.to || d.to || ''} onChange={go} clearable={false} />
         <div className="chips">
           {Object.entries(GROUP).map(([k, label]) => (
             <button key={k} type="button" className={`chip ${group === k ? 'chip-on' : ''}`} onClick={() => go({ group: k })}>

@@ -149,10 +149,14 @@ func stageOf(s string) string {
 	return ""
 }
 
+// hasBankNo: chữ ở ô ngân hàng có số tài khoản (không chỉ là "gửi sau", "chưa có").
+func hasBankNo(s string) bool { return len(BankParts(s).No) >= 6 }
+
 // bankOf: ô "Số tài khoản" bot ghi dạng tự do -> "Ngân hàng · Số TK · CHỦ TK" nếu tách được, không thì giữ nguyên chữ.
+// Chữ không có số tài khoản ("gửi sau"): "" (lưu vào thì app khoá ô, CTV không tự nhập được; chữ gốc vẫn ở inbox_info).
 func bankOf(s string) string {
 	s = strings.TrimSpace(s)
-	if s == "" {
+	if !hasBankNo(s) {
 		return ""
 	}
 	lower := strings.ToLower(s)
@@ -171,6 +175,9 @@ func bankOf(s string) string {
 	owner = strings.Trim(strings.Join(strings.Fields(nonWordSpace.ReplaceAllString(owner, " ")), " "), " ")
 	if len([]rune(owner)) < 4 {
 		owner = ""
+	}
+	if owner == "" { // thiếu tên chủ: giữ chữ khách gửi, admin bổ sung sau
+		return truncate(s, 200)
 	}
 	return BankFrom(name, no, strings.ToUpper(owner))
 }
@@ -214,11 +221,23 @@ func randomHash() string {
 	return "!inbox:" + hex.EncodeToString(b) // không phải bcrypt: không đăng nhập được tới khi admin đặt mật khẩu
 }
 
-// inboxCTV: CTV của người gửi bên Messenger (đã ghép / cùng SĐT / tạo mới).
-func (s *houseService) inboxCTV(ctx context.Context, c inbox.Contact) (*model.User, error) {
+// inboxCTV: CTV của người gửi bên Messenger (đã ghép / cùng SĐT / tạo mới nếu create). at: giờ của bản ghi / tin đang đọc.
+// nil: không tạo (create tắt), hoặc người này đã tự xoá tài khoản sau giờ at (đọc lùi bản ghi cũ không tạo lại tài khoản).
+func (s *houseService) inboxCTV(ctx context.Context, c inbox.Contact, at time.Time, create bool) (*model.User, error) {
 	x := s.inbox
-	if u, err := x.users.ByInboxContact(ctx, c.ID); err == nil {
-		if u.Bank == "" { // bot ghi nhận số tài khoản sau lần đầu
+	u, err := x.users.ByInboxContact(ctx, c.ID)
+	if err == nil && u.Locked == model.LockedDeleted {
+		if !create {
+			return nil, nil
+		}
+		// tài khoản xoá trước khi Anonymize biết gỡ ghép: gỡ ở đây, tìm / tạo tài khoản khác
+		if err := x.users.ClearInboxContact(ctx, u.ID); err != nil {
+			return nil, err
+		}
+		err = repository.ErrNotFound
+	}
+	if err == nil {
+		if !hasBankNo(u.Bank) { // bot ghi nhận số tài khoản sau lần đầu
 			if b := bankOf(c.Profile["so_tai_khoan"]); b != "" {
 				_ = x.users.UpdateBank(ctx, u.ID, b)
 			}
@@ -244,6 +263,12 @@ func (s *houseService) inboxCTV(ctx context.Context, c inbox.Contact) (*model.Us
 	} else {
 		phone = ""
 	}
+	if !create {
+		return nil, nil
+	}
+	if gone, err := x.auth.DeletedSince(ctx, at, c.ID, phone); err != nil || gone {
+		return nil, err
+	}
 	login := phone
 	if login == "" {
 		login = "mess_" + strings.ReplaceAll(c.ID, "-", "")[:12]
@@ -252,7 +277,7 @@ func (s *houseService) inboxCTV(ctx context.Context, c inbox.Contact) (*model.Us
 	if name == "" {
 		name = "CTV Messenger " + login
 	}
-	u := &model.User{Username: login, Name: name, Role: model.RoleCTV, PasswordHash: randomHash(),
+	u = &model.User{Username: login, Name: name, Role: model.RoleCTV, PasswordHash: randomHash(),
 		Bank: bankOf(c.Profile["so_tai_khoan"])}
 	if err := x.auth.CreateUser(ctx, u); err != nil {
 		return nil, fmt.Errorf("tạo CTV từ Messenger: %w", err)
@@ -269,14 +294,26 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 	x := s.inbox
 	if len(l.Images) == 0 {
 		// góp ý 23/11/2026: CTV có nhật ký trên Messenger mà chưa gửi được ảnh vẫn phải có trên web
-		_, err := s.inboxCTV(ctx, l.Contact)
+		// (trừ người đã tự xoá tài khoản)
+		if u, err := x.users.ByInboxContact(ctx, l.Contact.ID); err == nil && u.Locked == model.LockedDeleted {
+			return false, false, nil
+		}
+		_, err := s.inboxCTV(ctx, l.Contact, l.UpdatedAt, true)
 		return false, false, err
 	}
-	ctv, err := s.inboxCTV(ctx, l.Contact)
+	known, err := s.houses.HasExt(ctx, l.ID) // đã có hồ sơ: chỉ cập nhật, không tạo thêm tài khoản
 	if err != nil {
 		return false, false, err
 	}
-	hid, created, err := s.houses.CreateInbox(ctx, ctv.ID, l.ID, l.CreatedAt)
+	ctv, err := s.inboxCTV(ctx, l.Contact, l.UpdatedAt, !known)
+	if err != nil || (ctv == nil && !known) {
+		return false, false, err
+	}
+	ctvID := int64(0)
+	if ctv != nil {
+		ctvID = ctv.ID
+	}
+	hid, created, err := s.houses.CreateInbox(ctx, ctvID, l.ID, l.CreatedAt)
 	if err != nil {
 		return false, false, err
 	}
@@ -284,8 +321,12 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 	if err != nil {
 		return false, false, err
 	}
+	have := 0                          // ảnh hồ sơ nháp đã nhận ở lượt trước
 	if h.Status == model.StatusDraft { // lượt trước lỗi giữa chừng (vd 1 ảnh chưa tải được): làm tiếp như hồ sơ mới
 		created = true
+		if have, err = s.photos.Count(ctx, hid); err != nil {
+			return false, false, err
+		}
 	}
 	newVideos := 0
 	if len(l.Videos) > 0 { // video kéo về ở mọi trạng thái; hồ sơ đang chờ duyệt có thêm video thì tính lại tiền (thưởng video)
@@ -307,13 +348,16 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 		}
 	}
 	if len(todo) == 0 { // ảnh đã nhập ở lượt trước (đọc lùi) hoặc ở hồ sơ chờ phân loại
+		if created && have > 0 { // lượt trước nhận đủ ảnh mà chưa gửi duyệt được: gửi duyệt nốt
+			return s.finishInbox(ctx, l, hid, have, addr, lat, lng)
+		}
 		if created {
 			if err := s.houses.Delete(ctx, hid); err != nil {
 				return false, false, err
 			}
 			for _, im := range l.Images {
 				if xid := seen[im.Key]; xid > 0 && xid != hid {
-					s.betterAddress(ctx, xid, ctv.ID, addr)
+					s.betterAddress(ctx, xid, h.CTVID, addr)
 					break
 				}
 			}
@@ -339,7 +383,7 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 		return false, false, err
 	}
 	owner := hid
-	if created && ok == 0 { // hồ sơ sắp xoá: ghi ảnh theo hồ sơ đã có ảnh đó
+	if created && ok+have == 0 { // hồ sơ sắp xoá: ghi ảnh theo hồ sơ đã có ảnh đó
 		owner = 0
 		if xid, err := s.photos.HouseOfSHA(ctx, shaOf(files[0].Data)); err == nil && xid != hid {
 			owner = xid
@@ -353,32 +397,20 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 			return false, false, err
 		}
 	}
-	sys := &model.User{}
 	if created {
-		if ok == 0 { // không ảnh nào nhận được (đều đã nộp ở hồ sơ khác)
+		if ok+have == 0 { // không ảnh nào nhận được (đều đã nộp ở hồ sơ khác)
 			_ = s.houses.Delete(ctx, hid)
 			// chatbot hay ghi 2 hồ sơ cho cùng 1 bộ ảnh; bản sau có khi ghi địa chỉ chi tiết hơn: chép sang hồ sơ đã nhận
 			if len(files) > 0 {
 				if xid, err := s.photos.HouseOfSHA(ctx, shaOf(files[0].Data)); err == nil && xid > 0 && xid != hid {
-					s.betterAddress(ctx, xid, ctv.ID, addr)
+					s.betterAddress(ctx, xid, h.CTVID, addr)
 				}
 			}
 			return false, false, nil
 		}
-		f := CleanFields(model.HouseFields{Address: addr, ContractorName: l.Fields["nha_thau"],
-			ContractorPhone: firstPhone(l.Fields["sdt_nha_thau"]), Stage: stageOf(l.Fields["tien_do"])})
-		if err := s.houses.UpdateFields(ctx, hid, f); err != nil {
-			return false, false, err
-		}
-		note := "Fanpage Messenger, " + strconv.Itoa(ok) + " ảnh"
-		if t := l.Fields["loai_cong_trinh"]; t != "" {
-			note += ", " + t
-		}
-		if t := l.Fields["tien_do"]; t != "" {
-			note += ", tiến độ: " + t
-		}
-		s.note(ctx, sys, ActInbox, hid, truncate(note, MaxReasonLen))
-	} else if ok == 0 {
+		return s.finishInbox(ctx, l, hid, ok+have, addr, lat, lng)
+	}
+	if ok == 0 {
 		if newVideos > 0 && h.Status == model.StatusPending {
 			if err := s.repriceInbox(ctx, h, 0); err != nil {
 				return false, false, err
@@ -386,14 +418,30 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 		}
 		return false, false, nil // không có ảnh mới
 	}
-	if !created { // hồ sơ đang chờ duyệt có thêm ảnh: cập nhật số tiền theo ảnh đạt, giữ trạng thái
-		if h.Status == model.StatusPending {
-			if err := s.repriceInbox(ctx, h, ok); err != nil {
-				return false, false, err
-			}
+	if h.Status == model.StatusPending { // hồ sơ đang chờ duyệt có thêm ảnh: cập nhật số tiền theo ảnh đạt, giữ trạng thái
+		if err := s.repriceInbox(ctx, h, ok); err != nil {
+			return false, false, err
 		}
-		return false, false, nil
 	}
+	return false, false, nil
+}
+
+// finishInbox: hồ sơ nháp từ bản ghi chatbot đã nhận n ảnh: điền thông tin bot ghi rồi gửi duyệt. Lỗi ở đây thì hồ sơ
+// còn nháp kèm ảnh, lượt sau syncOne gọi lại.
+func (s *houseService) finishInbox(ctx context.Context, l inbox.Log, hid int64, n int, addr string, lat, lng *float64) (added, rejected bool, err error) {
+	f := CleanFields(model.HouseFields{Address: addr, ContractorName: l.Fields["nha_thau"],
+		ContractorPhone: firstPhone(l.Fields["sdt_nha_thau"]), Stage: stageOf(l.Fields["tien_do"])})
+	if err := s.houses.UpdateFields(ctx, hid, f); err != nil {
+		return false, false, err
+	}
+	note := "Fanpage Messenger, " + strconv.Itoa(n) + " ảnh"
+	if t := l.Fields["loai_cong_trinh"]; t != "" {
+		note += ", " + t
+	}
+	if t := l.Fields["tien_do"]; t != "" {
+		note += ", tiến độ: " + t
+	}
+	s.note(ctx, &model.User{}, ActInbox, hid, truncate(note, MaxReasonLen))
 	rejected, err = s.submitInbox(ctx, hid, lat, lng, "")
 	return err == nil, rejected, err
 }
@@ -497,28 +545,15 @@ func (s *houseService) betterAddress(ctx context.Context, xid, ctvID int64, addr
 
 // repriceInbox: hồ sơ Messenger đang chờ duyệt vừa có thêm ảnh: tính lại tiền theo số ảnh đạt, ghi lịch sử.
 func (s *houseService) repriceInbox(ctx context.Context, h *model.House, added int) error {
-	ps, err := s.photos.ListByHouse(ctx, h.ID)
+	old, amount, err := s.repriceNow(ctx, h.ID)
 	if err != nil {
 		return err
-	}
-	st, err := s.priceSettings(ctx, h) // giá lúc gửi duyệt
-	if err != nil {
-		return err
-	}
-	amount, err := s.priceOf(ctx, st, h.ID, FillProblems(ps, s.now()), h.EffScope())
-	if err != nil {
-		return err
-	}
-	if amount != h.Amount {
-		if err := s.houses.SetAmount(ctx, h.ID, amount); err != nil {
-			return err
-		}
 	}
 	what := fmt.Sprintf("thêm %d ảnh", added)
 	if added == 0 {
 		what = "thêm video"
 	}
-	s.note(ctx, &model.User{}, ActInbox, h.ID, fmt.Sprintf("Messenger: %s, tiền %s → %s", what, Money(h.Amount), Money(amount)))
+	s.note(ctx, &model.User{}, ActInbox, h.ID, fmt.Sprintf("Messenger: %s, tiền %s → %s", what, Money(old), Money(amount)))
 	return nil
 }
 
@@ -733,8 +768,10 @@ func (s *houseService) refreshContacts(ctx context.Context) error {
 				}
 			}
 		}
-		if u.Bank == "" {
-			if b := bankOf(ci.Fields["so_tai_khoan"]); b != "" {
+		// chưa có, hoặc chữ bot ghi không phải số tài khoản ("gửi sau", lưu từ trước): thay / gỡ để CTV tự nhập được trong app
+		botBank := ci.Fields["so_tai_khoan"]
+		if u.Bank == "" || (!hasBankNo(u.Bank) && u.Bank == truncate(botBank, 200)) {
+			if b := bankOf(botBank); b != u.Bank {
 				if err := x.users.UpdateBank(ctx, u.ID, b); err != nil {
 					return err
 				}
@@ -780,19 +817,12 @@ func (s *houseService) pruneInbox(ctx context.Context, h *model.House, files []U
 	if ps, err = s.photos.ListByHouse(ctx, h.ID); err != nil {
 		return n, err
 	}
-	st, err := s.priceSettings(ctx, h) // giá lúc gửi duyệt
+	old, amount, err := s.repriceNow(ctx, h.ID)
 	if err != nil {
-		return n, err
-	}
-	amount, err := s.priceOf(ctx, st, h.ID, FillProblems(ps, s.now()), h.EffScope())
-	if err != nil {
-		return n, err
-	}
-	if err := s.houses.SetAmount(ctx, h.ID, amount); err != nil {
 		return n, err
 	}
 	s.note(ctx, &model.User{}, ActInbox, h.ID, fmt.Sprintf("Messenger: gỡ %d ảnh không thuộc bản ghi chatbot (ảnh lẻ gom nhầm), còn %d ảnh, tiền %s → %s",
-		n, len(ps), Money(h.Amount), Money(amount)))
+		n, len(ps), Money(old), Money(amount)))
 	log.Printf("Messenger: hồ sơ #%d gỡ %d ảnh lẻ", h.ID, n)
 	return n, nil
 }
@@ -832,7 +862,7 @@ func (s *houseService) inboxCTVsOnce(ctx context.Context) error {
 		for _, l := range logs {
 			if len(l.Images) == 0 {
 				if _, err := x.users.ByInboxContact(ctx, l.Contact.ID); errors.Is(err, repository.ErrNotFound) {
-					if _, err := s.inboxCTV(ctx, l.Contact); err != nil {
+					if _, err := s.inboxCTV(ctx, l.Contact, l.UpdatedAt, true); err != nil {
 						return err
 					}
 					n++

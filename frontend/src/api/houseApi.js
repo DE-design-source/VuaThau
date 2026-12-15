@@ -15,9 +15,15 @@ const houseApi = {
   /** Admin: đưa về chờ duyệt -> { message } */
   undo: (id) => axiosClient.post(`/houses/${id}/undo`),
 
-  /** Admin: sửa thông tin công trình -> { message } */
-  updateInfo: (id, { address, floors, stage, contractor_name, contractor_phone }) =>
-    axiosClient.put(`/houses/${id}/info`, { address, floors, stage, contractor_name, contractor_phone }),
+  /** Admin: sửa thông tin công trình; changes: CHỈ các ô đã đổi -> { message }.
+   *  Máy chủ ghi đủ 5 ô (ô không gửi thành trống), nên đọc giá trị thật đang lưu rồi ghép ô đã đổi vào: ô không sửa
+   *  không bao giờ bị ghi đè bằng chữ đã che ("Ẩn thông tin") hay giá trị cũ trên màn hình. */
+  updateInfo: async (id, changes) => {
+    const h = (await axiosClient.get(`/houses/${id}`, { raw: true }))?.data?.house
+    if (!h) throw new Error('Chưa đọc được hồ sơ, thử lại nhé.')
+    const { address, floors, stage, contractor_name, contractor_phone } = { ...h, ...changes }
+    return axiosClient.put(`/houses/${id}/info`, { address, floors, stage, contractor_name, contractor_phone })
+  },
 
   /** Admin + kế toán: sửa tiền hồ sơ đã duyệt -> { message } */
   setAmount: (id, { amount, reason }) => axiosClient.put(`/houses/${id}/amount`, { amount, reason }),

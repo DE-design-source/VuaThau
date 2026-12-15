@@ -20,14 +20,16 @@ const HOME_PIN =
   '<path d="M9.5 15.6 16 9.8l6.5 5.8M11.6 14v6.6h8.8V14" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>'
 
 /** getMap(): bản đồ Leaflet; points: [{lat, lng, last_at?}]; staleDays: quá bấy nhiêu ngày là cần cập nhật.
+ *  initial: vị trí đang chọn lúc rời trang (bấm Lùi về). onPlaceOff(): vừa bỏ vị trí có được từ ô tìm.
  *  onPlace({ name, lat, lng, radius } | null): vị trí đang chọn (trang lọc danh sách công trình quanh vị trí). */
-export default function MapSearch({ getMap, points, staleDays, handle, onPlace }) {
+export default function MapSearch({ getMap, points, staleDays, handle, onPlace, onPlaceOff, initial }) {
   const [q, setQ] = useState('')
   const [res, setRes] = useState(null) // null: chưa tìm; { sites, places }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [place, setPlace] = useState(null) // {name, lat, lng}
-  const [radius, setRadius] = useState(1000)
+  const [place, setPlace] = useState(initial || null) // {name, lat, lng, picked: chấm tay trên bản đồ}
+  const [radius, setRadius] = useState(initial?.radius || 1000)
+  const [map, setMap] = useState(null) // có sau khi SiteMap tạo xong bản đồ
   const layer = useRef(null)
 
   // Vẽ vòng tìm + phóng tới
@@ -49,13 +51,12 @@ export default function MapSearch({ getMap, points, staleDays, handle, onPlace }
       .addTo(g)
     layer.current = g
     m.fitBounds(c.getBounds(), { padding: [24, 24] })
-  }, [place, radius, getMap])
+  }, [place, radius, getMap, map])
 
   useEffect(() => () => layer.current?.remove(), [])
 
   // Chuột phải / giữ lâu trên bản đồ: "Đặt làm công trình khách" tại điểm đó. Bản đồ tạo sau ô này (effect của SiteMap
   // chạy sau effect con) nên chờ tới khi getMap() có.
-  const [map, setMap] = useState(null)
   useEffect(() => {
     if (map) return
     const t = setInterval(() => {
@@ -71,7 +72,7 @@ export default function MapSearch({ getMap, points, staleDays, handle, onPlace }
       const name = `Điểm chấm trên bản đồ (${lat.toFixed(5)}, ${lng.toFixed(5)})`
       setRes(null)
       setErr('')
-      setPlace({ name, lat, lng })
+      setPlace({ name, lat, lng, picked: true })
       try {
         const d = (await mapApi.searchPlace(`${lat.toFixed(6)}, ${lng.toFixed(6)}`))?.data || {}
         const p = d.places?.[0]
@@ -109,6 +110,7 @@ export default function MapSearch({ getMap, points, staleDays, handle, onPlace }
   }, [place, radius])
 
   const clear = () => {
+    if (place && !place.picked) onPlaceOff?.()
     setPlace(null)
     setRes(null)
     setErr('')

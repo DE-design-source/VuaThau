@@ -18,6 +18,8 @@ const ROLES = [
   { key: 'staff', title: 'Quản lý', sub: 'Admin, kế toán, sale, thẩm định viên', icon: 'staff' },
 ]
 
+/** Trang đang mở lúc bị chuyển sang đăng nhập, kèm cả bộ lọc (?status=...&page=...). */
+const backUrl = (from) => (from?.pathname ? from.pathname + (from.search || '') + (from.hash || '') : '')
 const onlyDigits = (s) => s.replace(/\D/g, '')
 
 export default function LoginPage() {
@@ -43,7 +45,7 @@ export default function LoginPage() {
       .catch(() => {})
   }, [])
 
-  if (isAuthenticated) return <Navigate to={location.state?.from?.pathname || '/'} replace />
+  if (isAuthenticated) return <Navigate to={backUrl(location.state?.from) || '/'} replace />
 
   const pick = (k) => {
     setRole(k)
@@ -66,7 +68,7 @@ export default function LoginPage() {
     if (!form.login.trim() || !form.password) return
     try {
       const r = await login({ login: form.login.trim(), password: form.password })
-      navigate(location.state?.from?.pathname || STAFF_HOME[r.user?.role] || '/', { replace: true })
+      navigate(backUrl(location.state?.from) || STAFF_HOME[r.user?.role] || '/', { replace: true })
     } catch {
       // câu báo nằm trong auth.error
     }

@@ -73,6 +73,8 @@ type UserRepository interface {
 	GetByID(ctx context.Context, id int64) (*model.User, error)
 	ByInboxContact(ctx context.Context, contact string) (*model.User, error)
 	SetInboxContact(ctx context.Context, id int64, contact string) error
+	// ClearInboxContact: gỡ ghép Messenger khỏi tài khoản đã xoá
+	ClearInboxContact(ctx context.Context, id int64) error
 
 	UpdateBank(ctx context.Context, id int64, bank string) error
 	// UpdatePassword đổi mật khẩu và tăng token_version (token cũ hết hiệu lực).
@@ -172,6 +174,10 @@ func (r *userRepository) ByInboxContact(ctx context.Context, contact string) (*m
 	return scanUser(r.db.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE inbox_contact = $1`, contact))
 }
 
+func (r *userRepository) ClearInboxContact(ctx context.Context, id int64) error {
+	return r.exec(ctx, `UPDATE users SET inbox_contact = NULL WHERE id = $1`, id)
+}
+
 func (r *userRepository) SetInboxContact(ctx context.Context, id int64, contact string) error {
 	_, err := r.db.Exec(ctx, `UPDATE users SET inbox_contact = $2 WHERE id = $1`, id, contact)
 	if pgErrCode(err) == pgUniqueViolation {
@@ -222,16 +228,19 @@ func (r *userRepository) SetLocked(ctx context.Context, id int64, locked int) er
 
 func (r *userRepository) Anonymize(ctx context.Context, id int64, hash string) error {
 	// ghi dấu SĐT đã xoá (deleted_phones, migration 028) trước khi đổi tên đăng nhập: đồng bộ Lark không tạo lại
+	// CTV ghép Messenger: gỡ ghép để hồ sơ gửi sau này không vào tài khoản đã xoá, ghi dấu cả mã khách để đọc lùi
+	// bản ghi cũ không tạo lại tài khoản (DeletedSince)
 	// nhà thầu: bỏ SĐT phụ (công trình CTV ghi số đó không còn hiện cho tài khoản đã xoá)
 	return r.exec(ctx, `
 		WITH mark AS (
-			INSERT INTO deleted_phones (phone_hash) SELECT encode(sha256(convert_to(username, 'UTF8')), 'hex') FROM users WHERE id = $1
+			INSERT INTO deleted_phones (phone_hash) SELECT encode(sha256(convert_to(k, 'UTF8')), 'hex')
+			FROM users, unnest(ARRAY[username, inbox_contact]) k WHERE id = $1 AND k IS NOT NULL
 			ON CONFLICT (phone_hash) DO UPDATE SET deleted_at = NOW()
 		), alt AS (
 			UPDATE nt_profiles SET alt_phones = '{}' WHERE user_id = $1
 		)
 		UPDATE users SET name = CASE WHEN role = 'nhathau' THEN $6 ELSE $2 END, username = $3, email = NULL, google_sub = NULL,
-			bank = '', password_hash = $4, locked = $5, token_version = token_version + 1
+			bank = '', inbox_contact = NULL, password_hash = $4, locked = $5, token_version = token_version + 1
 		WHERE id = $1`,
 		id, fmt.Sprintf("CTV đã xoá #%d", id), fmt.Sprintf("xoa-%d", id), hash, model.LockedDeleted, fmt.Sprintf("Nhà thầu đã xoá #%d", id))
 }
@@ -298,7 +307,7 @@ func (r *userRepository) addrRegions(ctx context.Context) ([]int64, []string, er
 }
 
 func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offset int) ([]CTVRow, int, error) {
-	where := `($1 = '' OR c.name ILIKE '%' || $1 || '%' OR c.email ILIKE '%' || $1 || '%' OR c.note ILIKE '%' || $1 || '%' OR c.addr ILIKE '%' || $1 || '%'
+	where := `($1 = '' OR ` + foldSQL(`c.name || E'\n' || c.email || E'\n' || c.note || E'\n' || c.addr`) + ` LIKE '%' || $1 || '%'
 		OR c.username LIKE '%' || $2 || '%' OR regexp_replace(c.inbox_tel, '[\s.-]', '', 'g') LIKE '%' || $2 || '%')
 		AND ($3 = '' OR c.reg = $3 OR ($3 = '-' AND c.reg = ''))
 		AND ($4 = '' OR c.kind = $4)
@@ -314,7 +323,7 @@ func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offse
 	if err != nil {
 		return nil, 0, err
 	}
-	args := []any{q, digits, f.Region, f.Kind, f.Bank, f.Status, f.From, f.To, ids, codes}
+	args := []any{likeEsc(foldVN(q)), likeEsc(digits), f.Region, f.Kind, f.Bank, f.Status, f.From, f.To, ids, codes}
 	var found int
 	if err := r.db.QueryRow(ctx, ctvCTE(9)+`SELECT COUNT(*) FROM c WHERE `+where, args...).Scan(&found); err != nil {
 		return nil, 0, err

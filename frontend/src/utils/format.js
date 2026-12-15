@@ -44,8 +44,9 @@ export const vnTime = (s) => {
 
 /** "20.000", "-20 000đ" -> 20000 / -20000 (API nhận tiền là số nguyên). Không đọc được: NaN. */
 export const parseMoney = (s) => {
-  const t = String(s ?? '').replace(/[\s.,đ]/gi, '')
-  return /^-?\d+$/.test(t) ? Number(t) : NaN
+  const t = String(s ?? '').trim().replace(/\s*(đồng|đ)$/i, '')
+  // số liền ("20000") hoặc tách đúng từng nhóm 3 số ("20.000", "20,000", "20 000"). "20k", "20.5" là sai, không đoán
+  return /^-?(\d+|\d{1,3}([.,\s]\d{3})+)$/.test(t) ? Number(t.replace(/[.,\s]/g, '')) : NaN
 }
 
 export const initials =(name = '?') => {
@@ -68,7 +69,8 @@ export const REASONS = {
   tu_choi: ['Không phải công trình đang xây', 'Trùng nhà đã nộp', 'Ảnh chụp lại màn hình'],
 }
 
-export const today = () => new Date().toISOString().slice(0, 10)
+/** Hôm nay theo giờ Việt Nam, dạng YYYY-MM-DD */
+export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
 /** Link Google Maps của 1 toạ độ: mở được trên máy tính, iPhone, Android (mở app Google Maps nếu có). Không cần key. */
 export const gmapUrl = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`

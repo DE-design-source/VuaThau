@@ -122,7 +122,7 @@ type NTRepository interface {
 	// AltPhoneOwner: nhà thầu đang dùng phone làm SĐT phụ (0: chưa ai)
 	AltPhoneOwner(ctx context.Context, phone string) (int64, error)
 	// Explore: nhật ký gần đây của mọi nhà thầu đang hoạt động (màn Khám phá), mới trước
-	Explore(ctx context.Context, since time.Time, limit int) ([]NTExploreRow, error)
+	Explore(ctx context.Context, f NTExploreFilter) ([]NTExploreRow, error)
 	// ProjectPhotos: ảnh dự án (không thuộc nhật ký), ảnh bìa trước
 	ProjectPhotos(ctx context.Context, projectID int64) ([]NTMedia, error)
 	// Log: 1 nhật ký kèm ảnh / video (báo cáo gửi chủ nhà)
@@ -481,6 +481,16 @@ func (r *ntRepository) SaveBranding(ctx context.Context, uid int64, brand, logoS
 	return err
 }
 
+// NTExploreFilter: lọc trong SQL trước khi lấy Limit nhật ký mới nhất (lọc sau thì nhật ký nơi khác chiếm hết chỗ).
+type NTExploreFilter struct {
+	Since    time.Time
+	Limit    int
+	Verified bool
+	Role     string   // "tong thau", "thau phu", "to doi" (không dấu) trong loại hình / vai trò; rỗng: mọi vai trò
+	Lat, Lng *float64 // nil: không lọc vị trí
+	Deg      float64  // nửa cạnh ô vuông quanh Lat, Lng (độ)
+}
+
 // NTExploreRow: 1 nhật ký trên màn Khám phá (nhà thầu + dự án + loại hình / vai trò từ form đăng ký nếu có).
 type NTExploreRow struct {
 	LogID    int64
@@ -488,31 +498,36 @@ type NTExploreRow struct {
 	Project  string
 	Address  string
 	Lat, Lng *float64
-	Note     string
-	TakenAt  time.Time
-	Company  string
-	Name     string
-	Phone    string
-	Kind     string // Công ty / Tổ đội / Cá nhân
-	Role     string // Tổng thầu / Thầu phụ ...
-	Staff    string
-	Verified bool
-	Photos   []int64
+
+	ProjectID int64
+	Note      string
+	TakenAt   time.Time
+	Company   string
+	Name      string
+	Phone     string
+	Kind      string // Công ty / Tổ đội / Cá nhân
+	Role      string // Tổng thầu / Thầu phụ ...
+	Staff     string
+	Verified  bool
+	Photos    []int64
 }
 
-func (r *ntRepository) Explore(ctx context.Context, since time.Time, limit int) ([]NTExploreRow, error) {
+func (r *ntRepository) Explore(ctx context.Context, f NTExploreFilter) ([]NTExploreRow, error) {
 	rows, err := r.db.Query(ctx, `SELECT l.id, u.id, p.name, p.address, COALESCE(l.lat, p.lat), COALESCE(l.lng, p.lng), l.note, l.taken_at,
 			COALESCE(pf.company, ''), u.name, u.username, COALESCE(pf.verified, false),
 			COALESCE(c.kind, ''), COALESCE(c.role, ''), COALESCE(c.staff, ''),
-			ARRAY(SELECT m.id FROM nt_media m WHERE m.log_id = l.id AND m.kind = 'photo' ORDER BY m.id)
+			ARRAY(SELECT m.id FROM nt_media m WHERE m.log_id = l.id AND m.kind = 'photo' ORDER BY m.id), p.id
 		FROM nt_logs l
 		JOIN nt_projects p ON p.id = l.project_id AND p.deleted_at IS NULL
 		JOIN users u ON u.id = p.user_id AND u.role = 'nhathau' AND u.locked = 0
 		LEFT JOIN nt_profiles pf ON pf.user_id = u.id
 		LEFT JOIN LATERAL (SELECT kind, role, staff FROM contractors c
 			WHERE regexp_replace(c.phone, '\D', '', 'g') IN (u.username, '84' || substr(u.username, 2)) ORDER BY c.updated_at DESC LIMIT 1) c ON true
-		WHERE l.taken_at >= $1
-		ORDER BY l.taken_at DESC LIMIT $2`, since, limit)
+		WHERE l.taken_at >= $1 AND (NOT $3 OR COALESCE(pf.verified, false))
+			AND ($4::float8 IS NULL OR (COALESCE(l.lat, p.lat) BETWEEN $4 - $6::float8 AND $4 + $6
+				AND COALESCE(l.lng, p.lng) BETWEEN $5::float8 - $6 AND $5 + $6))
+			AND ($7 = '' OR ` + foldSQL(`COALESCE(c.kind, '') || ' ' || COALESCE(c.role, '')`) + ` LIKE '%' || $7 || '%')
+		ORDER BY l.taken_at DESC LIMIT $2`, f.Since, f.Limit, f.Verified, f.Lat, f.Lng, f.Deg, f.Role)
 	if err != nil {
 		return nil, err
 	}
@@ -521,7 +536,7 @@ func (r *ntRepository) Explore(ctx context.Context, since time.Time, limit int) 
 	for rows.Next() {
 		var x NTExploreRow
 		if err := rows.Scan(&x.LogID, &x.UserID, &x.Project, &x.Address, &x.Lat, &x.Lng, &x.Note, &x.TakenAt, &x.Company, &x.Name, &x.Phone,
-			&x.Verified, &x.Kind, &x.Role, &x.Staff, &x.Photos); err != nil {
+			&x.Verified, &x.Kind, &x.Role, &x.Staff, &x.Photos, &x.ProjectID); err != nil {
 			return nil, err
 		}
 		out = append(out, x)

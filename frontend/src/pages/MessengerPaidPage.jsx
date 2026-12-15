@@ -118,7 +118,7 @@ function MessengerPaid() {
       >
         <Select label="Loại tin" value={dr.level} options={MIN} onChange={(level) => setDr({ level })} />
         <Select label="Người nhắn" value={dr.who} options={WHO} onChange={(who) => setDr({ who })} />
-        <DateRange label="Từ ngày" all="90 ngày qua" from={dr.from} to="" onChange={({ from }) => setDr({ from })} />
+        <DateRange label="Từ ngày" all="90 ngày qua" single from={dr.from} onChange={({ from }) => setDr({ from })} />
       </Filters>
       {rows.slice(0, n).map((r, i) => (
         <div key={`${r.ctv_id}-${r.phone}-${i}`} className="card stack mp-card">

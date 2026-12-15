@@ -10,6 +10,7 @@ import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import useCfg from '@/hooks/useCfg'
 import ctvApi from '@/api/ctvApi'
+import { toast } from '@/services/toast'
 import { Button, DateRange, Empty, Filters, Icon, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
 import { bankParts, money, vnDate } from '@/utils/format'
 
@@ -39,7 +40,14 @@ function AddCtv({ reload, onClose }) {
         <p className="muted">Gửi nội dung dưới cho CTV qua Zalo / tin nhắn:</p>
         <textarea className="input mono" rows={5} readOnly value={text} onFocus={(e) => e.target.select()} />
         <div className="row-wrap">
-          <Button onClick={() => navigator.clipboard?.writeText(text)}>
+          <Button
+            onClick={() =>
+              (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(
+                () => toast('Đã chép nội dung, dán vào Zalo / tin nhắn để gửi CTV.'),
+                () => toast('Trình duyệt không cho chép. Bấm vào khung chữ rồi nhấn Ctrl + C.'),
+              )
+            }
+          >
             <Icon name="check" size={16} /> Chép nội dung
           </Button>
           <Link className="btn btn-secondary" to={`/ctvs/${done.id}`}>

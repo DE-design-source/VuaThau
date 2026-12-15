@@ -136,12 +136,8 @@ func (s *NTService) PublicPortfolio(ctx context.Context, code, viewer string) (*
 		return nil, err
 	}
 	for _, p := range ps {
-		end := s.now()
-		if p.FinishedOn != nil {
-			end = *p.FinishedOn
-		}
 		x := NTPublicProject{Name: p.Name, Address: p.Address, Kind: p.Kind, Status: p.Status, Progress: p.Progress,
-			Days: max(1, int(end.Sub(p.StartedOn).Hours()/24)+1), Logs: p.Logs, Photos: p.Photos, Finished: p.FinishedOn, CoverURL: p.CoverURL}
+			Days: ntDays(&p, s.now()), Logs: p.Logs, Photos: p.Photos, Finished: p.FinishedOn, CoverURL: p.CoverURL}
 		if p.Status == NTStatusDone {
 			x.Progress = 100
 		}
@@ -291,16 +287,24 @@ type NTExploreQuery struct {
 const exploreNearKm = 10
 
 func (s *NTService) Explore(ctx context.Context, u *model.User, in NTExploreQuery) ([]NTExploreItem, error) {
-	rows, err := s.repo.Explore(ctx, time.Now().AddDate(0, 0, -60), 400)
+	near := in.Lat != nil && in.Lng != nil
+	if in.Filter == "near" && !near {
+		return []NTExploreItem{}, nil
+	}
+	f := repository.NTExploreFilter{Since: time.Now().AddDate(0, 0, -60), Limit: 400, Verified: in.Filter == "verified"}
+	if in.Filter == "near" { // lọc sơ bằng ô vuông trong SQL, lọc đúng bán kính bên dưới
+		f.Lat, f.Lng, f.Deg = in.Lat, in.Lng, exploreNearKm/100.0
+	}
+	f.Role = map[string]string{"tong_thau": "tong thau", "thau_phu": "thau phu", "to_doi": "to doi"}[in.Filter]
+	rows, err := s.repo.Explore(ctx, f)
 	if err != nil {
 		return nil, err
 	}
 	q := model.FoldName(strings.TrimSpace(in.Q))
 	out := []NTExploreItem{}
-	seen := map[string]bool{} // mỗi dự án chỉ hiện nhật ký mới nhất
+	seen := map[int64]bool{} // mỗi dự án chỉ hiện nhật ký mới nhất
 	for _, r := range rows {
-		key := fmt.Sprintf("%d|%s", r.UserID, r.Project)
-		if seen[key] {
+		if seen[r.ProjectID] {
 			continue
 		}
 		company := r.Company
@@ -308,7 +312,7 @@ func (s *NTService) Explore(ctx context.Context, u *model.User, in NTExploreQuer
 			company = r.Name
 		}
 		var dist *float64
-		if in.Lat != nil && in.Lng != nil && r.Lat != nil && r.Lng != nil {
+		if near && r.Lat != nil && r.Lng != nil {
 			d := haversineKm(*in.Lat, *in.Lng, *r.Lat, *r.Lng)
 			dist = &d
 		}
@@ -338,7 +342,7 @@ func (s *NTService) Explore(ctx context.Context, u *model.User, in NTExploreQuer
 		if q != "" && !strings.Contains(model.FoldName(company+" "+r.Project+" "+r.Address+" "+r.Note), q) {
 			continue
 		}
-		seen[key] = true
+		seen[r.ProjectID] = true
 		code := fmt.Sprintf("%d-%s", r.UserID, s.portfolioSig(r.UserID))
 		photos := []string{}
 		for i, id := range r.Photos {

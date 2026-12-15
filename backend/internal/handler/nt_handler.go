@@ -81,13 +81,13 @@ func (h *NTHandler) Project(w http.ResponseWriter, r *http.Request) {
 	ok(w, res)
 }
 
-// UpdateProject handles PUT /api/v1/nt/projects/{id}
+// UpdateProject handles PUT /api/v1/nt/projects/{id}: trường không gửi = giữ nguyên (service.NTProjectPatch)
 func (h *NTHandler) UpdateProject(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")
 	if !valid {
 		return
 	}
-	var in service.NTProjectInput
+	var in service.NTProjectPatch
 	if !bodyOr400(w, r, &in) {
 		return
 	}

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import publicApi from '@/api/publicApi'
-import { Icon, PageHead, PageState } from '@/components/ui'
+import { BackLink, Icon, PageHead, PageState } from '@/components/ui'
 import { agoLabel, gmapUrl, hsId, vnDate } from '@/utils/format'
 
 function Fact({ label, children }) {
@@ -25,9 +25,9 @@ export default function PublicProjectPage() {
   return (
     <section className="stack">
       <PageHead title={p.address || `Công trình ${hsId(p.id)}`} sub={[p.province_name, p.stage, `chụp ${agoLabel(p.at).toLowerCase()}`].filter(Boolean).join(' · ')}>
-        <Link className="btn btn-secondary" to="/ban-do">
+        <BackLink className="btn btn-secondary" to="/ban-do">
           <Icon name="left" size={16} /> Bản đồ
-        </Link>
+        </BackLink>
       </PageHead>
       <div className="card stack">
         <h2>Ảnh công trình ({ps.length})</h2>

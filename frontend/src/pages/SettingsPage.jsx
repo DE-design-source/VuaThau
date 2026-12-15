@@ -55,17 +55,20 @@ export default function SettingsPage() {
 function Form({ vals, reload }) {
   const [act, busy] = useAct(reload)
   const [f, setF] = useState(() => Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, String(v ?? '')])))
+  const [bad, setBad] = useState({}) // ô sai -> câu báo
   const n = Number(f.min_photos) || vals.min_photos
+  // [khoá, nhãn, ghi chú, nhỏ nhất, lớn nhất]: khớp giới hạn máy chủ kiểm
   const fields = [
-    ['min_photos', 'Số ảnh đạt tối thiểu của 1 hồ sơ', '1 đến 20'],
-    ['price_min', `Tiền 1 hồ sơ đủ ${n} ảnh đạt`, 'đồng'],
-    ['price_more', `Tiền 1 hồ sơ từ ${n + 1} ảnh đạt`, 'đồng'],
-    ['video_bonus', 'Thưởng hồ sơ có video công trình', 'đồng, cộng thêm khi hồ sơ có ít nhất 1 video và đủ ảnh để được trả tiền'],
-    ['price_out', 'Tiền tối đa hồ sơ chỉ chụp bên ngoài', 'đồng. Admin chọn "Chỉ chụp ngoài" / "Trong + ngoài" khi duyệt; hồ sơ Messenger mặc định chỉ ngoài'],
-    ['pay_min', 'Số hồ sơ đã duyệt để được thanh toán', '1 đến 100'],
-    ['dup_days', 'Chặn chụp trùng: số ngày 1 công trình chỉ nhận 1 hồ sơ', '1 đến 365 ngày'],
-    ['dup_radius_m', 'Chặn chụp trùng: bán kính coi là cùng công trình', '10 đến 1000 mét. Trong bán kính này AI so ảnh để xác nhận'],
+    ['min_photos', 'Số ảnh đạt tối thiểu của 1 hồ sơ', '1 đến 20', 1, 20],
+    ['price_min', `Tiền 1 hồ sơ đủ ${n} ảnh đạt`, 'đồng', 0, 10_000_000],
+    ['price_more', `Tiền 1 hồ sơ từ ${n + 1} ảnh đạt`, 'đồng', 0, 10_000_000],
+    ['video_bonus', 'Thưởng hồ sơ có video công trình', 'đồng, cộng thêm khi hồ sơ có ít nhất 1 video và đủ ảnh để được trả tiền', 0, 1_000_000],
+    ['price_out', 'Tiền tối đa hồ sơ chỉ chụp bên ngoài', 'đồng. Admin chọn "Chỉ chụp ngoài" / "Trong + ngoài" khi duyệt; hồ sơ Messenger mặc định chỉ ngoài', 1, 10_000_000],
+    ['pay_min', 'Số hồ sơ đã duyệt để được thanh toán', '1 đến 100', 1, 100],
+    ['dup_days', 'Chặn chụp trùng: số ngày 1 công trình chỉ nhận 1 hồ sơ', '1 đến 365 ngày', 1, 365],
+    ['dup_radius_m', 'Chặn chụp trùng: bán kính coi là cùng công trình', '10 đến 1000 mét. Trong bán kính này AI so ảnh để xác nhận', 10, 1000],
   ]
+  const num = (v) => v.toLocaleString('vi-VN')
   return (
     <section className="stack">
       <PageHead title="Cấu hình" sub="Giá mới áp dụng cho hồ sơ gửi duyệt từ lúc lưu; hồ sơ đã gửi giữ giá cũ. App CTV tự cập nhật." />
@@ -78,13 +81,28 @@ function Form({ vals, reload }) {
         onSubmit={(e) => {
           e.preventDefault()
           const body = Object.fromEntries(fields.map(([k]) => [k, parseMoney(f[k])]))
+          const errs = {}
+          for (const [k, , , lo, hi] of fields) {
+            if (!String(f[k] ?? '').trim()) errs[k] = 'Chưa nhập số.'
+            else if (Number.isNaN(body[k])) errs[k] = 'Chỉ nhập chữ số, ví dụ 20000 hoặc 20.000.'
+            else if (body[k] < lo || body[k] > hi) errs[k] = `Phải từ ${num(lo)} đến ${num(hi)}.`
+          }
+          if (!errs.price_out && !errs.price_more && body.price_out > body.price_more)
+            errs.price_out = `Không được cao hơn tiền hồ sơ từ ${n + 1} ảnh đạt (${num(body.price_more)}).`
+          setBad(errs)
+          const first = fields.find(([k]) => errs[k])
+          if (first) {
+            e.currentTarget.elements[first[0]]?.focus()
+            return
+          }
           act('save', () => configApi.saveSettings(body)).then((j) => j && reloadCfg())
         }}
       >
         {fields.map(([k, label, hint]) => (
           <label key={k} className="field">
             <span>{label}</span>
-            <input className="input" inputMode="numeric" value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+            <input className="input" inputMode="numeric" name={k} aria-invalid={bad[k] ? true : undefined} value={f[k] ?? ''} onChange={(e) => (setF({ ...f, [k]: e.target.value }), setBad({ ...bad, [k]: '' }))} />
+            {bad[k] && <small className="text-bad">{bad[k]}</small>}
             <small className="muted">{hint}</small>
           </label>
         ))}

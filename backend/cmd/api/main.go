@@ -150,6 +150,9 @@ func run() error {
 
 	log.Printf("AI đọc ảnh: %v (%s) · Google Drive: %v · đăng nhập Google: %v", photoAI.Enabled(), photoAIModel, drive != nil, gVerifier.Enabled())
 	log.Printf("Hồ sơ Messenger (dezon-inbox): %v, mỗi %s", inboxSrc != nil, cfg.InboxSyncEvery)
+	if err := houseSvc.ResumeAI(context.Background()); err != nil { // hồ sơ AI đang đọc dở lúc máy chủ tắt
+		log.Printf("AI đọc tiếp hồ sơ dở: %v", err)
+	}
 	go houseSvc.RunDriveSync() // đẩy các hồ sơ còn chờ từ lần chạy trước
 	maskCtx, stopMask := context.WithCancel(context.Background())
 	defer stopMask()

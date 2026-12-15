@@ -84,6 +84,18 @@ type Settings struct {
 	VideoBonus int64 `json:"video_bonus"`
 }
 
+// SettingsInput: cấu hình admin gửi lên. nil: trường không được gửi (để không lưu nhầm thành 0đ).
+type SettingsInput struct {
+	PriceMin   *int64 `json:"price_min"`
+	PriceMore  *int64 `json:"price_more"`
+	MinPhotos  int    `json:"min_photos"`
+	PayMin     int    `json:"pay_min"`
+	DupDays    int    `json:"dup_days"`
+	DupRadiusM int    `json:"dup_radius_m"`
+	PriceOut   *int64 `json:"price_out"`
+	VideoBonus *int64 `json:"video_bonus"`
+}
+
 // DefaultSettings: giá trị khi bảng settings trống.
 var DefaultSettings = Settings{PriceMin: 35000, PriceMore: 50000, MinPhotos: 5, PayMin: 5, DupDays: 30, DupRadiusM: 50, PriceOut: 35000,
 	VideoBonus: 10000}

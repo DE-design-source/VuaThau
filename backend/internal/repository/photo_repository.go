@@ -38,6 +38,8 @@ type PhotoRepository interface {
 	// AdminRemove / RemovedSHA: admin xoá ảnh không đạt (photo_remove.go)
 	AdminRemove(ctx context.Context, houseID, photoID, by int64, reason string, price RemovePrice) (*RemoveResult, error)
 	RemovedSHA(ctx context.Context, sha string) (houseID int64, reason string, err error)
+	// FileInUse: file ảnh / video còn nơi nào dùng không (draft.go)
+	FileInUse(ctx context.Context, sha string) (bool, error)
 	Count(ctx context.Context, houseID int64) (int, error)
 	// SetPhoneMask: lưu vùng SĐT cần che (JSON, [] = không có).
 	SetPhoneMask(ctx context.Context, id int64, mask []byte) error

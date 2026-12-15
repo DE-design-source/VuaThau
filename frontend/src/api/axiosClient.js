@@ -50,7 +50,8 @@ axiosClient.interceptors.response.use(
       if (body && body.success === false) return Promise.reject(new Error(body.error || 'Có lỗi xảy ra.'))
     }
     // chế độ ẩn thông tin CTV / nhà thầu (utils/privacy): che ngay khi nhận, mọi trang hiện bản đã che
-    if (privacyOn() && data && typeof data === 'object' && !(data instanceof Blob) && data.success && data.data) {
+    // raw: form sửa cần giá trị thật để gửi lại nguyên vẹn (không hiện ra màn hình)
+    if (!response.config?.raw && privacyOn() && data && typeof data === 'object' && !(data instanceof Blob) && data.success && data.data) {
       maskResponse(data.data, response.config?.url || '')
     }
     return data

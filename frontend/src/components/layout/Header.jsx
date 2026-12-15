@@ -1,7 +1,7 @@
 // Thanh bên điều hướng (desktop cố định bên trái, điện thoại mở bằng nút menu) + thanh trên mỏng.
 import { useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import navLinks, { guestLinks } from '@/data/navLinks'
+import navLinks, { guestLinks, pageLabel } from '@/data/navLinks'
 import useAuth from '@/hooks/useAuth'
 import useTheme from '@/hooks/useTheme'
 import Icon from '@/components/ui/Icon'
@@ -30,11 +30,7 @@ export default function Header() {
   const groups = [...new Set(links.map((l) => l.group))]
   // Tên trang trên thanh trên: so theo đoạn đường dẫn (/houses khớp /houses/12, không khớp /housesx). Trang có route
   // nhưng không nằm trong menu vai trò này: lấy tên trong menu chung; đường dẫn lạ (trang 404): "Không tìm thấy trang".
-  const at = (to) => pathname === to || pathname.startsWith(`${to}/`)
-  const crumb =
-    links.find((l) => at(l.to))?.label ||
-    [...navLinks, ...guestLinks].find((l) => at(l.to))?.label ||
-    (at('/me') ? 'Tài khoản' : at('/payouts') ? 'Thanh toán' : pathname === '/' ? 'Tổng quan' : 'Không tìm thấy trang')
+  const crumb = pageLabel(pathname, links)
   const todo = user?.todo || 0
 
   const handleLogout = () => {

@@ -1,9 +1,9 @@
 // Chi tiết 1 dự án cho sale (/sale/projects/:id): thông tin công trình, nhà thầu, vị trí, ảnh. Không có CTV, không có tiền.
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import saleApi from '@/api/saleApi'
 import { toast } from '@/services/toast'
-import { Button, Icon, PageHead, PageState, PhotoGrid } from '@/components/ui'
+import { BackLink, Button, Icon, PageHead, PageState, PhotoGrid } from '@/components/ui'
 import { copyGmap, gmapUrl, hsId, vnDate } from '@/utils/format'
 
 function Fact({ label, children }) {
@@ -25,9 +25,9 @@ export default function SaleProjectPage() {
   return (
     <section className="stack">
       <PageHead title={`Dự án ${hsId(p.id)}`} sub={p.address || '(chưa có địa chỉ)'}>
-        <Link className="btn btn-secondary" to="/sale/projects">
+        <BackLink className="btn btn-secondary" to="/sale/projects">
           <Icon name="left" size={16} /> Danh sách dự án
-        </Link>
+        </BackLink>
       </PageHead>
       <div className="card stack">
         <h2>Thông tin công trình</h2>

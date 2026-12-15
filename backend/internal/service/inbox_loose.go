@@ -94,6 +94,9 @@ func (s *houseService) syncLoose(ctx context.Context, res *SyncStatus) error {
 	if err := s.resplitLoose(ctx); err != nil {
 		return err
 	}
+	if err := s.resumeLoose(ctx, res); err != nil {
+		return err
+	}
 	cur, _, err := x.state.Get(ctx, looseCursorKey)
 	if err != nil {
 		return err
@@ -300,8 +303,8 @@ func (s *houseService) createLoose(ctx context.Context, msgs []inbox.PhotoMessag
 	if done, err := s.houses.HasExt(ctx, primary); err != nil || done {
 		return 0, 0, err // đã tạo ở lượt trước: admin đang / đã xử lý
 	}
-	ctv, err := s.inboxCTV(ctx, first.Contact)
-	if err != nil {
+	ctv, err := s.inboxCTV(ctx, first.Contact, msgs[len(msgs)-1].SentAt, true)
+	if err != nil || ctv == nil { // nil: người này đã tự xoá tài khoản sau khi gửi
 		return 0, 0, err
 	}
 	shots, err := s.readShots(ctx, msgs)
@@ -374,7 +377,7 @@ func (s *houseService) looseCreate(ctx context.Context, ctv *model.User, ext str
 	}
 	ok, _, err := s.takeFiles(ctx, hid, files, metas, saveDirect)
 	if err != nil {
-		_ = s.houses.Delete(ctx, hid)
+		_ = s.houses.Delete(context.WithoutCancel(ctx), hid)
 		return false, false, err
 	}
 	keys := []string{}
@@ -394,15 +397,6 @@ func (s *houseService) looseCreate(ctx context.Context, ctv *model.User, ext str
 	if err := s.inbox.state.MarkMedia(ctx, keys, hid); err != nil {
 		return false, false, err
 	}
-	addr := ""
-	if lat != nil {
-		addr = truncate(s.Geocode(ctx, *lat, *lng), MaxAddressLen)
-		if addr != "" {
-			if err := s.houses.SetAddress(ctx, hid, addr); err != nil {
-				return false, false, err
-			}
-		}
-	}
 	first, last := shots[0].sent.In(VN), shots[len(shots)-1].sent.In(VN)
 	when := first.Format("15:04")
 	if last.Sub(first) >= time.Minute {
@@ -416,15 +410,74 @@ func (s *houseService) looseCreate(ctx context.Context, ctv *model.User, ext str
 	if located > 0 {
 		note += fmt.Sprintf(". %d/%d ảnh có toạ độ in trên ảnh", located, len(files))
 	}
+	if rejected, err = s.looseSubmit(ctx, hid, lat, lng, note); err != nil {
+		return false, false, err
+	}
+	log.Printf("Messenger: hồ sơ #%d chờ phân loại (%d ảnh, %d có toạ độ, %s)", hid, ok, located, ctv.Name)
+	return true, rejected, nil
+}
+
+// looseSubmit: hồ sơ nháp của ảnh lẻ đã nhận đủ ảnh: địa chỉ tra từ toạ độ in trên ảnh, ghi lịch sử, gửi duyệt.
+func (s *houseService) looseSubmit(ctx context.Context, hid int64, lat, lng *float64, note string) (rejected bool, err error) {
+	addr := ""
+	if lat != nil {
+		addr = truncate(s.Geocode(ctx, *lat, *lng), MaxAddressLen)
+		if addr != "" {
+			if err := s.houses.SetAddress(ctx, hid, addr); err != nil {
+				return false, err
+			}
+		}
+	}
 	s.note(ctx, &model.User{}, ActInbox, hid, truncate(note, MaxReasonLen))
 	label := LooseLabel + ": ảnh Messenger chatbot không ghi hồ sơ, admin điền địa chỉ / nhà thầu"
 	if addr != "" {
 		label = LooseLabel + ": ảnh Messenger chatbot không ghi hồ sơ; địa chỉ tra từ toạ độ in trên ảnh, admin kiểm lại, điền nhà thầu"
 	}
-	rejected, err = s.submitInbox(ctx, hid, lat, lng, label)
+	return s.submitInbox(ctx, hid, lat, lng, label)
+}
+
+// resumeLoose: hồ sơ ảnh lẻ còn nháp vì lượt trước bị ngắt (tắt máy chủ, lỗi DB). Đã ghi nhận đủ ảnh: gửi duyệt nốt (ảnh đã
+// ghi nhận không được kéo lại). Chưa: xoá, syncLoose tạo lại từ các tin đó.
+func (s *houseService) resumeLoose(ctx context.Context, res *SyncStatus) error {
+	drafts, err := s.inbox.state.LooseDrafts(ctx)
 	if err != nil {
-		return false, false, err
+		return err
 	}
-	log.Printf("Messenger: hồ sơ #%d chờ phân loại (%d ảnh, %d có toạ độ, %s)", hid, ok, located, ctv.Name)
-	return true, rejected, nil
+	for hid, marked := range drafts {
+		if !marked {
+			if err := s.houses.Delete(ctx, hid); err != nil {
+				return err
+			}
+			continue
+		}
+		ps, err := s.photos.ListByHouse(ctx, hid)
+		if err != nil {
+			return err
+		}
+		if len(ps) == 0 { // ảnh đã bị gỡ hết: không có gì để duyệt
+			if err := s.houses.Delete(ctx, hid); err != nil {
+				return err
+			}
+			continue
+		}
+		var lat, lng *float64
+		for _, p := range ps {
+			if p.Lat != nil && p.Lng != nil {
+				lat, lng = p.Lat, p.Lng
+				break
+			}
+		}
+		rejected, err := s.looseSubmit(ctx, hid, lat, lng,
+			fmt.Sprintf("Fanpage Messenger, %d ảnh: chatbot không ghi hồ sơ công trình, cần phân loại", len(ps)))
+		if err != nil { // 1 hồ sơ lỗi không chặn lượt đồng bộ; lượt sau thử lại
+			log.Printf("Messenger: gửi duyệt nốt hồ sơ #%d: %v", hid, err)
+			continue
+		}
+		log.Printf("Messenger: hồ sơ #%d chờ phân loại (làm tiếp lượt bị ngắt)", hid)
+		res.Added++
+		if rejected {
+			res.Rejected++
+		}
+	}
+	return nil
 }

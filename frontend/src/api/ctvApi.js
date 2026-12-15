@@ -8,8 +8,14 @@ const ctvApi = {
   list: ({ q, region, kind, bank, status, from, to, page } = {}) =>
     axiosClient.get('/ctvs', { params: cleanParams({ q, region, kind, bank, status, from, to, page }) }),
 
-  /** Admin: khu vực (mã tỉnh, '' = tự tính), chức năng, ghi chú -> { message } */
-  setProfile: (id, { region, kind, note }) => axiosClient.put(`/ctvs/${id}/profile`, { region, kind, note }),
+  /** Admin: khu vực (mã tỉnh, '' = tự tính), chức năng, ghi chú; changes: CHỈ các ô đã đổi -> { message }.
+   *  Máy chủ ghi đủ 3 ô: ô không đổi lấy giá trị thật đang lưu (màn hình có thể đang che SĐT trong ghi chú). */
+  setProfile: async (id, changes) => {
+    const p = (await axiosClient.get(`/ctvs/${id}`, { raw: true }))?.data?.profile
+    if (!p) throw new Error('Chưa đọc được hồ sơ CTV, thử lại nhé.')
+    const { region, kind, note } = { ...p, ...changes }
+    return axiosClient.put(`/ctvs/${id}/profile`, { region, kind, note })
+  },
 
   /** Admin sửa nhanh khu vực ở bảng danh sách (mã tỉnh, '' = tự tính), giữ chức năng + ghi chú -> { message } */
   setRegion: (id, region) => axiosClient.put(`/ctvs/${id}/profile`, { region, only_region: true }),

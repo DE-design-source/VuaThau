@@ -2,12 +2,14 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
 	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/pkg/response"
 	"vuathau/backend/internal/pkg/token"
+	"vuathau/backend/internal/repository"
 )
 
 type ctxKey int
@@ -46,7 +48,7 @@ func Auth(jwtSecret string) func(http.Handler) http.Handler {
 	}
 }
 
-// UserLookup đọc người dùng theo id (repository).
+// UserLookup đọc người dùng theo id (repository; không có: repository.ErrNotFound).
 type UserLookup func(ctx context.Context, id int64) (*model.User, error)
 
 // Session (sau Auth): nạp người dùng, chặn token cũ (đã đổi mật khẩu / bị khoá) và tài khoản bị khoá.
@@ -57,6 +59,11 @@ func Session(lookup UserLookup, roles ...string) func(http.Handler) http.Handler
 			id, _ := UserIDFromContext(r.Context())
 			ver, _ := r.Context().Value(tokenVerKey).(int)
 			u, err := lookup(r.Context(), id)
+			if err != nil && !errors.Is(err, repository.ErrNotFound) {
+				// DB lỗi tạm thời (khởi động lại, hết kết nối): không trả 401, app nhận 401 là xoá phiên đăng nhập
+				response.Error(w, http.StatusServiceUnavailable, "Máy chủ đang bận, thử lại sau ít giây.")
+				return
+			}
 			if err != nil || u == nil || u.TokenVersion != ver || u.Locked == model.LockedDeleted {
 				response.Error(w, http.StatusUnauthorized, "Hết phiên đăng nhập, đăng nhập lại nhé.")
 				return

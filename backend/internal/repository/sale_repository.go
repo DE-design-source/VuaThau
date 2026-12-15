@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -87,15 +86,18 @@ func (f SaleFilter) where() (string, []any) {
 	if f.CTVID > 0 {
 		add("h.ctv_id = ?", f.CTVID)
 	}
-	if f.Contractor != "" {
-		add(saleContractorKey+" = ?", f.Contractor)
+	if f.Contractor != "" { // link cũ còn khoá dạng 84...
+		add(saleContractorKey+" = ?", phone84RE.ReplaceAllString(f.Contractor, "0$1"))
 	}
 	if q := strings.TrimSpace(f.Q); q != "" {
-		args = append(args, "%"+q+"%")
-		n := len(args)
-		cond := fmt.Sprintf("(h.address ILIKE $%d OR h.contractor_name ILIKE $%d OR h.contractor_phone ILIKE $%d", n, n, n)
-		// mã dự án: 12, #12, HS-00012
-		if id, err := strconv.ParseInt(strings.TrimLeft(strings.TrimPrefix(strings.ToUpper(q), "HS-"), "#0"), 10, 64); err == nil {
+		args = append(args, textPattern(q))
+		cond := fmt.Sprintf("(%[1]s LIKE $%[3]d OR %[2]s LIKE $%[3]d", foldSQL("h.address"), foldSQL("h.contractor_name"), len(args))
+		if p, ok := phonePattern(q); ok {
+			args = append(args, p)
+			cond += fmt.Sprintf(" OR %s LIKE $%d", phoneSQL("h.contractor_phone"), len(args))
+		}
+		// mã dự án: 12, #12, HS-00012, HS12 (như trang Hồ sơ)
+		if id, ok := HouseIDQuery(q); ok {
 			args = append(args, id)
 			cond += fmt.Sprintf(" OR h.id = $%d", len(args))
 		}
@@ -104,8 +106,9 @@ func (f SaleFilter) where() (string, []any) {
 	return strings.Join(w, " AND "), args
 }
 
-// saleContractorKey: khoá gộp nhà thầu (SĐT chỉ chữ số, không có thì "ten:" + tên viết thường).
-const saleContractorKey = `COALESCE(NULLIF(regexp_replace(h.contractor_phone, '\D', '', 'g'), ''), 'ten:' || lower(btrim(h.contractor_name)))`
+// saleContractorKey: khoá gộp nhà thầu (SĐT chỉ chữ số, +84 / 84 đổi về 0; không có thì "ten:" + tên viết thường).
+// Đổi biểu thức thì đổi cả index ở migration 041.
+var saleContractorKey = `COALESCE(NULLIF(` + phoneSQL("h.contractor_phone") + `, ''), 'ten:' || lower(btrim(h.contractor_name)))`
 
 func (r *houseRepository) SalePoints(ctx context.Context, f SaleFilter) ([]SalePoint, error) {
 	where, args := f.where()

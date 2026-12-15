@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -738,7 +739,10 @@ func (h *HouseHandler) MessengerPaidImage(w http.ResponseWriter, r *http.Request
 
 // InboxSync handles POST /api/v1/admin/inbox/sync: đồng bộ hồ sơ Messenger ngay.
 func (h *HouseHandler) InboxSync(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.SyncInbox(r.Context())
+	// không gắn với trình duyệt: admin đóng / tải lại trang thì lượt đồng bộ vẫn chạy hết
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Minute)
+	defer cancel()
+	res, err := h.svc.SyncInbox(ctx)
 	if err != nil {
 		writeServiceError(w, err)
 		return

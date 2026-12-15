@@ -1,7 +1,7 @@
 // Nhà thầu cho sale (/sale/contractors), 2 nguồn:
 //  - Hệ thống: gộp từ các công trình (theo SĐT, không có SĐT thì theo tên); bấm để xem các dự án của họ.
 //  - Dezon: danh sách "Nhà thầu tiềm năng" trên dezon.vn; bấm mở trang chi tiết trên dezon.vn (tab mới).
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
@@ -30,7 +30,7 @@ export default function ContractorsPage() {
         {tab('system')}
         {tab('dezon')}
       </div>
-      {src === 'dezon' ? <DezonView /> : <SystemView sp={sp} setSp={setSp} />}
+      {src === 'dezon' ? <DezonView sp={sp} setSp={setSp} /> : <SystemView sp={sp} setSp={setSp} />}
     </section>
   )
 }
@@ -98,17 +98,20 @@ function SystemView({ sp, setSp }) {
           </table>
         </div>
       ) : (
-        <Empty title="Chưa có nhà thầu nào" />
+        <Empty title={cur ? 'Không có nhà thầu nào khớp' : 'Chưa có nhà thầu nào'} text={cur ? `Không tìm thấy "${cur}". Thử tên ngắn hơn hoặc SĐT.` : undefined} />
       )}
     </>
   )
 }
 
-function DezonView() {
+function DezonView({ sp, setSp }) {
   const { data: d, err, reload } = usePage(() => saleApi.dezonContractors(), [])
-  const [q, setQ] = useState('')
+  // ô tìm + nhãn nằm trên URL như nguồn Hệ thống
+  const q = sp.get('q') || ''
+  const tag = sp.get('tag') || ''
+  const go = (v) => setSp(Object.fromEntries(Object.entries({ src: 'dezon', q, tag, ...v }).filter(([, x]) => x)))
+  const setTag = (t) => go({ tag: t })
   const [dr, setDr, dirty] = useDraft({ q })
-  const [tag, setTag] = useState('')
   const all = useMemo(() => d?.rows || [], [d])
   const tags = useMemo(() => [...new Set(all.flatMap((c) => c.tags || []))], [all])
   const rows = useMemo(() => {
@@ -140,13 +143,12 @@ function DezonView() {
         q={dr.q}
         onQ={(v) => setDr({ q: v })}
         placeholder="Tìm tên nhà thầu, tỉnh thành, loại công trình"
-        onSubmit={() => setQ(dr.q)}
+        onSubmit={() => dirty && go({ q: dr.q.trim() })}
         dirty={dirty}
         active={q || tag ? [q, tag].filter(Boolean).length : 0}
         onClear={() => {
           setDr({ q: '' })
-          setQ('')
-          setTag('')
+          go({ q: '', tag: '' })
         }}
       />
       <div className="chips">

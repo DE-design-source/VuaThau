@@ -91,27 +91,45 @@ func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*Sa
 	}
 	// bỏ ghim ngoài Việt Nam / tra địa chỉ ra sai tỉnh (map_vn.go): không hiện, không đếm
 	all = slices.DeleteFunc(all, func(p repository.SalePoint) bool { return !onVNMap(p.Lat, p.Lng, p.Approx, p.Address) })
-	byProv, byCTV := map[string]int{}, map[int64]*repository.SaleCTV{}
+	idx, days, err := s.sites(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res.StaleDays = days
+	// Mỗi công trình 1 thẻ, số trong ô đếm công trình (nhóm) như bản đồ admin, khớp số thẻ
+	pool := make([]repository.MapPoint, len(all))
+	for i, p := range all {
+		pool[i] = repository.MapPoint{ID: p.ID, Lat: p.Lat, Lng: p.Lng, Approx: p.Approx, CTVID: p.CTVID, Address: p.Address, Province: p.Province, At: p.At}
+	}
+	group := siteGroups(pool, idx)
+	inCTV := func(i int) bool { return res.CTV == 0 || all[i].CTVID == res.CTV }
+	inProv := func(i int) bool { return prov == "" || all[i].Province == prov }
+	byProv, byCTV := map[string]map[int]bool{}, map[int64]map[int]bool{}
+	names := map[int64]string{}
 	sites := make([]sitePos, len(all))
 	for i, p := range all {
 		sites[i] = sitePos{p.Lat, p.Lng}
-		inCTV, inProv := res.CTV == 0 || p.CTVID == res.CTV, prov == "" || p.Province == prov
-		if inCTV {
-			byProv[p.Province]++
-		}
-		if inProv || p.CTVID == res.CTV { // CTV đang chọn luôn có trong ô, kể cả 0 công trình ở tỉnh này
-			c := byCTV[p.CTVID]
-			if c == nil {
-				c = &repository.SaleCTV{ID: p.CTVID, Name: p.CTVName}
-				byCTV[p.CTVID] = c
+		if inCTV(i) {
+			if byProv[p.Province] == nil {
+				byProv[p.Province] = map[int]bool{}
 			}
-			if inProv {
-				c.Total++
+			byProv[p.Province][group[i]] = true
+		}
+		if inProv(i) || p.CTVID == res.CTV { // CTV đang chọn luôn có trong ô, kể cả 0 công trình ở tỉnh này
+			if byCTV[p.CTVID] == nil {
+				byCTV[p.CTVID], names[p.CTVID] = map[int]bool{}, p.CTVName
+			}
+			if inProv(i) {
+				byCTV[p.CTVID][group[i]] = true
 			}
 		}
-		if inCTV && inProv {
-			res.Points = append(res.Points, p)
-		}
+	}
+	at := make(map[int64]int, len(all))
+	for i, p := range all {
+		at[p.ID] = i
+	}
+	for _, c := range oneCardPerGroup(pool, group, func(i int) bool { return inCTV(i) && inProv(i) }) {
+		res.Points = append(res.Points, all[at[c.ID]])
 	}
 	var dz map[string]int
 	if res.CTV == 0 { // lọc theo CTV thì bản đồ không hiện Dezon
@@ -120,19 +138,14 @@ func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*Sa
 		}
 	}
 	for _, p := range province.All() {
-		res.Provinces = append(res.Provinces, ProvinceSites{Code: p.Code, Name: p.Name, Merged: p.Merged, Total: byProv[p.Code], Dezon: dz[p.Code]})
+		res.Provinces = append(res.Provinces, ProvinceSites{Code: p.Code, Name: p.Name, Merged: p.Merged, Total: len(byProv[p.Code]), Dezon: dz[p.Code]})
 	}
-	for _, c := range byCTV {
-		res.CTVs = append(res.CTVs, *c)
+	for id, gs := range byCTV {
+		res.CTVs = append(res.CTVs, repository.SaleCTV{ID: id, Name: names[id], Total: len(gs)})
 	}
 	slices.SortFunc(res.CTVs, func(a, b repository.SaleCTV) int {
 		return cmp.Or(cmp.Compare(b.Total, a.Total), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
 	})
-	idx, days, err := s.sites(ctx)
-	if err != nil {
-		return nil, err
-	}
-	res.StaleDays = days
 	ids := make([]int64, len(res.Points))
 	for i, p := range res.Points {
 		ids[i] = p.ID
@@ -150,7 +163,6 @@ func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*Sa
 			res.Points[i].LastAt = in.LastAt
 		}
 	}
-	res.Points = oneCardPerSite(res.Points, func(p *repository.SalePoint) int64 { return p.ID }, idx)
 	return res, nil
 }
 

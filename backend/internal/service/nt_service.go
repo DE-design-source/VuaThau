@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -162,6 +163,25 @@ type NTProjectInput struct {
 	Kind     string `json:"kind"`
 	Status   string `json:"status"`
 	// FinishedYear: form Đăng dự án, Tình trạng "Đã hoàn thành" -> Năm hoàn thành
+	FinishedYear *int     `json:"finished_year"`
+	Progress     *int     `json:"progress"`
+	Lat          *float64 `json:"lat"`
+	Lng          *float64 `json:"lng"`
+}
+
+// NTProjectPatch: sửa dự án. Trường không gửi (hoặc null) = giữ nguyên.
+//   - name rỗng: giữ tên. kind rỗng: bỏ chọn loại.
+//   - province / ward rỗng: như không gửi. Đổi 1 trong province, ward, street thì phần không gửi lấy từ dự án.
+//   - address: địa chỉ 1 dòng của app cũ, chỉ dùng khi không có province / ward; rỗng hoặc như đang có: giữ nguyên.
+//   - lat, lng: ghim mới, phải gửi cả hai.
+type NTProjectPatch struct {
+	Name         *string  `json:"name"`
+	Address      *string  `json:"address"`
+	Province     *string  `json:"province"`
+	Ward         *string  `json:"ward"`
+	Street       *string  `json:"street"`
+	Kind         *string  `json:"kind"`
+	Status       *string  `json:"status"`
 	FinishedYear *int     `json:"finished_year"`
 	Progress     *int     `json:"progress"`
 	Lat          *float64 `json:"lat"`
@@ -381,6 +401,68 @@ func (s *NTService) address(p *repository.NTProject, in NTProjectInput) error {
 	return nil
 }
 
+// patchAddress: sửa địa chỉ dự án theo NTProjectPatch. keepPin: vẫn chỗ cũ, chỉ chọn thêm phường (giữ ghim đang có).
+func (s *NTService) patchAddress(p *repository.NTProject, in NTProjectPatch) (keepPin bool, err error) {
+	val := func(v *string) string {
+		if v == nil {
+			return ""
+		}
+		return strings.TrimSpace(*v)
+	}
+	prov, ward, street := val(in.Province), val(in.Ward), val(in.Street)
+	if prov == "" && ward == "" {
+		onlyStreet := p.Ward != "" && in.Street != nil && (street != "" || (in.Province == nil && in.Ward == nil))
+		if !onlyStreet {
+			if a := truncate(val(in.Address), MaxAddressLen); a != "" && a != p.Address {
+				p.Address, p.Province, p.Ward, p.Street = a, "", "", ""
+			}
+			return false, nil
+		}
+	}
+	if prov == "" {
+		prov = p.Province
+	}
+	if ward == "" {
+		ward = p.Ward
+	}
+	old := *p
+	if old.Ward == "" { // địa chỉ 1 dòng (công trình CTV, app cũ) lần đầu chọn phường: số nhà, đường nằm trong địa chỉ cũ
+		if street == "" {
+			street = streetOf(old.Address, ward)
+		}
+		keepPin = street != "" && strings.Contains(" "+province.Key(old.Address)+" ", " "+province.Key(street)+" ")
+	} else if in.Street == nil {
+		street = old.Street
+	}
+	if err := s.address(p, NTProjectInput{Province: prov, Ward: ward, Street: street}); err != nil {
+		return false, err
+	}
+	if keepPin && old.Lat != nil && old.Lng != nil {
+		at := province.At(*old.Lat, *old.Lng)
+		keepPin = at != nil && province.SameProvince(at.Name, p.Province)
+	}
+	return keepPin, nil
+}
+
+var adminUnitRE = regexp.MustCompile(`^(phuong|p|xa|x|quan|q|huyen|h|thi xa|tx|thi tran|tt|thanh pho|tp|tphcm|tinh|dac khu)( |\d|$)`)
+
+// streetOf: phần số nhà, đường của địa chỉ 1 dòng: các đoạn trước đoạn phường / quận / tỉnh đầu tiên.
+func streetOf(addr, ward string) string {
+	wardName := adminUnitRE.ReplaceAllString(province.Key(ward), "")
+	var keep []string
+	for i, seg := range strings.Split(addr, ",") {
+		k := province.Key(seg)
+		if k == "" {
+			continue
+		}
+		if (adminUnitRE.MatchString(k) && !strings.HasPrefix(k, "xa lo ")) || (i > 0 && (k == wardName || province.FromAddress(seg) != nil)) {
+			break
+		}
+		keep = append(keep, strings.TrimSpace(seg))
+	}
+	return strings.Join(keep, ", ")
+}
+
 // locate: chưa ghim trên bản đồ thì tra toạ độ theo địa chỉ (lỗi / không ra: để trống, nhật ký đầu tiên có GPS sẽ điền).
 func (s *NTService) locate(ctx context.Context, p *repository.NTProject) {
 	if s.geo == nil || p.Lat != nil || strings.TrimSpace(p.Address) == "" {
@@ -443,7 +525,7 @@ func (s *NTService) CreateProject(ctx context.Context, u *model.User, in NTProje
 
 // finishedOn: ngày hoàn thành theo năm chọn ở form (năm nay / không chọn: hôm nay; năm trước: 31/12 năm đó).
 func (s *NTService) finishedOn(year *int) *time.Time {
-	now := s.now()
+	now := s.now().In(VN)
 	if year == nil || *year >= now.Year() || *year < 1990 {
 		return &now
 	}
@@ -451,29 +533,50 @@ func (s *NTService) finishedOn(year *int) *time.Time {
 	return &t
 }
 
+// ntDays: số ngày thi công tính theo ngày Việt Nam, kể cả ngày đầu (started_on, finished_on là ngày, không có giờ).
+// Dự án cũ đưa vào hồ sơ (hoàn thành năm trước, ngày bắt đầu = ngày đăng): không ra số âm.
+func ntDays(p *repository.NTProject, now time.Time) int {
+	day := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC) }
+	end := now.In(VN)
+	if p.FinishedOn != nil {
+		end = *p.FinishedOn
+	}
+	return max(1, int(day(end).Sub(day(p.StartedOn)).Hours()/24)+1)
+}
+
 func validLatLng(lat, lng *float64) bool {
 	return lat != nil && lng != nil && *lat > 7 && *lat < 24 && *lng > 101 && *lng < 118
 }
 
-func (s *NTService) UpdateProject(ctx context.Context, u *model.User, id int64, in NTProjectInput) (*repository.NTProject, error) {
+func (s *NTService) UpdateProject(ctx context.Context, u *model.User, id int64, in NTProjectPatch) (*repository.NTProject, error) {
 	p, err := s.mine(ctx, u, id)
 	if err != nil {
 		return nil, err
 	}
-	if n := truncate(in.Name, 200); n != "" {
-		p.Name = n
+	if in.Name != nil {
+		if n := truncate(*in.Name, 200); n != "" {
+			p.Name = n
+		}
 	}
 	oldAddr := p.Address
-	if err := s.address(p, in); err != nil {
+	keepPin, err := s.patchAddress(p, in)
+	if err != nil {
 		return nil, err
 	}
-	p.Kind = truncate(in.Kind, 60)
+	if in.Kind != nil {
+		p.Kind = truncate(*in.Kind, 60)
+	}
 	if in.Progress != nil {
 		p.Progress = min(max(*in.Progress, 0), 100)
 	}
-	switch in.Status {
+	status := p.Status
+	if in.Status != nil && *in.Status != "" {
+		status = *in.Status
+	}
+	switch status {
 	case NTStatusDone:
-		if p.Status != NTStatusDone || in.FinishedYear != nil {
+		// đã hoàn thành, lưu lại đúng năm đang có: giữ ngày hoàn thành
+		if p.Status != NTStatusDone || (in.FinishedYear != nil && (p.FinishedOn == nil || p.FinishedOn.Year() != *in.FinishedYear)) {
 			p.FinishedOn = s.finishedOn(in.FinishedYear)
 		}
 		p.Status, p.Progress = NTStatusDone, 100
@@ -487,7 +590,7 @@ func (s *NTService) UpdateProject(ctx context.Context, u *model.User, id int64, 
 	}
 	if validLatLng(in.Lat, in.Lng) {
 		p.Lat, p.Lng = in.Lat, in.Lng
-	} else if p.Address != oldAddr {
+	} else if p.Address != oldAddr && !keepPin {
 		p.Lat, p.Lng = nil, nil // đổi địa chỉ mà không ghim lại: tra lại toạ độ
 		s.locate(ctx, p)
 	}
@@ -524,10 +627,6 @@ func (s *NTService) Project(ctx context.Context, u *model.User, id int64) (*NTPr
 	if err != nil {
 		return nil, err
 	}
-	end := s.now()
-	if p.FinishedOn != nil {
-		end = *p.FinishedOn
-	}
 	for i := range logs {
 		for j := range logs[i].Media {
 			s.sign(&logs[i].Media[j])
@@ -539,8 +638,7 @@ func (s *NTService) Project(ctx context.Context, u *model.User, id int64) (*NTPr
 	}
 	one := []repository.NTProject{*p}
 	s.covers(one)
-	// dự án cũ đưa vào hồ sơ (hoàn thành năm trước, ngày bắt đầu = ngày đăng): không ra số ngày âm
-	return &NTProjectDetail{Project: &one[0], Photos: photos, Logs: logs, Days: max(1, int(end.Sub(p.StartedOn).Hours()/24)+1)}, nil
+	return &NTProjectDetail{Project: &one[0], Photos: photos, Logs: logs, Days: ntDays(p, s.now())}, nil
 }
 
 // MaxNTProjectPhotos: ảnh dự án tối đa (thiết kế: "Ảnh bìa đặt ở ô đầu tiên · tối đa 20 ảnh").
@@ -717,14 +815,10 @@ func (s *NTService) PublicReport(ctx context.Context, code string) (*NTPublicRep
 	if err != nil {
 		return nil, err
 	}
-	end := s.now()
-	if p.FinishedOn != nil {
-		end = *p.FinishedOn
-	}
 	url := func(mid int64) string { return fmt.Sprintf("/api/v1/public/bc/%s/photos/%d", code, mid) }
 	r := &NTPublicReport{Company: prof.Company, Regions: prof.Regions, Verified: prof.Verified, Phone: phone, Project: p.Name,
 		Portfolio: fmt.Sprintf("/nt/%d-%s", p.UserID, s.portfolioSig(p.UserID)),
-		Address:   p.Address, Kind: p.Kind, Status: p.Status, Progress: p.Progress, Days: max(1, int(end.Sub(p.StartedOn).Hours()/24)+1),
+		Address:   p.Address, Kind: p.Kind, Status: p.Status, Progress: p.Progress, Days: ntDays(p, s.now()),
 		Logs: p.Logs, Total: p.Photos, Note: l.Note, TakenAt: l.TakenAt, GPS: l.Lat != nil, Lat: l.Lat, Lng: l.Lng, LogAddr: l.Address,
 		Photos: []string{}, Earlier: []NTPublicLog{}}
 	for _, m := range l.Media {
@@ -821,6 +915,7 @@ type NTLogResult struct {
 //
 // Ô "log" (id nhật ký của dự án, gửi trước các file): thêm file vào nhật ký đã có thay vì tạo mới. App tải ảnh
 // trước rồi từng video một: mạng yếu đứt giữa chừng chỉ phải gửi lại phần chưa nhận, nhật ký đã có không bị xoá.
+// Kèm ô "note" (kể cả rỗng): thay ghi chú của nhật ký đó (không cần file nào); không gửi ô "note": giữ ghi chú.
 func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next func() (*NTPart, error)) (res *NTLogResult, err error) {
 	p, err := s.mine(ctx, u, id)
 	if err != nil {
@@ -833,7 +928,7 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 			_ = s.repo.DeleteLog(context.WithoutCancel(ctx), log.ID)
 		}
 	}()
-	note := ""
+	note, noteSent := "", false
 	meta := NTLogMeta{}
 	files := 0
 	dupLog, dupOnly := int64(0), true // các file trùng thuộc nhật ký nào (cùng 1 nhật ký: lần gửi trước đã lưu xong)
@@ -876,6 +971,7 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 			b, _ := io.ReadAll(io.LimitReader(part.Body, 4000))
 			// chữ sai bảng mã (máy gửi Windows-1252...) làm Postgres báo lỗi: bỏ ký tự hỏng thay vì lỗi 500
 			note = truncate(strings.ToValidUTF8(string(b), ""), 1000)
+			noteSent = true
 			continue
 		case "meta":
 			b, _ := io.ReadAll(io.LimitReader(part.Body, 4000))
@@ -967,6 +1063,16 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 		}
 		res.Photos++
 	}
+	if into != nil && noteSent && into.Note != note { // gửi nốt video: nhà thầu có thể đã sửa ghi chú sau lần gửi trước
+		if err := s.repo.SetLogNote(ctx, into.ID, note); err != nil {
+			return nil, err
+		}
+		into.Note = note
+	}
+	if log == nil && into != nil && noteSent {
+		res.Log, res.Message = into, fmt.Sprintf("Đã lưu ghi chú nhật ký %s.", p.Name)
+		return res, nil
+	}
 	if log == nil {
 		return nil, fail(ErrInvalidInput, "Chụp ít nhất 1 ảnh hoặc video cho nhật ký hôm nay.")
 	}
@@ -984,6 +1090,12 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 					} else {
 						res.Videos++
 					}
+				}
+				if into == nil && note != "" && note != old.Note { // app cũ gửi lại cả bộ sau khi sửa ghi chú
+					if err := s.repo.SetLogNote(ctx, old.ID, note); err != nil {
+						return nil, err
+					}
+					old.Note = note
 				}
 				res.Log, res.Skipped = old, []string{}
 				res.Message = fmt.Sprintf("Nhật ký %s đã được lưu từ lần gửi trước.", p.Name)

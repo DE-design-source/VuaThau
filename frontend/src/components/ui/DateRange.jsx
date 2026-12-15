@@ -1,6 +1,6 @@
 // Ô chọn khoảng ngày: bấm mở khung có mốc nhanh (Hôm nay, 7 ngày...) và 2 ô ngày. from / to dạng YYYY-MM-DD.
 // onChange({ from, to }): luôn gửi đủ 2 đầu.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 import Popover from './Popover'
 
@@ -21,14 +21,47 @@ function presets() {
   ]
 }
 
-export default function DateRange({ label = 'Ngày', from = '', to = '', onChange, all = 'Mọi ngày', clearable = true, className = '' }) {
+/** 1 ô ngày: gõ bàn phím thì giữ chữ đang gõ, ngừng gõ hoặc rời ô mới báo ra (không gọi máy chủ theo từng chữ số,
+ *  không báo năm gõ dở như 0002, 0020). */
+function DayInput({ value, onCommit, ...rest }) {
+  const [v, setV] = useState(value)
+  const [from, setFrom] = useState(value)
+  const wait = useRef(0)
+  if (from !== value) {
+    setFrom(value)
+    setV(value)
+  }
+  const commit = (x) => {
+    clearTimeout(wait.current)
+    if (x !== value && (!x || x >= '2000')) onCommit(x)
+  }
+  useEffect(() => () => clearTimeout(wait.current), [])
+  return (
+    <input
+      className="input"
+      type="date"
+      {...rest}
+      value={v}
+      onChange={(e) => {
+        const x = e.target.value
+        setV(x)
+        clearTimeout(wait.current)
+        wait.current = setTimeout(() => commit(x), 800)
+      }}
+      onBlur={(e) => commit(e.target.value)}
+    />
+  )
+}
+
+/** single: chỉ chọn "Từ ngày" (tới nay), không có ô Đến ngày. */
+export default function DateRange({ label = 'Ngày', from = '', to = '', onChange, all = 'Mọi ngày', clearable = true, single = false, className = '' }) {
   const [open, setOpen] = useState(false)
   const btn = useRef(null)
   const close = (focus) => {
     setOpen(false)
     if (focus) btn.current?.focus()
   }
-  const list = open ? presets() : []
+  const list = open ? presets().filter(([, , b], _, all) => !single || b === all[0][2]) : [] // single: bỏ mốc không kéo tới hôm nay
   const text = from && to ? (from === to ? show(from) : `${from.slice(0, 4) === to.slice(0, 4) ? show(from).slice(0, 5) : show(from)} – ${show(to)}`) : from ? `Từ ${show(from)}` : to ? `Đến ${show(to)}` : all
   return (
     <>
@@ -54,7 +87,7 @@ export default function DateRange({ label = 'Ngày', from = '', to = '', onChang
               <button
                 key={name}
                 type="button"
-                className={a === from && b === to ? 'on' : ''}
+                className={a === from && (single || b === to) ? 'on' : ''}
                 onClick={() => {
                   onChange({ from: a, to: b })
                   close(true)
@@ -67,12 +100,14 @@ export default function DateRange({ label = 'Ngày', from = '', to = '', onChang
           <div className="dr-dates">
             <label>
               <span>Từ ngày</span>
-              <input className="input" type="date" value={from} max={to || undefined} onChange={(e) => onChange({ from: e.target.value, to })} />
+              <DayInput value={from} max={to || undefined} onCommit={(x) => onChange({ from: x, to })} />
             </label>
-            <label>
-              <span>Đến ngày</span>
-              <input className="input" type="date" value={to} min={from || undefined} onChange={(e) => onChange({ from, to: e.target.value })} />
-            </label>
+            {!single && (
+              <label>
+                <span>Đến ngày</span>
+                <DayInput value={to} min={from || undefined} onCommit={(x) => onChange({ from, to: x })} />
+              </label>
+            )}
           </div>
           <div className="dr-foot">
             {clearable && (

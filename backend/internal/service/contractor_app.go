@@ -124,13 +124,15 @@ func (s *ContractorService) VerifyApp(ctx context.Context, key string) (string, 
 	if err != nil {
 		return "", err
 	}
+	onLark := false
 	for i := range regs {
 		c := &regs[i]
 		if ntKey(c.Phone) != key {
 			continue
 		}
-		if !strings.HasPrefix(c.LarkRecord, appRecordPrefix) {
-			return "", fail(ErrInvalidInput, "Nhà thầu này đăng ký qua form Lark: tích \"Xác minh tham gia\" trên Lark, 15 phút sau tài khoản tự có.")
+		if !strings.HasPrefix(c.LarkRecord, appRecordPrefix) { // cùng SĐT có thể còn dòng tự đăng ký trong app: xem hết
+			onLark = true
+			continue
 		}
 		if err := s.repo.SetVerified(ctx, c.ID); err != nil {
 			return "", err
@@ -142,6 +144,9 @@ func (s *ContractorService) VerifyApp(ctx context.Context, key string) (string, 
 			}
 		}
 		return fmt.Sprintf("Đã xác minh %s. Nhà thầu nhập số %s để vào app.", c.Name, c.Phone), nil
+	}
+	if onLark {
+		return "", fail(ErrInvalidInput, "Nhà thầu này đăng ký qua form Lark: tích \"Xác minh tham gia\" trên Lark, 15 phút sau tài khoản tự có.")
 	}
 	return "", fail(ErrNotFound, "Không tìm thấy đăng ký nhà thầu.")
 }

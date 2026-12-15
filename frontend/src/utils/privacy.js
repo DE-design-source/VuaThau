@@ -28,6 +28,8 @@ export function setPrivacy(on) {
 }
 
 const PHONE = '•••• ••• •••'
+/** Chữ này có phần đã che (không được gửi ngược lên máy chủ). */
+export const isMasked = (s) => typeof s === 'string' && s.includes('••••')
 
 /** Mã cố định của 1 tên nhà thầu (cùng tên -> cùng mã) */
 function code(s) {
@@ -64,6 +66,7 @@ const ALWAYS = {
   ct_name: ntAlias,
   company: ntAlias,
   brand: ntAlias,
+  ctv: (v) => (typeof v === 'string' && v ? 'CTV (đã ẩn)' : v), // nhật ký công trình: tên CTV dạng chữ, không kèm id
   contractor_url: () => '',
   alt_phones: (v) => (Array.isArray(v) ? v.map(() => PHONE) : v),
   note: hideInText,

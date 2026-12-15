@@ -11,6 +11,7 @@ import ctvApi from '@/api/ctvApi'
 import userApi from '@/api/userApi'
 import { Button, HouseTable, Kpi, LoadErr, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
 import { money, vnDate, vnTime } from '@/utils/format'
+import { isMasked } from '@/utils/privacy'
 import AdjustBox from './parts/AdjustBox'
 
 export default function CtvPage() {
@@ -259,14 +260,16 @@ function Profile({ id, p, editable, act, busy }) {
   const init = { region: p.region || '', kind: p.kind || 'CTV', note: p.note || '' }
   const [f, setF] = useState(init)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const dirty = Object.keys(init).some((k) => f[k] !== init[k])
+  const changed = Object.keys(init).filter((k) => f[k] !== init[k])
+  const dirty = changed.length > 0
+  const noteLocked = isMasked(init.note) // đang Ẩn thông tin, ghi chú có SĐT bị che: sửa là mất số thật
   const auto = p.region_auto ? `Tự tính: ${name[p.region_auto] || p.region_auto}` : 'Tự tính (chưa có công trình)'
   return (
     <form
       className="card stack ctv-profile"
       onSubmit={(e) => {
         e.preventDefault()
-        act('profile', () => ctvApi.setProfile(id, f))
+        act('profile', () => ctvApi.setProfile(id, Object.fromEntries(changed.map((k) => [k, f[k]]))))
       }}
     >
       <h2>Khu vực, chức năng, ghi chú</h2>
@@ -302,7 +305,8 @@ function Profile({ id, p, editable, act, busy }) {
       </div>
       <label className="field">
         <span>Ghi chú khác</span>
-        <textarea className="input" rows={3} value={f.note} onChange={set('note')} readOnly={!editable} maxLength={1000} placeholder={editable ? 'Chỉ nhân viên thấy, CTV không thấy' : '—'} />
+        <textarea className="input" rows={3} value={f.note} onChange={set('note')} readOnly={!editable || noteLocked} maxLength={1000} placeholder={editable ? 'Chỉ nhân viên thấy, CTV không thấy' : '—'} />
+        {editable && noteLocked && <small className="muted">Đang bật Ẩn thông tin nên khoá sửa ghi chú có SĐT. Tắt nút gạt ở thanh trên để sửa.</small>}
       </label>
       {editable && (
         <div className="row-wrap">

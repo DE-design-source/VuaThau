@@ -57,7 +57,9 @@ type House struct {
 	ID              int64             `json:"id"`
 	CTVID           int64             `json:"ctv_id"`
 	CTVName         string            `json:"ctv_name"`
-	CTVPhone        string            `json:"ctv_phone,omitempty"`
+	CTVLogin        string            `json:"-"`                   // tên đăng nhập (CTV Messenger chưa có SĐT: mã "mess_...")
+	CTVInboxTel     string            `json:"-"`                   // SĐT bên Messenger (thô)
+	CTVPhone        string            `json:"ctv_phone,omitempty"` // SĐT gọi được, "" nếu chưa có (service điền)
 	CTVBank         string            `json:"ctv_bank,omitempty"`
 	Status          string            `json:"status"`
 	Address         string            `json:"address"`

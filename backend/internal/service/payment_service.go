@@ -137,7 +137,7 @@ type Config struct {
 type PaymentService interface {
 	Config(ctx context.Context, googleClientID string) (*Config, error)
 	Settings(ctx context.Context) (model.Settings, error)
-	SaveSettings(ctx context.Context, by *model.User, s model.Settings) (string, model.Settings, error)
+	SaveSettings(ctx context.Context, by *model.User, in model.SettingsInput) (string, model.Settings, error)
 
 	Accounting(ctx context.Context) (*Accounting, error)
 	Export(ctx context.Context, format string, ids []int64) ([]byte, string, string, error)
@@ -204,19 +204,27 @@ func (s *paymentService) Settings(ctx context.Context) (model.Settings, error) {
 	return s.settings.Get(ctx)
 }
 
-func (s *paymentService) SaveSettings(ctx context.Context, by *model.User, n model.Settings) (string, model.Settings, error) {
+func (s *paymentService) SaveSettings(ctx context.Context, by *model.User, in model.SettingsInput) (string, model.Settings, error) {
 	old, err := s.settings.Get(ctx)
 	if err != nil {
 		return "", old, err
+	}
+	if in.PriceMin == nil || in.PriceMore == nil {
+		return "", old, fail(ErrInvalidInput, "Chưa lưu: chưa nhập đủ tiền 1 hồ sơ (ô tiền đang trống).")
+	}
+	n := model.Settings{PriceMin: *in.PriceMin, PriceMore: *in.PriceMore, MinPhotos: in.MinPhotos, PayMin: in.PayMin,
+		DupDays: in.DupDays, DupRadiusM: in.DupRadiusM, PriceOut: old.PriceOut, VideoBonus: old.VideoBonus}
+	if in.PriceOut != nil { // trang cấu hình bản cũ không gửi 2 ô này: giữ nguyên
+		n.PriceOut = *in.PriceOut
+	}
+	if in.VideoBonus != nil {
+		n.VideoBonus = *in.VideoBonus
 	}
 	if n.DupDays == 0 { // trang cấu hình bản cũ không gửi 2 ô này: giữ nguyên
 		n.DupDays = old.DupDays
 	}
 	if n.DupRadiusM == 0 {
 		n.DupRadiusM = old.DupRadiusM
-	}
-	if n.PriceOut == 0 { // trang cấu hình bản cũ không gửi ô này
-		n.PriceOut = old.PriceOut
 	}
 	switch {
 	case n.DupDays < 1 || n.DupDays > 365:
@@ -481,6 +489,16 @@ func (s *paymentService) Batch(ctx context.Context, u *model.User, id int64) (*B
 	}
 	if err := withStats(ctx, s.photos, d.Rows); err != nil {
 		return nil, err
+	}
+	// tiền từng hồ sơ: như lúc lập phiếu (huỷ phiếu rồi sửa tiền hồ sơ không làm phiếu cộng sai)
+	paid, err := s.payments.BatchAmounts(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	for i := range d.Rows {
+		if a, ok := paid[d.Rows[i].ID]; ok {
+			d.Rows[i].Amount = a
+		}
 	}
 	if d.Adjustments, err = s.payments.BatchAdjustments(ctx, id, onlyCTV); err != nil {
 		return nil, err
@@ -804,7 +822,7 @@ func (s *paymentService) ReportExport(ctx context.Context, from, to string) ([]b
 	var sum int64
 	for _, l := range lines {
 		b := BankParts(l.Bank)
-		table = append(table, []any{l.At.In(VN).Format("2006-01-02 15:04"), fmt.Sprintf("#%d", l.BatchID), l.Name, ctvPhone(l.Username, l.InboxTel),
+		table = append(table, []any{l.At.In(VN).Format("02/01/2006 15:04"), fmt.Sprintf("#%d", l.BatchID), l.Name, ctvPhone(l.Username, l.InboxTel),
 			b.Name, b.No, b.Owner, l.Item, l.Detail, l.Amount, l.Ref})
 		sum += l.Amount
 	}

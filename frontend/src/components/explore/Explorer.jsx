@@ -6,6 +6,7 @@ import SiteMap from './SiteMap'
 import SiteCard from './SiteCard'
 import { useNavigate } from 'react-router-dom'
 import useFullscreen from '@/hooks/useFullscreen'
+import useKeep from '@/hooks/useKeep'
 import { Icon, Select } from '@/components/ui'
 import { ctvTip, cusTip, dezonCard } from '@/utils/siteTip'
 import { distM, distText, hsId, isStale as stale } from '@/utils/format'
@@ -37,20 +38,23 @@ function qHit(q, xs, phone) {
  * ctvPins (admin / kế toán, layout 21/11/2026): có thì thêm tab Công trình | Cộng tác viên, ghim CTV và bảng Lớp bản đồ;
  *   ô tìm lọc ngay danh sách (địa chỉ, công ty, nhà thầu, CTV, SĐT), Enter thì tìm địa điểm trên bản đồ.
  * noPos: công trình chưa có vị trí (không có ghim, chỉ hiện trong danh sách).
+ * hint: chữ gợi ý ô tìm (trang khách chỉ tìm được địa điểm, không tìm được công ty / nhà thầu).
  * scopes: [{ key, id, label, name, onClear }] đang xem riêng 1 nhà thầu / 1 CTV: mở tab Công trình, bỏ ô lọc cũ để hiện đủ.
  */
-export default function Explorer({ points: allPoints, noPos = NONE, scopes = NONE, provinces, staleDays = 30, selects = [], selectedProvince, onProvince, fitKey, pop, card, fresh, filterPanel, filterCount = 0, footer, busy, dezon = NONE, ctvPins, customers, ageColors = false }) {
-  const [addr, setAddr] = useState('')
+export default function Explorer({ points: allPoints, noPos = NONE, scopes = NONE, provinces, staleDays = 30, selects = [], selectedProvince, onProvince, fitKey, pop, card, fresh, filterPanel, filterCount = 0, footer, busy, dezon = NONE, ctvPins, customers, ageColors = false, hint }) {
+  // bấm Lùi / link về bản đồ: mở lại đúng tab, bộ lọc, số thẻ đang xem
+  const [kept, keep] = useKeep()
+  const [addr, setAddr] = useState(kept?.addr ?? '')
   const layered = Array.isArray(ctvPins)
-  const [layers, setLayers] = useLayers()
-  const [tab, setTab] = useState('projects')
+  const [layers, setLayers] = useLayers(kept?.layers)
+  const [tab, setTab] = useState(kept?.tab ?? 'projects')
   const navigate = useNavigate()
-  const [near, setNear] = useState(null) // { name, lat, lng, radius }: công trình khách / vị trí đã tìm, chỉ công trình quanh đó
+  const [near, setNear] = useState(kept?.near ?? null) // { name, lat, lng, radius }: công trình khách / vị trí đã tìm, chỉ công trình quanh đó
   // tìm nhanh trong danh sách (chỉ trang có lớp CTV): bỏ dấu, chữ thường. Đã chọn vị trí (lọc theo bán kính) hoặc ô tìm là
   // toạ độ / link Google Maps thì không lọc theo chữ nữa (chữ địa chỉ không có trong công trình nào -> danh sách trống)
   const q = layered && !near && !POINT_Q.test(addr) ? fold(addr.trim()) : ''
   // bộ lọc tab Công trình (góp ý 23-24/11/2026): tỉnh thành (ô của thanh tìm), giai đoạn, lần chụp, ngày chụp, CTV
-  const [pf, setPf] = useState(NO_P_FILTER)
+  const [pf, setPf] = useState(kept?.pf ?? NO_P_FILTER)
   // Danh sách tính sẵn (useMemo): rê chuột (đổi active) không vẽ lại ghim, thẻ đang mở trên bản đồ không tự tắt (góp ý 23/11/2026)
   const [points, loose] = useMemo(() => {
     const ok = (p) =>
@@ -64,7 +68,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   const [active, setActive] = useState(null)
   const [focus, setFocus] = useState(null)
   // số thẻ đang hiện, gắn với bộ lọc: đổi bộ lọc thì về trang đầu
-  const [more, setMore] = useState({ key: fitKey, n: PAGE })
+  const [more, setMore] = useState(kept?.more ?? { key: fitKey, n: PAGE })
   const shown = more.key === fitKey ? more.n : PAGE
   const [open, setOpen] = useState(false)
   const pop$ = useRef(null)
@@ -73,7 +77,8 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   // Vừa mở "Công trình của CTV" / bản đồ của 1 nhà thầu: về tab Công trình, bỏ ô tìm + ô lọc cũ, bật lớp công trình
   // (không thì lọc cũ / lớp đang tắt làm danh sách trống, góp ý 01/12/2026)
   const scopeKey = scopes.map((s) => `${s.key}=${s.id}`).join('&')
-  const [seenScope, setSeenScope] = useState('')
+  const [seenScope, setSeenScope] = useState(kept?.scopeKey ?? '')
+  const clearedScope = useRef(kept?.scopeKey ?? '')
   if (scopeKey !== seenScope) {
     setSeenScope(scopeKey)
     if (scopeKey) {
@@ -84,7 +89,8 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
     }
   }
   useEffect(() => {
-    if (scopeKey) search.current?.clear() // bỏ lọc quanh vị trí đã tìm
+    if (scopeKey && scopeKey !== clearedScope.current) search.current?.clear() // bỏ lọc quanh vị trí đã tìm
+    clearedScope.current = scopeKey
   }, [scopeKey])
 
   // Bấm ra ngoài: đóng Bộ lọc
@@ -110,7 +116,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
     [dzAll, layered, layers, pf, q],
   )
   // cộng tác viên theo lớp đang bật + ô lọc tab CTV + ô tìm
-  const [vf, setVf] = useState(NO_V_FILTER)
+  const [vf, setVf] = useState(kept?.vf ?? NO_V_FILTER)
   const ctvProv = useMemo(() => (layered ? ctvProvinces(ctvPins, provinces, allPoints) : new Map()), [layered, ctvPins, provinces, allPoints])
   const ctvs = useMemo(
     () =>
@@ -129,7 +135,10 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
       }
     : null
   // khách hàng: lớp Khách hàng + ô Phụ trách + ô tìm
-  const [cf, setCf] = useState(NO_CUS_FILTER) // bộ lọc tab Khách hàng
+  const [cf, setCf] = useState(kept?.cf ?? NO_CUS_FILTER) // bộ lọc tab Khách hàng
+  useEffect(() => {
+    keep({ addr, layers, tab, near, pf, more, scopeKey, vf, cf })
+  })
   const allCus = layered ? customers || NONE : NONE
   const cus = useMemo(
     () =>
@@ -212,8 +221,8 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
             <input
               value={addr}
               onChange={(e) => setAddr(e.target.value)}
-              placeholder={layered ? 'Địa chỉ công trình khách, công ty, nhà thầu, CTV, SĐT, toạ độ / link Google Maps…' : 'Địa chỉ, công ty, nhà thầu, SĐT, toạ độ / link Google Maps…'}
-              aria-label="Tìm địa chỉ, công ty, nhà thầu"
+              placeholder={hint || (layered ? 'Địa chỉ công trình khách, công ty, nhà thầu, CTV, SĐT, toạ độ / link Google Maps…' : 'Địa chỉ, công ty, nhà thầu, SĐT, toạ độ / link Google Maps…')}
+              aria-label={hint || 'Tìm địa chỉ, công ty, nhà thầu'}
             />
           </label>
           {/* ô Tỉnh thành chỉ còn 1 chỗ: hàng lọc dưới (góp ý 01/12/2026: 2 ô tỉnh trùng nhau) */}
@@ -451,6 +460,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
             fresh={fresh}
             search={search}
             onPlace={setNear}
+            onPlaceOff={() => setAddr('')} // chữ địa chỉ còn lại sẽ thành lọc theo chữ, danh sách trống
             dezon={dz}
             ageColors={ageColors}
             ctvPins={layered ? ctvs : undefined}

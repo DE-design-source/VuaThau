@@ -13,6 +13,7 @@ import houseApi from '@/api/houseApi'
 import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId } from '@/components/ui'
 import { toast } from '@/services/toast'
 import AppraisalBox from './parts/AppraisalBox'
+import { privacyOn } from '@/utils/privacy'
 import { REASONS, aiDiffText, bankParts, copyGmap, gmapUrl, money, parseMoney, vnDate, vnTime } from '@/utils/format'
 
 // Mô tả 8 giai đoạn (hiện khi rê chuột ở nhật ký công trình)
@@ -53,6 +54,7 @@ function House({ id, d, reload, order }) {
   const [showLogs, setShowLogs] = useState(false)
   const [asMasked, setAsMasked] = useState(false) // xem ảnh như sale / CTV thấy (SĐT đã che)
   const [del, setDel] = useState(null) // id ảnh admin đang chọn xoá
+  const [made, setMade] = useState(null) // mã hồ sơ vừa tách (giữ ở đây: khối Tách hồ sơ dựng lại khi số ảnh đổi)
   const h = d.house
   const ps = d.photos || []
   const admin = role === 'admin'
@@ -157,7 +159,12 @@ function House({ id, d, reload, order }) {
               </button>
             </p>
           )}
-          {admin && h.status === 'cho_duyet' && ps.length > 1 && <Split key={ps.length} id={id} ps={ps} videos={d.videos || []} act={act} busy={busy} />}
+          {admin && h.status === 'cho_duyet' && ps.length > 1 && <Split key={ps.length} id={id} ps={ps} videos={d.videos || []} act={act} busy={busy} onMade={setMade} />}
+          {made && (
+            <div className="note tone-ok">
+              Đã tách ra hồ sơ mới. <Link to={`/houses/${made}`}>Mở hồ sơ vừa tách {hsId(made)}</Link>
+            </div>
+          )}
           {(issues.length > 0 || fieldsTodo.length > 0) && (
             <ul className="issues">
               {groupIssues(issues).map(([problem, idx]) => (
@@ -239,7 +246,7 @@ function House({ id, d, reload, order }) {
             </div>
           </div>
 
-          {h.status === 'da_duyet' && <AmountForm id={id} act={act} busy={busy} amount={h.amount} />}
+          {h.status === 'da_duyet' && <AmountForm key={h.amount} id={id} act={act} busy={busy} amount={h.amount} />}
 
           {d.logs?.length > 0 && (
             <div className="hp-logs">
@@ -355,11 +362,10 @@ const SHOW_ROWS = 2 // số hàng khi thu gọn
  *  Video đứng sau ảnh 1. Ảnh 1 có nhãn "Ảnh 1 · Đạt", ảnh khác có dấu ✓ / ✕. Bấm ảnh: xem lớn; bấm video: phát. */
 /** Tách hồ sơ: chatbot Messenger gắn ảnh nhiều công trình vào 1 hồ sơ. Admin chọn ảnh / video của công trình khác,
  *  nhập địa chỉ -> hồ sơ mới cùng CTV (chờ duyệt), tiền 2 hồ sơ tính lại. */
-function Split({ id, ps, videos, act, busy }) {
+function Split({ id, ps, videos, act, busy, onMade }) {
   const [open, setOpen] = useState(false)
   const [pick, setPick] = useState({}) // 'p12' | 'v3' -> true
   const [addr, setAddr] = useState('')
-  const [made, setMade] = useState(null) // mã hồ sơ vừa tách
   const [at, setAt] = useState(null)
   const [needAddr, setNeedAddr] = useState(false) // bấm Tách mà chưa nhập địa chỉ
   const addrRef = useRef(null)
@@ -374,7 +380,6 @@ function Split({ id, ps, videos, act, busy }) {
           Tách hồ sơ
         </Button>
         <small className="muted">Hồ sơ có ảnh của công trình khác (chatbot gộp nhầm)? Tách ra hồ sơ mới.</small>
-        {made && <Link to={`/houses/${made}`}>Mở hồ sơ vừa tách {hsId(made)}</Link>}
       </div>
     )
   return (
@@ -388,7 +393,7 @@ function Split({ id, ps, videos, act, busy }) {
           return
         }
         if (!window.confirm(`Tách ${photos.length} ảnh${vids.length ? `, ${vids.length} video` : ''} sang hồ sơ mới tại "${addr.trim()}"?`)) return
-        act('split', () => houseApi.split(id, { photos, videos: vids, address: addr })).then((j) => j?.new_id && setMade(j.new_id))
+        act('split', () => houseApi.split(id, { photos, videos: vids, address: addr })).then((j) => j?.new_id && onMade(j.new_id))
       }}
     >
       <div className="row-between">
@@ -451,19 +456,23 @@ function AddPhotos({ id, n, status, act, busy }) {
     const vids = files.filter((f) => f.type.startsWith('video/'))
     if (!files.length) return
     act('add', async () => {
-      const out = { data: { message: '', messages: [] } }
-      for (const [list, call] of [
-        [imgs, houseApi.adminAddPhotos],
-        [vids, houseApi.adminAddVideos],
+      const says = [] // báo 1 lần: câu chính + lý do từng ảnh / video bị bỏ (gọi toast nhiều lần thì câu sau đè câu trước)
+      let sent = 0
+      for (const [list, call, what] of [
+        [imgs, houseApi.adminAddPhotos, 'Ảnh'],
+        [vids, houseApi.adminAddVideos, 'Video'],
       ]) {
         if (!list.length) continue
-        const d = (await call(id, list))?.data ?? {}
-        out.data.message = [out.data.message, d.message].filter(Boolean).join(' ')
-        out.data.messages.push(...(d.messages || []))
+        try {
+          const d = (await call(id, list))?.data ?? {}
+          says.push(d.message, ...(d.messages || []))
+          sent++
+        } catch (e) {
+          says.push(`${what} chưa thêm được: ${e.message}`)
+        }
       }
-      return out
-    }).then((j) => {
-      for (const m of j?.messages || []) toast(m)
+      if (!sent) throw new Error(says.join(' '))
+      return { data: { message: says } } // có phần đã lên máy chủ: tải lại trang để thấy
     })
   }
   const money = status === 'cho_duyet' || status === 'da_duyet' ? ' Tiền hồ sơ tự tính lại.' : status === 'da_chi' ? ' Hồ sơ đã chi: giữ nguyên tiền.' : ''
@@ -617,7 +626,7 @@ function Mosaic({ ps, videos, masked, onRemove }) {
           {all ? 'Thu gọn' : `Hiển thị tất cả ${what}`}
         </button>
       )}
-      <Lightbox ps={ps} at={at} setAt={setAt} />
+      <Lightbox ps={ps} at={at} setAt={setAt} masked={masked} />
     </div>
   )
 }
@@ -679,7 +688,7 @@ function Milestones({ stages, current, journal }) {
                 <span className="spacer" />
                 {j.self ? <span className="hp-src">Hồ sơ đang xem</span> : <Link to={`/houses/${j.house_id}`}>{hsId(j.house_id)}</Link>}
               </div>
-              {j.photos.length ? <PhotoGrid ps={j.photos.map((id) => ({ id }))} checks={false} /> : <p className="muted">Chưa có ảnh.</p>}
+              {j.photos.length ? <PhotoGrid ps={j.photos.map((id) => ({ id }))} checks={false} info={false} /> : <p className="muted">Chưa có ảnh.</p>}
             </div>
           ))}
         </div>
@@ -755,24 +764,34 @@ function Review({ id, act, busy, left, next, order, reasons }) {
 
 /** Thông tin công trình: khung ô kiểu Airbnb; admin sửa được (ghi lịch sử), vai trò khác chỉ xem. */
 function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
-  const [init] = useState(() => ({
+  const init = {
     address: h.address || '',
     floors: h.floors ?? '',
     stage: h.stage || '',
     contractor_name: h.contractor_name || '',
     contractor_phone: h.contractor_phone || '',
-  }))
+  }
   const [f, setF] = useState(init)
+  // hồ sơ đổi trên máy chủ (vừa lưu xong, tải lại): form theo giá trị mới
+  const sig = JSON.stringify(init)
+  const [seen, setSeen] = useState(sig)
+  if (seen !== sig) {
+    setSeen(sig)
+    setF(init)
+  }
+  // đang Ẩn thông tin: tên, SĐT nhà thầu trên màn hình là chữ đã che, không cho sửa
+  const hidden = editable && privacyOn()
   // "Xem chi tiết": số tầng, giai đoạn (mở sẵn khi AI đọc khác giá trị đang lưu ở 2 ô này)
   const [more, setMore] = useState(() => h.ai_diff?.floors != null || h.ai_diff?.stage != null)
-  const dirty = Object.keys(init).some((k) => String(f[k]) !== String(init[k]))
+  const changed = Object.keys(init).filter((k) => String(f[k]) !== String(init[k]))
+  const dirty = changed.length > 0
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const ai = (k) => aiTag.includes(k) && <em className="hp-aitag">AI đọc</em>
   // AI đọc khác giá trị đang lưu; ẩn khi ô đã được sửa thành đúng giá trị AI
   const diff = (k) => {
     const v = h.ai_diff?.[k]
     if (v == null || String(f[k]) === String(v)) return null
-    return <AIRead v={v} use={editable ? (x) => setF((o) => ({ ...o, [k]: x })) : null} />
+    return <AIRead v={v} use={editable && !(hidden && k.startsWith('contractor')) ? (x) => setF((o) => ({ ...o, [k]: x })) : null} />
   }
   return (
     <form
@@ -780,14 +799,15 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
       onSubmit={(e) => {
         e.preventDefault()
         const fl = String(f.floors).trim()
-        act('info', () => houseApi.updateInfo(id, { ...f, floors: fl === '' ? null : Number(fl) }))
+        const v = { ...f, floors: fl === '' ? null : Number(fl) }
+        act('info', () => houseApi.updateInfo(id, Object.fromEntries(changed.map((k) => [k, v[k]]))))
       }}
     >
       <h3 className="hp-h3 hp-h3-lg">Thông tin công trình</h3>
       <div className="hp-fs">
         <label className="hp-cell hp-cell-hero">
           <span className="cap">Tên nhà thầu {ai('contractor_name')}</span>
-          <textarea rows={2} value={f.contractor_name} onChange={set('contractor_name')} readOnly={!editable} placeholder="—" />
+          <textarea rows={2} value={f.contractor_name} onChange={set('contractor_name')} readOnly={!editable || hidden} placeholder="—" />
           {diff('contractor_name')}
         </label>
         <label className="hp-cell">
@@ -797,7 +817,7 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
         <div className="hp-cell-row">
           <label className="hp-cell">
             <span className="cap">SĐT nhà thầu {ai('contractor_phone')}</span>
-            <input value={f.contractor_phone} onChange={set('contractor_phone')} readOnly={!editable} inputMode="tel" placeholder="—" />
+            <input value={f.contractor_phone} onChange={set('contractor_phone')} readOnly={!editable || hidden} inputMode="tel" placeholder="—" />
             {diff('contractor_phone')}
           </label>
           <button type="button" className="hp-more" aria-expanded={more} onClick={() => setMore(!more)}>
@@ -832,6 +852,7 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
           </div>
         )}
       </div>
+      {hidden && <p className="muted">Đang bật Ẩn thông tin nên khoá sửa tên, SĐT nhà thầu. Tắt nút gạt ở thanh trên để sửa.</p>}
       <div className="hp-info-foot">
         {h.lat != null && (
           <>

@@ -56,7 +56,7 @@ func (h *PaymentHandler) Settings(w http.ResponseWriter, r *http.Request) {
 
 // SaveSettings handles PUT /api/v1/settings
 func (h *PaymentHandler) SaveSettings(w http.ResponseWriter, r *http.Request) {
-	var in model.Settings
+	var in model.SettingsInput
 	if !bodyOr400(w, r, &in) {
 		return
 	}

@@ -56,14 +56,14 @@ func (s *houseService) checkSite(ctx context.Context, hid int64, lat, lng *float
 		return nil, err
 	}
 	radius := float64(st.DupRadiusM)
-	phone := CleanPhone(contractorPhone)
+	phone := normPhone(contractorPhone) // +84... và 0... là 1 số
 	near := []siteCand{}
 	for _, c := range cands {
 		m := -1.0
 		if lat != nil && lng != nil && c.Lat != nil && c.Lng != nil {
 			m = imaging.Meters(*lat, *lng, *c.Lat, *c.Lng)
 		}
-		samePhone := len(phone) >= 8 && CleanPhone(c.ContractorPhone) == phone
+		samePhone := len(phone) >= 8 && normPhone(c.ContractorPhone) == phone
 		if (m >= 0 && m <= radius) || (samePhone && (m < 0 || m <= radius*phoneNearFactor)) {
 			near = append(near, siteCand{c, m, samePhone})
 		}
