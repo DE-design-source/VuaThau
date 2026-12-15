@@ -3,11 +3,12 @@
 const navLinks = [
   { to: '/queue', label: 'Duyệt công trình', icon: 'queue', roles: ['admin'], badge: true, group: 'Vận hành' },
   { to: '/accounting', label: 'Thanh toán', icon: 'wallet', roles: ['ketoan'], badge: true, group: 'Vận hành' },
-  { to: '/houses', label: 'Công trình', icon: 'houses', roles: ['admin', 'ketoan'], group: 'Vận hành' },
+  { to: '/houses', label: 'Công trình', icon: 'houses', roles: ['admin', 'ketoan', 'thamdinh'], group: 'Vận hành' },
   { to: '/map', label: 'Bản đồ', icon: 'map', roles: ['admin', 'ketoan'], group: 'Vận hành' },
   { to: '/quy-hoach', label: 'Xem quy hoạch', icon: 'layers', roles: ['admin', 'ketoan'], group: 'Vận hành' },
   { to: '/ctvs', label: 'Cộng tác viên', icon: 'users', roles: ['admin', 'ketoan'], group: 'Vận hành' },
   { to: '/contractors', label: 'Nhà thầu', icon: 'staff', roles: ['admin', 'ketoan'], group: 'Vận hành' },
+  { to: '/tham-dinh-vien', label: 'Thẩm định viên', icon: 'check', roles: ['admin'], group: 'Vận hành' },
   { to: '/batches', label: 'Phiếu chi', icon: 'receipt', roles: ['admin', 'ketoan'], group: 'Tài chính' },
   { to: '/doi-chieu-messenger', label: 'Đối chiếu Messenger', icon: 'chat', roles: ['admin', 'ketoan'], group: 'Tài chính' },
   { to: '/reports', label: 'Báo cáo', icon: 'chart', roles: ['admin', 'ketoan'], group: 'Tài chính' },

@@ -9,6 +9,8 @@ const (
 	RoleKetoan  = "ketoan"  // kế toán: thanh toán
 	RoleSale    = "sale"    // sale: chỉ xem bản đồ, dự án, nhà thầu (không thấy CTV, không thấy tiền)
 	RoleNhaThau = "nhathau" // nhà thầu: app, tự đăng dự án + nhật ký thi công (đợt 1, 23/11/2026)
+	// thẩm định viên: web, xem công trình + chấm điểm thẩm định từng bộ ảnh (15/12/2026)
+	RoleThamDinh = "thamdinh"
 )
 
 // Trạng thái khoá tài khoản.

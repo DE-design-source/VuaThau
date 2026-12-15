@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"vuathau/backend/internal/middleware"
+	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/pkg/response"
 	"vuathau/backend/internal/repository"
 	"vuathau/backend/internal/service"
@@ -78,9 +79,9 @@ func (h *UserHandler) DeleteSelf(w http.ResponseWriter, r *http.Request) {
 	msg(w, m)
 }
 
-// Staff handles GET /api/v1/staff
+// Staff handles GET /api/v1/staff?role= (role=thamdinh: chỉ thẩm định viên)
 func (h *UserHandler) Staff(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.svc.ListStaff(r.Context())
+	rows, err := h.svc.ListStaff(r.Context(), r.URL.Query().Get("role") == model.RoleThamDinh)
 	if err != nil {
 		writeServiceError(w, err)
 		return

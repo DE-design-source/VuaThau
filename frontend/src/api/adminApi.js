@@ -13,8 +13,8 @@ const adminApi = {
   /** Đánh giá app: { items: [{ id, name, phone, role, stars, comment, photos, version, platform, created_at }], count, avg, stars[0..5] } */
   feedback: () => axiosClient.get('/admin/feedback'),
 
-  /** { rows: [User] } admin + kế toán */
-  staff: () => axiosClient.get('/staff'),
+  /** { rows: [User] } admin, kế toán, sale; role 'thamdinh': chỉ thẩm định viên */
+  staff: (role) => axiosClient.get('/staff', { params: role ? { role } : undefined }),
 
   /** { login, name, role, password } -> { message, user } */
   addStaff: ({ login, name, role, password }) => axiosClient.post('/staff', { login, name, role, password }),

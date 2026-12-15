@@ -40,6 +40,11 @@ const houseApi = {
   },
   split: (id, { photos, videos, address }) => axiosClient.post(`/houses/${id}/split`, { photos, videos, address }),
 
+  /** Thẩm định viên: phiếu của mình { criteria: [{ key, label }], max_stars, scores: { key: 1..4 }, note, updated_at } */
+  appraisal: (id) => axiosClient.get(`/houses/${id}/appraisal`),
+  /** Thẩm định viên lưu phiếu: scores { key: 0..4 } (0: bỏ chấm) -> { message, appraisal } */
+  saveAppraisal: (id, { scores, note }) => axiosClient.put(`/houses/${id}/appraisal`, { scores, note }),
+
   /** Ảnh JPEG (Blob); original: ảnh gốc. */
   photo: (pid, { original = false } = {}) => getBlob(`/photos/${pid}`, original ? { original: 1 } : undefined),
 }

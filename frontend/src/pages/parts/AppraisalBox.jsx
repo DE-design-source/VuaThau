@@ -1,0 +1,85 @@
+// Thẩm định công trình (chỉ thẩm định viên): chấm 1-4 sao từng tiêu chí + ghi chú, lưu phiếu của riêng mình.
+import { useState } from 'react'
+import usePage from '@/hooks/usePage'
+import useAct from '@/hooks/useAct'
+import houseApi from '@/api/houseApi'
+import { Button, PageState } from '@/components/ui'
+
+const STAR = 'M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'
+
+export default function AppraisalBox({ id }) {
+  const { data: d, err, reload } = usePage(() => houseApi.appraisal(id), [id])
+  if (!d) return <PageState err={err} retry={reload} />
+  // lưu xong tải lại: dựng lại form theo phiếu máy chủ trả về
+  return <Form key={d.updated_at || 'new'} id={id} d={d} reload={reload} />
+}
+
+function Form({ id, d, reload }) {
+  const [act, busy] = useAct(reload)
+  const [scores, setScores] = useState(d.scores || {})
+  const [note, setNote] = useState(d.note || '')
+  const max = d.max_stars || 4
+  const criteria = d.criteria || []
+  const done = criteria.filter((c) => scores[c.key] > 0).length
+  const total = criteria.reduce((s, c) => s + (scores[c.key] || 0), 0)
+  // bấm lại đúng số sao đang chọn: bỏ chấm tiêu chí đó
+  const rate = (k, n) => setScores({ ...scores, [k]: scores[k] === n ? 0 : n })
+
+  return (
+    <section className="td" aria-labelledby="td-title">
+      <div className="td-head">
+        <div>
+          <h2 id="td-title">Thẩm định công trình</h2>
+          <span>Chấm từ 1 đến {max} sao cho từng tiêu chí</span>
+        </div>
+        <span className="td-count">
+          Đã chấm {done}/{criteria.length}
+        </span>
+      </div>
+      <ul className="td-list">
+        {criteria.map((c) => (
+          <li key={c.key}>
+            <span>{c.label}</span>
+            <span className="td-stars" role="group" aria-label={c.label}>
+              {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
+                <button key={n} type="button" aria-label={`${c.label}: ${n} sao`} aria-pressed={n <= (scores[c.key] || 0)} onClick={() => rate(c.key, n)}>
+                  <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24">
+                    <path d={STAR} />
+                  </svg>
+                </button>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="td-foot">
+        <label htmlFor="td-note">Ghi chú thẩm định</label>
+        <textarea
+          id="td-note"
+          rows={4}
+          maxLength={2000}
+          placeholder="Nhận xét thêm về công trình: điểm tốt, lỗi cần lưu ý, đề xuất cho nhà thầu…"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <div className="td-total">
+          <span>
+            Tổng điểm:{' '}
+            <strong>
+              {total}/{criteria.length * max}
+            </strong>
+          </span>
+          <Button
+            variant="secondary"
+            className="td-save"
+            loading={busy === 'save'}
+            disabled={!done && !note.trim()}
+            onClick={() => act('save', () => houseApi.saveAppraisal(id, { scores, note }))}
+          >
+            Lưu thẩm định
+          </Button>
+        </div>
+      </div>
+    </section>
+  )
+}

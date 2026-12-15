@@ -10,7 +10,7 @@ Quy ước chung (như [api.md](api.md)):
 - Thời gian (`*_at`) là RFC 3339 giờ Việt Nam, vd `2026-11-13T14:13:05+07:00`. `exif_time`, `ai_time` của ảnh là chuỗi `YYYY-MM-DD HH:MM`.
 - Tiền là số nguyên đồng (VND).
 - Thao tác ghi trả `data.message` (câu báo để hiện cho người dùng) cùng các trường riêng.
-- Vai trò: `ctv` (cộng tác viên), `admin`, `ketoan` (kế toán). Cột "Ai" ghi vai trò được gọi.
+- Vai trò: `ctv` (cộng tác viên), `admin`, `ketoan` (kế toán), `thamdinh` (thẩm định viên, web). Cột "Ai" ghi vai trò được gọi.
 
 Trạng thái hồ sơ: `nhap` (đang soạn), `tra_lai` (trả lại, CTV sửa), `cho_duyet`, `tu_choi`, `da_duyet` (chờ thanh toán), `da_chi` (đã thanh toán).
 
@@ -144,7 +144,7 @@ với `Payout = {id, created_at, ref, house_count, total}`.
 trong hồ sơ (kể cả ảnh gửi trước trong cùng lượt): băm `sim_hash` bỏ phần chữ app in lên ảnh, khác <= 6/64 bit;
 `messages` có dòng `"anh-2.jpg: ảnh gần giống ảnh 01 đã có trong hồ sơ, chụp góc khác"`. Ảnh Messenger không áp dụng.
 
-## Hồ sơ (CTV chủ hồ sơ, admin, kế toán)
+## Hồ sơ (CTV chủ hồ sơ, admin, kế toán, thẩm định viên)
 
 | Method | Path | Mô tả |
 |---|---|---|
@@ -173,15 +173,15 @@ trong hồ sơ (kể cả ảnh gửi trước trong cùng lượt): băm `sim_h
 | POST | `/houses/{id}/review` | `{action: "duyet\|tra_lai\|tu_choi", reason}` → `{message, next_id \| null, left}` |
 | POST | `/houses/{id}/undo` | Đưa về chờ duyệt → `{message}` |
 | PUT | `/houses/{id}/info` | Sửa thông tin công trình (chưa thanh toán) → `{message}` |
-| GET | `/staff` | `{rows: [User]}` admin + kế toán |
-| POST | `/staff` | `{login, name, role, password}` → `{message, user}` |
+| GET | `/staff?role=` | `{rows: [User]}` admin, kế toán, sale; `role=thamdinh`: chỉ thẩm định viên |
+| POST | `/staff` | `{login, name, role: admin\|ketoan\|sale\|thamdinh, password}` → `{message, user}` |
 | POST | `/ctvs` | Tạo tài khoản CTV `{name, phone, password, bank_name?, bank_no?, bank_owner?}` → `{message, user}` (201; SĐT đã có: 409) |
 | POST | `/users/{id}/lock` | `{locked: bool}` → `{message}` |
 | POST | `/users/{id}/password` | `{password}` → `{message}` |
 | GET | `/settings` | `{price_min, price_more, min_photos, pay_min}` |
 | PUT | `/settings` | cùng dạng → `{message, settings}` |
 
-## Admin + kế toán
+## Admin + kế toán (`GET /houses`: cả thẩm định viên)
 
 | Method | Path | Mô tả |
 |---|---|---|
@@ -205,6 +205,21 @@ ctv_total, ready_ctvs, ctv_name, filter: {status, q, ctv, from, to} }` (50 dòng
 
 `GET /reports`: `{ from, to, group, periods: [{key, batches, ctvs, houses, total}], per_ctv: [{ctv_id, name, username, batches, houses, total}],
 flow: {submitted, approved, returned, rejected}, new_ctvs, total, batches, houses }`.
+
+## Thẩm định viên
+
+Tài khoản web do admin thêm (trang Thẩm định viên). Xem `GET /houses`, `GET /houses/{id}`, `GET /photos/{pid}`;
+không duyệt, không sửa hồ sơ. Mỗi thẩm định viên 1 phiếu thẩm định / hồ sơ, chỉ chính người đó xem và sửa.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/houses/{id}/appraisal` | Phiếu của mình (chưa chấm: `scores` rỗng, `updated_at` null) |
+| PUT | `/houses/{id}/appraisal` | `{scores: {key: 0..4}, note}` (0: bỏ chấm; cần ít nhất 1 tiêu chí hoặc ghi chú) → `{message, appraisal}` |
+
+```jsonc
+{ "criteria": [{"key": "ve_sinh", "label": "Vệ Sinh Công Trình"}, ...],   // 9 tiêu chí, thứ tự hiển thị
+  "max_stars": 4, "house_id": 12, "scores": {"ve_sinh": 3, "mep": 4}, "note": "...", "updated_at": "2026-12-15T09:00:00+07:00" }
+```
 
 ## Kế toán
 

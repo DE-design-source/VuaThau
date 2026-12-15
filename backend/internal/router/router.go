@@ -36,6 +36,7 @@ type Deps struct {
 	Feedback       *handler.FeedbackHandler    // đánh giá app (CTV / nhà thầu); nil: tắt
 	InboxNotify    *handler.InboxNotifyHandler // UniInbox báo có hồ sơ Messenger mới; nil: tắt
 	AppDownloads   *service.AppDownloadService // đếm lượt tải app ở /tai-app + báo Lark; nil: tắt
+	Appraisal      *handler.AppraisalHandler   // phiếu thẩm định công trình; nil: tắt
 }
 
 func New(d Deps) http.Handler {
@@ -45,7 +46,7 @@ func New(d Deps) http.Handler {
 	role := func(fn http.HandlerFunc, roles ...string) http.Handler {
 		return auth(middleware.Session(d.UserLookup, roles...)(fn))
 	}
-	const ctv, admin, ketoan, sale = model.RoleCTV, model.RoleAdmin, model.RoleKetoan, model.RoleSale
+	const ctv, admin, ketoan, sale, thamdinh = model.RoleCTV, model.RoleAdmin, model.RoleKetoan, model.RoleSale, model.RoleThamDinh
 
 	mux.HandleFunc("GET /health", healthHandler(d.HealthChecks))
 
@@ -152,12 +153,16 @@ func New(d Deps) http.Handler {
 	mux.Handle("DELETE /api/v1/houses/{id}/videos/{vid}", role(h.DeleteVideo, ctv))
 	mux.HandleFunc("GET /api/v1/videos/{vid}", h.Video) // link có chữ ký, không cần đăng nhập
 
-	// Hồ sơ: CTV chủ hồ sơ, admin, kế toán (service kiểm quyền xem)
+	// Hồ sơ: CTV chủ hồ sơ, admin, kế toán, thẩm định viên (service kiểm quyền xem)
 	// (không cho sale: có tên CTV, tiền)
-	mux.Handle("GET /api/v1/houses/{id}", role(h.Detail, ctv, admin, ketoan))
+	mux.Handle("GET /api/v1/houses/{id}", role(h.Detail, ctv, admin, ketoan, thamdinh))
 	mux.Handle("GET /api/v1/houses/{id}/state", role(h.State, ctv, admin, ketoan))
 	// sale: chỉ ảnh của dự án được xem. Không cho nhà thầu (dò id là tải được ảnh mọi CTV); nhà thầu dùng /nt/photos
-	mux.Handle("GET /api/v1/photos/{pid}", role(h.Photo, ctv, admin, ketoan, sale))
+	mux.Handle("GET /api/v1/photos/{pid}", role(h.Photo, ctv, admin, ketoan, sale, thamdinh))
+	if ap := d.Appraisal; ap != nil {
+		mux.Handle("GET /api/v1/houses/{id}/appraisal", role(ap.Get, thamdinh))
+		mux.Handle("PUT /api/v1/houses/{id}/appraisal", role(ap.Save, thamdinh))
+	}
 	mux.Handle("GET /api/v1/batches/{id}", role(p.Batch, ctv, admin, ketoan))
 	mux.Handle("GET /api/v1/batches/{id}/receipt", role(p.Receipt, ctv, admin, ketoan))
 
@@ -202,7 +207,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/v1/houses/{id}/photos/admin", role(h.AdminAddPhotos, admin))
 	mux.Handle("POST /api/v1/houses/{id}/videos/admin", role(h.AdminAddVideos, admin))
 	mux.Handle("POST /api/v1/houses/{id}/split", role(h.Split, admin))
-	mux.Handle("GET /api/v1/houses", role(h.Overview, admin, ketoan))
+	mux.Handle("GET /api/v1/houses", role(h.Overview, admin, ketoan, thamdinh))
 	mux.Handle("GET /api/v1/ctvs", role(u.CTVs, admin, ketoan))
 	mux.Handle("POST /api/v1/ctvs", role(u.AddCTV, admin))
 	mux.Handle("GET /api/v1/map", role(h.Map, admin, ketoan))
