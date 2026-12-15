@@ -1,4 +1,5 @@
-// Nhân viên (/staff, chỉ admin): danh sách admin, kế toán; thêm người, khoá, đặt lại mật khẩu.
+// Nhân viên (/staff, chỉ admin): danh sách admin, kế toán, sale; thêm người, khoá, đặt lại mật khẩu.
+// appraisers (/tham-dinh-vien): cùng trang, chỉ tài khoản thẩm định viên.
 import { useState } from 'react'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
@@ -32,18 +33,27 @@ function PasswordField({ value, onChange, placeholder, ariaLabel }) {
   )
 }
 
-export default function StaffPage() {
-  const { data: d, err, reload } = usePage(() => adminApi.staff())
+export default function StaffPage({ appraisers = false }) {
+  const { data: d, err, reload } = usePage(() => adminApi.staff(appraisers ? 'thamdinh' : ''))
   const [act, busy] = useAct(reload)
   const { user } = useAuth()
-  const [f, setF] = useState(EMPTY)
+  const empty = appraisers ? { ...EMPTY, role: 'thamdinh' } : EMPTY
+  const [f, setF] = useState(empty)
+  const who = appraisers ? 'thẩm định viên' : 'nhân viên'
   const [pwFor, setPwFor] = useState({})
   if (!d) return <PageState err={err} retry={reload} />
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
   return (
     <section className="stack">
-      <PageHead title="Nhân viên" sub="Tài khoản admin, kế toán và sale đăng nhập web này. Sale chỉ xem bản đồ, dự án, nhà thầu (không thấy CTV, không thấy tiền)." />
+      {appraisers ? (
+        <PageHead
+          title="Thẩm định viên"
+          sub="Tài khoản thẩm định viên đăng nhập web này: xem công trình và chấm điểm thẩm định từng bộ ảnh. Không duyệt, không sửa hồ sơ."
+        />
+      ) : (
+        <PageHead title="Nhân viên" sub="Tài khoản admin, kế toán và sale đăng nhập web này. Sale chỉ xem bản đồ, dự án, nhà thầu (không thấy CTV, không thấy tiền)." />
+      )}
       <div className="card">
         <div className="table-wrap">
           <table className="table">
@@ -58,6 +68,13 @@ export default function StaffPage() {
               </tr>
             </thead>
             <tbody>
+              {!d.rows?.length && (
+                <tr>
+                  <td colSpan={6} className="muted">
+                    Chưa có {who} nào.
+                  </td>
+                </tr>
+              )}
               {(d.rows || []).map((r) => (
                 <tr key={r.id}>
                   <td>
@@ -109,10 +126,10 @@ export default function StaffPage() {
         className="card stack"
         onSubmit={(e) => {
           e.preventDefault()
-          act('add', () => adminApi.addStaff(f)).then((j) => j && setF(EMPTY))
+          act('add', () => adminApi.addStaff(f)).then((j) => j && setF(empty))
         }}
       >
-        <h2>Thêm nhân viên</h2>
+        <h2>Thêm {who}</h2>
         <div className="grid-2 tight">
           <label className="field">
             <span>Tên đăng nhập (a-z, 0-9, _) hoặc SĐT</span>
@@ -122,26 +139,28 @@ export default function StaffPage() {
             <span>Họ tên</span>
             <input className="input" value={f.name} onChange={set('name')} />
           </label>
-          <label className="field">
-            <span>Vai trò</span>
-            <Select
-              ariaLabel="Vai trò"
-              value={f.role}
-              onChange={(v) => setF({ ...f, role: v })}
-              options={[
-                { value: 'ketoan', label: 'Kế toán' },
-                { value: 'admin', label: 'Admin' },
-                { value: 'sale', label: 'Sale: chỉ xem bản đồ, dự án, nhà thầu' },
-              ]}
-            />
-          </label>
+          {!appraisers && (
+            <label className="field">
+              <span>Vai trò</span>
+              <Select
+                ariaLabel="Vai trò"
+                value={f.role}
+                onChange={(v) => setF({ ...f, role: v })}
+                options={[
+                  { value: 'ketoan', label: 'Kế toán' },
+                  { value: 'admin', label: 'Admin' },
+                  { value: 'sale', label: 'Sale: chỉ xem bản đồ, dự án, nhà thầu' },
+                ]}
+              />
+            </label>
+          )}
           <label className="field">
             <span>Mật khẩu ({STAFF_PASSWORD_HINT})</span>
             <PasswordField value={f.password} onChange={set('password')} />
           </label>
         </div>
         <Button type="submit" loading={busy === 'add'} disabled={!f.login || !f.name || !staffPasswordOk(f.password)}>
-          Thêm nhân viên
+          Thêm {who}
         </Button>
       </form>
     </section>

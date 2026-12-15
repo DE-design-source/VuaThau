@@ -34,10 +34,10 @@ func TestInboxTel(t *testing.T) {
 // Audit 14c, 14d: 1 quy tắc "đủ điều kiện trả ngay" (đủ hồ sơ VÀ tổng > 0) và 1 tổng chờ thanh toán cho mọi trang.
 func TestSplitReadyAndOwedSummary(t *testing.T) {
 	rows := []model.PayRow{
-		{CTVID: 1, Username: "0912345678", HouseCount: 5, Total: 250000},                         // đủ
-		{CTVID: 2, Username: "mess_abc", InboxTel: "0933547039", HouseCount: 6, Total: -10000},   // đủ hồ sơ nhưng tổng âm: chưa
-		{CTVID: 3, Username: "mess_def", HouseCount: 2, Total: 70000},                            // thiếu hồ sơ
-		{CTVID: 4, Username: "0987654321", HouseCount: 5, Total: 0},                              // tổng 0: chưa
+		{CTVID: 1, Username: "0912345678", HouseCount: 5, Total: 250000},                       // đủ
+		{CTVID: 2, Username: "mess_abc", InboxTel: "0933547039", HouseCount: 6, Total: -10000}, // đủ hồ sơ nhưng tổng âm: chưa
+		{CTVID: 3, Username: "mess_def", HouseCount: 2, Total: 70000},                          // thiếu hồ sơ
+		{CTVID: 4, Username: "0987654321", HouseCount: 5, Total: 0},                            // tổng 0: chưa
 	}
 	ready, waiting := splitReady(rows, 5)
 	if len(ready) != 1 || ready[0].CTVID != 1 || len(waiting) != 3 {

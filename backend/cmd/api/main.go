@@ -195,6 +195,7 @@ func run() error {
 			PaymentHandler: handler.NewPaymentHandler(paySvc, gVerifier.ClientID()).WithNTForm(cfg.LarkNTForm),
 			NT:             handler.NewNTHandler(ntApp),
 			Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
+			Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db))),
 			InboxNotify:    handler.NewInboxNotifyHandler(cfg.InboxNotifySecret, houseSvc.NotifyInbox),
 			Dezon:          handler.NewDezonHandler(dezon.ListURL, dezonRepo),
 			Contractors:    handler.NewContractorHandler(ntSvc, cfg.LarkNTForm).WithLogin(authSvc.PhoneLogin),

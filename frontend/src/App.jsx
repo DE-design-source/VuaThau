@@ -88,6 +88,8 @@ function PublicMap() {
 const STAFF = ['admin', 'ketoan']
 // Trang sale: không có CTV, không có tiền. Admin vào được để xem sale thấy gì.
 const SALE = ['sale', 'admin']
+// Công trình: thẩm định viên xem để chấm điểm (không duyệt, không sửa)
+const HOUSES = [...STAFF, 'thamdinh']
 
 export default function App() {
   const { token, user, fetchMe } = useAuth()
@@ -110,8 +112,8 @@ export default function App() {
         <Route path="ban-do/:id" element={<Suspense fallback={<PageState err="" />}><PublicProjectPage /></Suspense>} />
         <Route path="login" element={<LoginPage />} />
         <Route path="queue" element={g(<QueuePage />, ['admin'])} />
-        <Route path="houses/:id" element={g(<HousePage />)} />
-        <Route path="houses" element={g(<OverviewPage />)} />
+        <Route path="houses/:id" element={g(<HousePage />, HOUSES)} />
+        <Route path="houses" element={g(<OverviewPage />, HOUSES)} />
         <Route path="ctvs" element={g(<CtvListPage />)} />
         <Route path="ctvs/:id" element={g(<CtvPage />)} />
         <Route path="contractors" element={g(<Suspense fallback={<PageState err="" />}><ContractorListPage /></Suspense>)} />
@@ -123,6 +125,7 @@ export default function App() {
         <Route path="sale/projects/:id" element={g(<SaleProjectPage />, SALE)} />
         <Route path="sale/contractors" element={g(<ContractorsPage />, SALE)} />
         <Route path="staff" element={g(<StaffPage />, ['admin'])} />
+        <Route path="tham-dinh-vien" element={g(<StaffPage key="thamdinh" appraisers />, ['admin'])} />
         <Route path="danh-gia" element={g(<FeedbackPage />, ['admin'])} />
         <Route path="nha-thau-app" element={g(<Suspense fallback={<PageState err="" />}><NtPage /></Suspense>, ['admin'])} />
         <Route path="settings" element={g(<SettingsPage />, ['admin'])} />
@@ -132,7 +135,7 @@ export default function App() {
         <Route path="doi-chieu-messenger" element={g(<Suspense fallback={<PageState err="" />}><MessengerPaidPage /></Suspense>)} />
         <Route path="batches/:id" element={g(<BatchPage />)} />
         <Route path="reports" element={g(<ReportPage />)} />
-        <Route path="me" element={g(<AccountPage />, [...STAFF, 'sale'])} />
+        <Route path="me" element={g(<AccountPage />, [...STAFF, 'sale', 'thamdinh'])} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

@@ -161,6 +161,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		PaymentHandler: handler.NewPaymentHandler(paySvc, ""),
 		NT:             handler.NewNTHandler(ntApp),
 		Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
+		Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db))),
 		UserLookup:     userRepo.GetByID,
 		HealthChecks:   settings.healthChecks,
 		AppDownloads:   service.NewAppDownloadService(repository.NewAppDownloadRepository(db), lark.NewWebhook(settings.appHook)),

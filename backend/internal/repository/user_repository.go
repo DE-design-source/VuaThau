@@ -82,7 +82,7 @@ type UserRepository interface {
 	// Anonymize: CTV tự xoá tài khoản. Xoá tên, SĐT, email, Google, ngân hàng; hồ sơ, phiếu chi giữ lại.
 	Anonymize(ctx context.Context, id int64, hash string) error
 
-	ListStaff(ctx context.Context) ([]model.User, error)
+	ListStaff(ctx context.Context, roles []string) ([]model.User, error)
 	ListCTVs(ctx context.Context, f CTVFilter, limit, offset int) ([]CTVRow, int, error)
 	// CTVFacets: số CTV theo khu vực (mã tỉnh, '' = chưa rõ) và theo chức năng, cho ô lọc.
 	CTVFacets(ctx context.Context) (regions, kinds map[string]int, err error)
@@ -236,8 +236,8 @@ func (r *userRepository) Anonymize(ctx context.Context, id int64, hash string) e
 		id, fmt.Sprintf("CTV đã xoá #%d", id), fmt.Sprintf("xoa-%d", id), hash, model.LockedDeleted, fmt.Sprintf("Nhà thầu đã xoá #%d", id))
 }
 
-func (r *userRepository) ListStaff(ctx context.Context) ([]model.User, error) {
-	return r.many(ctx, `SELECT `+userCols+` FROM users WHERE role IN ('admin', 'ketoan', 'sale') ORDER BY role, name`)
+func (r *userRepository) ListStaff(ctx context.Context, roles []string) ([]model.User, error) {
+	return r.many(ctx, `SELECT `+userCols+` FROM users WHERE role = ANY($1) ORDER BY role, name`, roles)
 }
 
 // Tiền thưởng/trừ: đã trả (nằm trong phiếu chi chưa huỷ) và chờ trả (chưa vào phiếu nào).

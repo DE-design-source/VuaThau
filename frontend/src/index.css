@@ -3325,6 +3325,121 @@ a {
   border: 0;
   display: block;
 }
+/* Thẩm định công trình (chỉ thẩm định viên) */
+.td {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.05);
+  display: flex;
+  flex-direction: column;
+}
+.td-head {
+  padding: 18px 20px 14px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.td-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.td-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.td-head span {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.td-head .td-count {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--blue-dark);
+  background: var(--blue-bg);
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.td-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 20px;
+}
+.td-list li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.td-stars {
+  flex: 0 0 auto;
+  display: flex;
+}
+.td-stars button {
+  width: 30px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.td-stars svg {
+  fill: var(--color-border-strong);
+}
+.td-stars button[aria-pressed='true'] svg {
+  fill: var(--amber);
+}
+.td-foot {
+  padding: 14px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.td-foot label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.td-foot textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--color-field);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+.td-total {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.td-total strong {
+  color: var(--color-text);
+}
+.td .td-save {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
 @media (max-width: 960px) {
   .hp-right {
     border-left: 0;

@@ -11,11 +11,11 @@ import configApi from '@/api/configApi'
 //   Cộng tác viên / Nhà thầu: nhập SĐT -> kiểm tra trên máy chủ (đúng vai trò, đã có tài khoản) -> mở app web /app/
 //     đăng nhập sẵn (link /app/?as=...&phone=...). CTV chưa có tài khoản đăng ký trong app; nhà thầu chưa có thì
 //     mở form Đăng ký nhà thầu.
-//   Quản lý (admin, kế toán, sale): tên đăng nhập + mật khẩu như cũ.
+//   Quản lý (admin, kế toán, sale, thẩm định viên): tên đăng nhập + mật khẩu như cũ.
 const ROLES = [
   { key: 'ctv', title: 'Cộng tác viên', sub: 'Chụp công trình, nhận tiền', icon: 'pin' },
   { key: 'nhathau', title: 'Nhà thầu', sub: 'Nhật ký thi công, hồ sơ năng lực', icon: 'houses' },
-  { key: 'staff', title: 'Quản lý', sub: 'Admin, kế toán, sale', icon: 'staff' },
+  { key: 'staff', title: 'Quản lý', sub: 'Admin, kế toán, sale, thẩm định viên', icon: 'staff' },
 ]
 
 const onlyDigits = (s) => s.replace(/\D/g, '')

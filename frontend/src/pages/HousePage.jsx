@@ -12,6 +12,7 @@ import useAuth from '@/hooks/useAuth'
 import houseApi from '@/api/houseApi'
 import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId } from '@/components/ui'
 import { toast } from '@/services/toast'
+import AppraisalBox from './parts/AppraisalBox'
 import { REASONS, aiDiffText, bankParts, copyGmap, gmapUrl, money, parseMoney, vnDate, vnTime } from '@/utils/format'
 
 // Mô tả 8 giai đoạn (hiện khi rê chuột ở nhật ký công trình)
@@ -302,6 +303,7 @@ function House({ id, d, reload, order }) {
           </div>
 
           <InfoForm id={id} h={h} act={act} busy={busy} stages={stages} aiTag={d.ai_fields || []} editable={admin && h.status !== 'da_chi'} />
+          {role === 'thamdinh' && <AppraisalBox id={id} />}
         </div>
       </div>
     </section>

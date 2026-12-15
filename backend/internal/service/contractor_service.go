@@ -26,7 +26,7 @@ import (
 type ContractorRow struct {
 	Key        string    `json:"key"` // SĐT (chỉ số) / "ten:<tên>" (ảnh CTV không có SĐT) / "nt:<id>" (đăng ký không có SĐT)
 	Name       string    `json:"name"`
-	Kind       string    `json:"kind"` // Công ty / Tổ đội / Cá nhân (đăng ký); trống: chưa rõ
+	Kind       string    `json:"kind"`    // Công ty / Tổ đội / Cá nhân (đăng ký); trống: chưa rõ
 	Contact    string    `json:"contact"` // người đại diện / liên hệ (form đăng ký): ô tìm trang Nhà thầu tìm cả tên này
 	Role       string    `json:"role"`
 	Phone      string    `json:"phone"`
