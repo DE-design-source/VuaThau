@@ -626,7 +626,6 @@ func (r *houseRepository) SetPrices(ctx context.Context, id int64, p model.Price
 	return r.exec(ctx, `UPDATE houses SET prices = $2 WHERE id = $1`, id, p)
 }
 
-
 func (r *houseRepository) RepriceIf(ctx context.Context, id, from, to int64) (bool, error) {
 	tag, err := r.db.Exec(ctx, `UPDATE houses SET amount = $3 WHERE id = $1 AND amount = $2 AND status IN ('cho_duyet', 'da_duyet')`,
 		id, from, to)

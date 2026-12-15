@@ -526,7 +526,7 @@ func (r *ntRepository) Explore(ctx context.Context, f NTExploreFilter) ([]NTExpl
 		WHERE l.taken_at >= $1 AND (NOT $3 OR COALESCE(pf.verified, false))
 			AND ($4::float8 IS NULL OR (COALESCE(l.lat, p.lat) BETWEEN $4 - $6::float8 AND $4 + $6
 				AND COALESCE(l.lng, p.lng) BETWEEN $5::float8 - $6 AND $5 + $6))
-			AND ($7 = '' OR ` + foldSQL(`COALESCE(c.kind, '') || ' ' || COALESCE(c.role, '')`) + ` LIKE '%' || $7 || '%')
+			AND ($7 = '' OR `+foldSQL(`COALESCE(c.kind, '') || ' ' || COALESCE(c.role, '')`)+` LIKE '%' || $7 || '%')
 		ORDER BY l.taken_at DESC LIMIT $2`, f.Since, f.Limit, f.Verified, f.Lat, f.Lng, f.Deg, f.Role)
 	if err != nil {
 		return nil, err

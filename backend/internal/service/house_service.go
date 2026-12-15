@@ -1342,7 +1342,6 @@ func (s *houseService) startAI(hid int64, only []int64) {
 	}()
 }
 
-
 // runAI: AI đọc giờ chụp, địa chỉ, bảng nhà thầu; chỉ điền ô còn trống.
 // Ảnh đã được AI kiểm lúc vừa chụp/chọn thì dùng lại kết quả, chỉ gửi AI những ảnh chưa đọc.
 // only khác nil: chỉ đọc các ảnh này, xong tính lại tiền (applyPart).
