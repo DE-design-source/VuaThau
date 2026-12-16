@@ -7,10 +7,12 @@ const (
 	RoleCTV     = "ctv"     // cộng tác viên: dùng app điện thoại
 	RoleAdmin   = "admin"   // duyệt hồ sơ, quản lý
 	RoleKetoan  = "ketoan"  // kế toán: thanh toán
-	RoleSale    = "sale"    // sale: chỉ xem bản đồ, dự án, nhà thầu (không thấy CTV, không thấy tiền)
+	RoleSale    = "sale"    // sale: bản đồ, dự án, nhà thầu, liên hệ CTV (không thấy tiền, thu nhập CTV)
 	RoleNhaThau = "nhathau" // nhà thầu: app, tự đăng dự án + nhật ký thi công (đợt 1, 23/11/2026)
 	// thẩm định viên: web, xem công trình + chấm điểm thẩm định từng bộ ảnh (15/12/2026)
 	RoleThamDinh = "thamdinh"
+	// người kiểm duyệt: web, duyệt hồ sơ CTV, sửa giá, lập phiếu chi, quản lý tài khoản CTV (phân quyền v0.5, 16/12/2026)
+	RoleKiemDuyet = "kiemduyet"
 )
 
 // Trạng thái khoá tài khoản.
@@ -38,7 +40,13 @@ type User struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
-func (u *User) IsStaff() bool { return u.Role == RoleAdmin || u.Role == RoleKetoan }
+// IsStaff: nhân viên xử lý hồ sơ, tiền CTV (admin, kế toán, người kiểm duyệt).
+func (u *User) IsStaff() bool {
+	return u.Role == RoleAdmin || u.Role == RoleKetoan || u.Role == RoleKiemDuyet
+}
+
+// Reviews: duyệt hồ sơ CTV, sửa giá, quản lý tài khoản CTV (admin, người kiểm duyệt).
+func (u *User) Reviews() bool { return u.Role == RoleAdmin || u.Role == RoleKiemDuyet }
 
 // Bank: tài khoản nhận tiền, lưu gộp trong User.Bank dạng "Ngân hàng · Số TK · CHỦ TK".
 type Bank struct {

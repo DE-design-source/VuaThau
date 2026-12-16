@@ -82,8 +82,10 @@ type UserService interface {
 	ChangePassword(ctx context.Context, u *model.User, old, new string) (*model.User, error)
 	DeleteSelf(ctx context.Context, u *model.User) (string, error)
 
-	// ListStaff: admin, kế toán, sale; appraisers: chỉ thẩm định viên (trang Thẩm định viên)
+	// ListStaff: admin, kế toán, sale, người kiểm duyệt; appraisers: chỉ thẩm định viên (trang Thẩm định viên)
 	ListStaff(ctx context.Context, appraisers bool) ([]model.User, error)
+	// Activity: nhật ký thao tác của nhân viên trong 1 ngày (trả lại ngày đã dùng, YYYY-MM-DD)
+	Activity(ctx context.Context, userID int64, day string) ([]model.Log, string, error)
 	AddStaff(ctx context.Context, by *model.User, in AddStaffInput) (*model.User, string, error)
 	AddCTV(ctx context.Context, by *model.User, in AddCTVInput) (*model.User, string, error)
 	SetLocked(ctx context.Context, by *model.User, id int64, locked bool) (string, error)
@@ -148,7 +150,7 @@ func (s *userService) SetLarkSource(src LarkCTVSource) { s.lark = src }
 func todoOf(ctx context.Context, u *model.User, houses repository.HouseRepository, payments repository.PaymentRepository,
 	settings repository.SettingsRepository) (int, error) {
 	switch u.Role {
-	case model.RoleAdmin:
+	case model.RoleAdmin, model.RoleKiemDuyet:
 		return houses.Count(ctx, repository.HouseFilter{Statuses: []string{model.StatusPending}})
 	case model.RoleKetoan: // CTV đủ điều kiện trả ngay: cùng quy tắc với trang Thanh toán (payQueue)
 		ready, _, err := payQueue(ctx, payments, settings)
@@ -292,18 +294,18 @@ func (s *userService) ListStaff(ctx context.Context, appraisers bool) ([]model.U
 	if appraisers {
 		return s.repo.ListStaff(ctx, []string{model.RoleThamDinh})
 	}
-	return s.repo.ListStaff(ctx, []string{model.RoleAdmin, model.RoleKetoan, model.RoleSale})
+	return s.repo.ListStaff(ctx, StaffRoles)
 }
 
 var roleLabel = map[string]string{model.RoleCTV: "cộng tác viên", model.RoleAdmin: "admin", model.RoleKetoan: "kế toán", model.RoleSale: "sale",
-	model.RoleThamDinh: "thẩm định viên"}
+	model.RoleThamDinh: "thẩm định viên", model.RoleKiemDuyet: "người kiểm duyệt"}
 
 func (s *userService) AddStaff(ctx context.Context, by *model.User, in AddStaffInput) (*model.User, string, error) {
 	login, name := LoginID(in.Login), truncate(in.Name, 100)
 	if p := normPhone(in.Login); ValidPhone(p) { // như Login: +84 9xx lưu thành 09xx
 		login = p
 	}
-	if !slices.Contains([]string{model.RoleAdmin, model.RoleKetoan, model.RoleSale, model.RoleThamDinh}, in.Role) || name == "" || !validNewPassword(in.Role, in.Password) ||
+	if !(slices.Contains(StaffRoles, in.Role) || in.Role == model.RoleThamDinh) || name == "" || !validNewPassword(in.Role, in.Password) ||
 		!(ValidPhone(login) || staffLogin.MatchString(login)) {
 		return nil, "", fail(ErrInvalidInput, "Chưa thêm: tên đăng nhập 3-30 ký tự a-z, 0-9, _ (hoặc SĐT), có họ tên, mật khẩu từ 8 ký tự.")
 	}
@@ -375,6 +377,10 @@ func (s *userService) SetLocked(ctx context.Context, by *model.User, id int64, l
 	x, err := s.target(ctx, by, id)
 	if err != nil {
 		return "", err
+	}
+	// người kiểm duyệt chỉ khoá / mở khoá tài khoản CTV; nhân viên, nhà thầu: admin
+	if by.Role != model.RoleAdmin && x.Role != model.RoleCTV {
+		return "", fail(ErrForbidden, "Bạn chỉ khoá / mở khoá được tài khoản cộng tác viên.")
 	}
 	v, act, word := model.LockedNone, ActUnlock, "mở khoá"
 	if locked {

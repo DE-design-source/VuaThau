@@ -2,6 +2,7 @@ package tests
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -204,12 +205,17 @@ func TestMapFiltersFields(t *testing.T) {
 		}
 	}
 
-	// bản đồ sale: chờ duyệt -> verified false; duyệt -> true
+	// bản đồ sale: thẩm định thấy hồ sơ chờ duyệt (verified false); tài khoản sale chỉ thấy sau khi duyệt
 	var sm service.SaleMapData
-	decodeData(t, e.do(t, http.MethodGet, "/api/v1/sale/map", sale.AccessToken, nil), &sm)
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/sale/map", e.staff(t, model.RoleThamDinh).AccessToken, nil), &sm)
 	if len(sm.Points) != 1 || sm.Points[0].Verified || sm.Points[0].Kind != "nha_xuong" || sm.Points[0].Floors != 3 ||
 		sm.Points[0].Ward != "Phường Sài Gòn" || sm.Points[0].FoundAt.IsZero() || sm.Points[0].ContractorKey != "0901234567" {
 		t.Fatalf("điểm bản đồ sale: %+v", sm.Points)
+	}
+	var none service.SaleMapData
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/sale/map", sale.AccessToken, nil), &none)
+	if len(none.Points) != 0 {
+		t.Fatalf("sale thấy hồ sơ chờ duyệt: %+v", none.Points)
 	}
 	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/admin/approve", admin.AccessToken, map[string]any{"ids": []int64{id}}), http.StatusOK)
 	r = e.do(t, http.MethodGet, "/api/v1/sale/map", sale.AccessToken, nil)
@@ -217,9 +223,16 @@ func TestMapFiltersFields(t *testing.T) {
 	if !sm.Points[0].Verified {
 		t.Fatalf("đã duyệt: %s", r.Raw)
 	}
-	for _, bad := range []string{"amount", "bank", "status", "phone"} {
+	for _, bad := range []string{"amount", "bank"} {
 		if strings.Contains(string(r.Raw), bad) {
 			t.Fatalf("sale map lộ %q", bad)
+		}
+	}
+	// điểm công trình không có trạng thái duyệt, SĐT (lớp Cộng tác viên của sale có SĐT CTV: phân quyền v0.5)
+	pts, _ := json.Marshal(sm.Points)
+	for _, bad := range []string{"status", "phone"} {
+		if strings.Contains(string(pts), bad) {
+			t.Fatalf("điểm bản đồ sale lộ %q", bad)
 		}
 	}
 	// bản đồ công khai: không có khoá nhà thầu (là SĐT), không có trạng thái duyệt

@@ -108,7 +108,7 @@ func (s *houseService) PublicMap(ctx context.Context, prov string) (*SaleMapData
 
 // publicMap: tính bản đồ công khai của tỉnh prov (đã chuẩn hoá: mã tỉnh có thật hoặc "").
 func (s *houseService) publicMap(ctx context.Context, prov string) (*SaleMapData, error) {
-	d, err := s.SaleMap(ctx, prov, 0)
+	d, err := s.SaleMap(ctx, prov, 0, false)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +143,7 @@ func (s *houseService) PublicPhoto(ctx context.Context, pid int64, sig, size str
 	if err != nil {
 		return nil, err
 	}
-	if ok, err := s.houses.SaleCanSeeHouse(ctx, p.HouseID); err != nil || !ok {
+	if ok, err := s.houses.SaleCanSeeHouse(ctx, p.HouseID, false); err != nil || !ok {
 		return nil, fail(ErrNotFound, "Không tìm thấy ảnh.")
 	}
 	// luôn đi qua che SĐT (chưa quét thì quét ngay); lỗi quét: không trả ảnh gốc
@@ -205,7 +205,7 @@ type PublicProject struct {
 
 // PublicProject: chỉ công trình hiện trên bản đồ công khai (như sale được xem).
 func (s *houseService) PublicProject(ctx context.Context, id int64) (*PublicProject, error) {
-	p, err := s.SaleProject(ctx, id)
+	p, err := s.SaleProject(ctx, id, false)
 	if err != nil {
 		return nil, err
 	}

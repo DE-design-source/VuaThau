@@ -549,10 +549,10 @@ func TestRASaleMapCountsSites(t *testing.T) {
 	t.Parallel()
 	e := newTestEnv(t)
 	ctv := e.register(t, "CTV hai lần")
-	sale := e.staff(t, model.RoleSale)
+	td := e.staff(t, model.RoleThamDinh) // hồ sơ chờ duyệt: sale không thấy, thẩm định thấy
 	e.newHouseP(t, ctv, 5, 71000, 10.80, "0901234567")
 	e.newHouseP(t, ctv, 5, 71100, 10.80005, "0988777666")
-	for _, c := range []struct{ path, tok string }{{"/api/v1/sale/map", sale.AccessToken}, {"/api/v1/public/map", ""}} {
+	for _, c := range []struct{ path, tok string }{{"/api/v1/sale/map", td.AccessToken}, {"/api/v1/public/map", ""}} {
 		r := e.do(t, http.MethodGet, c.path, c.tok, nil)
 		expectStatus(t, r, http.StatusOK)
 		var m service.SaleMapData
@@ -589,7 +589,8 @@ func TestRACanceledBatchSnapshot(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodPost, batch+"/cancel", kt.AccessToken, map[string]string{"reason": "nhầm"}), http.StatusOK)
 	hid := roOne[int64](t, e, `SELECT min(id) FROM houses`)
 	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/houses/%d/amount", hid), admin.AccessToken, map[string]any{"amount": 1000, "reason": "sửa"}), http.StatusOK)
-	expectStatus(t, e.do(t, http.MethodDelete, fmt.Sprintf("/api/v1/adjustments/%d", roOne[int64](t, e, `SELECT id FROM adjustments`)), kt.AccessToken, nil), http.StatusOK)
+	// xoá thưởng / trừ: admin, người kiểm duyệt (phân quyền v0.5: kế toán không)
+	expectStatus(t, e.do(t, http.MethodDelete, fmt.Sprintf("/api/v1/adjustments/%d", roOne[int64](t, e, `SELECT id FROM adjustments`)), admin.AccessToken, nil), http.StatusOK)
 
 	r = e.do(t, http.MethodGet, batch, kt.AccessToken, nil)
 	var bd service.BatchDetail

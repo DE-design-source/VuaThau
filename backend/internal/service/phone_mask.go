@@ -13,14 +13,15 @@ import (
 )
 
 // Che SĐT trên ảnh công trình (bảng hiệu nhà thầu, băng rôn...): sale, CTV, Google Drive thấy ảnh đã che;
-// admin, kế toán xem ảnh gốc. Vùng SĐT do OCR (Tesseract) tìm, lưu theo ảnh (photos.phone_mask):
+// admin, người kiểm duyệt xem ảnh gốc. Vùng SĐT do OCR (Tesseract) tìm, lưu theo ảnh (photos.phone_mask):
 //   - quét nền: mọi ảnh chưa quét (ảnh mới + ảnh cũ), mới nhất trước;
 //   - người bị che xem ảnh chưa quét: quét ngay rồi mới trả ảnh (không lộ SĐT lúc chờ quét nền).
 // Máy không có Tesseract (máy dev): không che.
 
-// seesOriginal: vai trò xem ảnh gốc (không che SĐT).
+// seesOriginal: vai trò xem ảnh gốc (không che SĐT): admin, người kiểm duyệt (duyệt ảnh, đọc bảng hiệu nhà thầu).
+// Kế toán không thấy SĐT nhà thầu (phân quyền v0.5) nên xem ảnh đã che.
 func seesOriginal(u *model.User) bool {
-	return u.Role == model.RoleAdmin || u.Role == model.RoleKetoan
+	return u.Reviews()
 }
 
 // phoneMask: vùng SĐT của ảnh; chưa quét thì quét và lưu. known: SĐT nhà thầu của hồ sơ.

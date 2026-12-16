@@ -18,7 +18,7 @@ func TestMapCountsMatchList(t *testing.T) {
 	ctx := context.Background()
 	e := newTestEnv(t)
 	a, b := e.register(t, "CTV A"), e.register(t, "CTV B")
-	admin, sale := e.staff(t, model.RoleAdmin), e.staff(t, model.RoleSale)
+	admin, td := e.staff(t, model.RoleAdmin), e.staff(t, model.RoleThamDinh) // hồ sơ chờ duyệt: sale không thấy, thẩm định thấy
 	h1 := e.newHouseP(t, a, 5, 5100, 10.80, "0901111111")
 	h2 := e.newHouseP(t, a, 5, 5200, 10.90, "0902222222")
 	h3 := e.newHouseP(t, a, 5, 5300, 11.00, "0903333333") // mất toạ độ: không có trên bản đồ
@@ -68,7 +68,7 @@ func TestMapCountsMatchList(t *testing.T) {
 		}
 		return len(m.Points), prov, ctvs
 	}
-	for _, v := range []struct{ tok, path string }{{admin.AccessToken, "/api/v1/map"}, {sale.AccessToken, "/api/v1/sale/map"}} {
+	for _, v := range []struct{ tok, path string }{{admin.AccessToken, "/api/v1/map"}, {td.AccessToken, "/api/v1/sale/map"}} {
 		n, prov, ctvs := get(v.tok, v.path)
 		if n != 3 || prov["VN79"].Total != 2 || prov["VN79"].Dezon != 1 || prov["VN56"].Total != 1 || ctvs[a.User.ID] != 2 || ctvs[b.User.ID] != 1 {
 			t.Fatalf("%s: %d điểm, %+v %+v, ctv %v", v.path, n, prov["VN79"], prov["VN56"], ctvs)

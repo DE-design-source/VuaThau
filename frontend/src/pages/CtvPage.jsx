@@ -1,5 +1,6 @@
-// 1 cộng tác viên (/ctvs/:id): tiền, hồ sơ, các lần nhận tiền, thưởng/trừ; admin khoá / đặt lại mật khẩu;
-// khu vực, chức năng, ghi chú (admin sửa, kế toán chỉ xem); SĐT đăng nhập (admin nhập khi CTV Messenger chưa có SĐT);
+// 1 cộng tác viên (/ctvs/:id): tiền, hồ sơ, các lần nhận tiền, thưởng/trừ; admin / người kiểm duyệt khoá, sửa;
+// khu vực, chức năng, ghi chú (admin / người kiểm duyệt sửa, kế toán chỉ xem);
+// sale: chỉ xem liên hệ (tên, SĐT, tài khoản, khu vực), máy chủ không gửi tiền, hồ sơ, phiếu chi, Messenger; SĐT đăng nhập (admin nhập khi CTV Messenger chưa có SĐT);
 // toàn bộ thông tin CTV bên Messenger (đồng bộ mỗi lượt đọc Messenger).
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -23,7 +24,9 @@ export default function CtvPage() {
   const [act, busy] = useAct(reload)
   if (!d) return <PageState err={err} retry={reload} />
   const { user: ctv, money: m = {}, bank = {} } = d
-  const admin = role === 'admin'
+  // sửa thông tin, khoá, thưởng / trừ: admin + người kiểm duyệt (phân quyền v0.5)
+  const admin = role === 'admin' || role === 'kiemduyet'
+  const sale = role === 'sale'
   const deleted = ctv.locked === 2
 
   return (
@@ -31,25 +34,29 @@ export default function CtvPage() {
       <PageHead title={ctv.name} sub={`${d.phone || 'Chưa có SĐT'}${ctv.email ? ` · Google: ${ctv.email}` : ''} · tham gia ${vnDate(ctv.created_at)}`}>
         {ctv.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
         {deleted && <Pill>CTV đã tự xoá tài khoản</Pill>}
-        <Link className="btn btn-secondary" to={`/houses?ctv=${ctv.id}`}>
-          Lọc hồ sơ của CTV này
-        </Link>
-        {role === 'ketoan' && (
+        {!sale && (
+          <Link className="btn btn-secondary" to={`/houses?ctv=${ctv.id}`}>
+            Lọc hồ sơ của CTV này
+          </Link>
+        )}
+        {(role === 'ketoan' || role === 'kiemduyet') && (
           <Link className="btn btn-primary" to={`/payouts/${ctv.id}`}>
             Thanh toán
           </Link>
         )}
       </PageHead>
 
-      <div className="kpis">
-        <Kpi label="Đã nhận" value={money(m.paid)} tone="done" />
-        <Kpi label="Chờ thanh toán" value={money(m.owed)} sub={`${m.approved} hồ sơ đã duyệt`} tone="ok" />
-        <Kpi label="Đang chờ duyệt" value={money(m.reviewing)} tone="wait" />
-      </div>
+      {!sale && (
+        <div className="kpis">
+          <Kpi label="Đã nhận" value={money(m.paid)} tone="done" />
+          <Kpi label="Chờ thanh toán" value={money(m.owed)} sub={`${m.approved ?? 0} hồ sơ đã duyệt`} tone="ok" />
+          <Kpi label="Đang chờ duyệt" value={money(m.reviewing)} tone="wait" />
+        </div>
+      )}
 
       <Profile key={JSON.stringify(d.profile)} id={ctv.id} p={d.profile || {}} editable={admin && !deleted} act={act} busy={busy} />
 
-      {d.inbox && <InboxInfo info={d.inbox} at={d.inbox_at} />}
+      {!sale && d.inbox && <InboxInfo info={d.inbox} at={d.inbox_at} />}
 
       <div className="grid-2">
         <div className="card stack">
@@ -75,42 +82,46 @@ export default function CtvPage() {
           )}
         </div>
         {admin && !deleted && <LoginBox key={ctv.username} ctv={ctv} loginPhone={d.login_phone} inboxPhone={d.inbox?.phone} act={act} busy={busy} />}
-        <AdjustBox ctvId={ctv.id} adjs={d.adjustments || []} act={act} busy={busy} />
+        {!sale && <AdjustBox ctvId={ctv.id} adjs={d.adjustments || []} act={act} busy={busy} editable={admin} />}
       </div>
 
-      <div className="card stack">
-        <h2>Các lần nhận tiền</h2>
-        {d.pays?.length ? (
-          <ul className="list">
-            {d.pays.map((p) => (
-              <li key={p.id} className="row-between">
-                <Link to={`/batches/${p.id}`}>
-                  Phiếu chi #{p.id} · {vnDate(p.created_at)} · {p.house_count} hồ sơ{p.ref ? ` · ${p.ref}` : ''}
-                </Link>
-                <strong>{money(p.total)}</strong>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Chưa nhận lần nào.</p>
-        )}
-      </div>
+      {!sale && (
+        <>
+          <div className="card stack">
+            <h2>Các lần nhận tiền</h2>
+            {d.pays?.length ? (
+              <ul className="list">
+                {d.pays.map((p) => (
+                  <li key={p.id} className="row-between">
+                    <Link to={`/batches/${p.id}`}>
+                      Phiếu chi #{p.id} · {vnDate(p.created_at)} · {p.house_count} hồ sơ{p.ref ? ` · ${p.ref}` : ''}
+                    </Link>
+                    <strong>{money(p.total)}</strong>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">Chưa nhận lần nào.</p>
+            )}
+          </div>
 
-      <div className="card stack">
-        <h2>Hồ sơ ({d.found ?? d.rows?.length ?? 0})</h2>
-        <LoadErr err={err} busy={loading} retry={reload} />
-        <HouseTable rows={d.rows || []} showCtv={false} pay={role === 'ketoan'} />
-        <Pager
-          page={d.page || page}
-          pages={d.pages || 1}
-          onGo={(p) => {
-            const next = new URLSearchParams(sp)
-            if (p > 1) next.set('page', String(p))
-            else next.delete('page')
-            setSp(next)
-          }}
-        />
-      </div>
+          <div className="card stack">
+            <h2>Hồ sơ ({d.found ?? d.rows?.length ?? 0})</h2>
+            <LoadErr err={err} busy={loading} retry={reload} />
+            <HouseTable rows={d.rows || []} showCtv={false} pay={role === 'ketoan' || role === 'kiemduyet'} />
+            <Pager
+              page={d.page || page}
+              pages={d.pages || 1}
+              onGo={(p) => {
+                const next = new URLSearchParams(sp)
+                if (p > 1) next.set('page', String(p))
+                else next.delete('page')
+                setSp(next)
+              }}
+            />
+          </div>
+        </>
+      )}
     </section>
   )
 }

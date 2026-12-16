@@ -59,7 +59,8 @@ func TestCoverScan(t *testing.T) {
 		t.Fatalf("chấm ảnh không được đổi hồ sơ: %q -> %q", before, after)
 	}
 
-	// sale: danh sách, chi tiết và bản đồ cùng ảnh điểm cao nhất
+	// sale: danh sách, chi tiết và bản đồ cùng ảnh điểm cao nhất (sale chỉ thấy công trình đã duyệt)
+	e.roExec(t, `UPDATE houses SET status = 'da_duyet' WHERE id = $1`, hid)
 	var list struct {
 		Rows []struct {
 			ID      int64 `json:"id"`

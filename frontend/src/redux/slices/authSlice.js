@@ -1,14 +1,14 @@
-// Đăng nhập web quản lý: admin, kế toán, sale, thẩm định viên. CTV dùng app điện thoại.
+// Đăng nhập web quản lý: admin, kế toán, sale, thẩm định viên, người kiểm duyệt. CTV dùng app điện thoại.
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import authApi from '@/api/authApi'
 import userApi from '@/api/userApi'
 import storageService from '@/services/storageService'
 
-export const STAFF_HOME = { admin: '/queue', ketoan: '/accounting', sale: '/sale/map', thamdinh: '/houses' }
+export const STAFF_HOME = { admin: '/queue', ketoan: '/accounting', sale: '/sale/map', thamdinh: '/houses', kiemduyet: '/queue' }
 
-export const CTV_REFUSED = 'Tài khoản cộng tác viên dùng app điện thoại. Web này dành cho admin, kế toán, sale và thẩm định viên.'
+export const CTV_REFUSED = 'Tài khoản cộng tác viên dùng app điện thoại. Web này dành cho admin, kế toán, sale, người kiểm duyệt và thẩm định viên.'
 
-// Ô đăng nhập đã chọn (as): thẩm định viên vào bằng ô Thẩm định, admin / kế toán / sale bằng ô Quản lý
+// Ô đăng nhập đã chọn (as): thẩm định viên vào bằng ô Thẩm định, admin / kế toán / sale / người kiểm duyệt bằng ô Quản lý
 export const WRONG_TILE = {
   thamdinh: 'Tài khoản này không phải thẩm định viên. Chọn ô "Quản lý" để đăng nhập.',
   staff: 'Tài khoản thẩm định viên: chọn ô "Thẩm định" để đăng nhập.',
@@ -41,7 +41,7 @@ export const fetchMe = createAsyncThunk('auth/fetchMe', async (_, { rejectWithVa
 
 /** Đếm lại số việc chờ (số trên thanh bên): sau đăng nhập, sau mỗi thao tác. Lỗi thì giữ số cũ, không báo. */
 export const refreshTodo = createAsyncThunk('auth/refreshTodo', async () => (await userApi.getMe()).data, {
-  condition: (_, { getState }) => ['admin', 'ketoan'].includes(getState().auth.user?.role),
+  condition: (_, { getState }) => ['admin', 'ketoan', 'kiemduyet'].includes(getState().auth.user?.role),
 })
 
 const authSlice = createSlice({

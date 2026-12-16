@@ -62,8 +62,9 @@ export default function ContractorPage() {
               {d.kind && <span>{d.kind}</span>}
               <span className="muted">{d.registered ? `Tham gia ${vnDate(d.joined).slice(3)}` : `CTV chụp từ ${vnDate(d.joined)}`}</span>
             </p>
-            {/* nhà thầu tự đăng ký trong app: admin xác minh ở đây (đăng ký qua form Lark thì tích trên Lark) */}
-            {d.from_app && d.status !== 'Đã xác minh' && user?.role === 'admin' && (
+            {/* nhà thầu tự đăng ký trong app: admin / người kiểm duyệt xác minh ở đây (đăng ký qua form Lark thì tích trên Lark);
+                thẩm định viên chỉ xem */}
+            {d.from_app && d.status !== 'Đã xác minh' && ['admin', 'kiemduyet'].includes(user?.role) && (
               <p className="nt-verify">
                 <span className="muted">Tự đăng ký trong app, chờ xác minh.</span>
                 <button
@@ -104,8 +105,8 @@ export default function ContractorPage() {
           </div>
           <div className="nt-hero-side">
             <div className="nt-actions">
-              {/* bản đồ Vua Thầu, lọc sẵn mọi công trình của nhà thầu này (góp ý 01/12/2026) */}
-              {ps.length > 0 && (
+              {/* bản đồ Vua Thầu, lọc sẵn mọi công trình của nhà thầu này (góp ý 01/12/2026); /map chỉ admin, người kiểm duyệt */}
+              {ps.length > 0 && ['admin', 'kiemduyet'].includes(user?.role) && (
                 <Link className="btn btn-secondary" to={`/map?contractor=${encodeURIComponent(d.key)}`}>
                   <Icon name="map" size={16} /> Xem bản đồ
                 </Link>

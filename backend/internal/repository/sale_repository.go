@@ -14,6 +14,9 @@ import (
 // KHÔNG join bảng users, KHÔNG lấy tiền: sale không được thấy CTV và tiền.
 const saleVisible = `h.status IN ('cho_duyet', 'tra_lai', 'da_duyet', 'da_chi')`
 
+// saleApproved: tài khoản sale chỉ thấy công trình đã duyệt (phân quyền v0.5); bản đồ công khai, bản đồ CTV vẫn dùng saleVisible.
+const saleApproved = `h.status IN ('da_duyet', 'da_chi')`
+
 // SalePoint: 1 công trình trên bản đồ sale.
 type SalePoint struct {
 	ID         int64     `json:"id"`
@@ -71,6 +74,7 @@ type SaleFilter struct {
 	Province   string
 	Contractor string // khoá nhà thầu (Contractor.Key)
 	CTVID      int64  // chỉ công trình của 1 CTV (bản đồ sale)
+	Approved   bool   // chỉ công trình đã duyệt (tài khoản sale)
 }
 
 // Contractor: 1 nhà thầu gộp từ các công trình.
@@ -81,10 +85,16 @@ type Contractor struct {
 	Total     int       `json:"total"`
 	Provinces []string  `json:"provinces"`
 	Last      time.Time `json:"last"`
+	Stages    []string  `json:"stages"` // giai đoạn các công trình (bộ lọc công trình ở trang Nhà thầu)
+	Kinds     []string  `json:"kinds"`  // loại công trình (mã houses.kind)
 }
 
 func (f SaleFilter) where() (string, []any) {
-	w, args := []string{saleVisible}, []any{}
+	vis := saleVisible
+	if f.Approved {
+		vis = saleApproved
+	}
+	w, args := []string{vis}, []any{}
 	add := func(cond string, v any) {
 		args = append(args, v)
 		w = append(w, strings.ReplaceAll(cond, "?", fmt.Sprintf("$%d", len(args))))
@@ -209,8 +219,12 @@ func (r *houseRepository) setSaleCovers(ctx context.Context, ps []SaleProject) e
 }
 
 // SaleProject: 1 dự án sale được xem; ErrNotFound nếu không có hoặc không được xem (nháp, bị từ chối).
-func (r *houseRepository) SaleProject(ctx context.Context, id int64) (*SaleProject, error) {
-	p, err := scanSaleProject(r.db.QueryRow(ctx, `SELECT `+saleProjectCols+` FROM houses h WHERE h.id = $1 AND `+saleVisible, id))
+func (r *houseRepository) SaleProject(ctx context.Context, id int64, approved bool) (*SaleProject, error) {
+	vis := saleVisible
+	if approved {
+		vis = saleApproved
+	}
+	p, err := scanSaleProject(r.db.QueryRow(ctx, `SELECT `+saleProjectCols+` FROM houses h WHERE h.id = $1 AND `+vis, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -225,19 +239,24 @@ func (r *houseRepository) SaleProject(ctx context.Context, id int64) (*SaleProje
 }
 
 // SaleCanSeeHouse: sale được xem ảnh của hồ sơ này không.
-func (r *houseRepository) SaleCanSeeHouse(ctx context.Context, id int64) (bool, error) {
+func (r *houseRepository) SaleCanSeeHouse(ctx context.Context, id int64, approved bool) (bool, error) {
+	vis := saleVisible
+	if approved {
+		vis = saleApproved
+	}
 	var ok bool
-	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM houses h WHERE h.id = $1 AND `+saleVisible+`)`, id).Scan(&ok)
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM houses h WHERE h.id = $1 AND `+vis+`)`, id).Scan(&ok)
 	return ok, err
 }
 
 // Contractors: nhà thầu gộp theo SĐT (hoặc tên khi không có SĐT), nhiều công trình nhất trước.
-func (r *houseRepository) Contractors(ctx context.Context, q string) ([]Contractor, error) {
-	where, args := SaleFilter{Q: q}.where()
+func (r *houseRepository) Contractors(ctx context.Context, q string, approved bool) ([]Contractor, error) {
+	where, args := SaleFilter{Q: q, Approved: approved}.where()
 	rows, err := r.db.Query(ctx, `SELECT `+saleContractorKey+` AS k,
 			(array_agg(h.contractor_name ORDER BY (h.contractor_name <> '') DESC, h.id DESC))[1],
 			(array_agg(h.contractor_phone ORDER BY (h.contractor_phone <> '') DESC, h.id DESC))[1],
-			COUNT(*), array_remove(array_agg(DISTINCT h.province), NULL), MAX(COALESCE(h.submitted_at, h.created_at))
+			COUNT(*), array_remove(array_agg(DISTINCT h.province), NULL), MAX(COALESCE(h.submitted_at, h.created_at)),
+			array_remove(array_agg(DISTINCT btrim(h.stage)), ''), array_remove(array_agg(DISTINCT h.kind), '')
 		FROM houses h WHERE `+where+` AND (btrim(h.contractor_name) <> '' OR btrim(h.contractor_phone) <> '')
 		GROUP BY k ORDER BY 4 DESC, 6 DESC LIMIT 2000`, args...)
 	if err != nil {
@@ -247,7 +266,7 @@ func (r *houseRepository) Contractors(ctx context.Context, q string) ([]Contract
 	out := []Contractor{}
 	for rows.Next() {
 		var c Contractor
-		if err := rows.Scan(&c.Key, &c.Name, &c.Phone, &c.Total, &c.Provinces, &c.Last); err != nil {
+		if err := rows.Scan(&c.Key, &c.Name, &c.Phone, &c.Total, &c.Provinces, &c.Last, &c.Stages, &c.Kinds); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

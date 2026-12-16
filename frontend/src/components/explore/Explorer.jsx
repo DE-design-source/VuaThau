@@ -45,6 +45,8 @@ import {
 
 const PAGE = 24
 const NONE = []
+// sale (phân quyền v0.5): thẻ CTV mở công trình của CTV trên bản đồ sale (không vào được /map)
+const saleCtvTip = (c) => ctvTip(c, '/sale/map')
 const SAME_SITE_M = 60 // công trình Dezon cách hồ sơ CTV dưới chừng này: coi là đã có CTV chụp, không hiện riêng
 const AUTO_BOX = 'vuathau.autoBox'
 
@@ -59,7 +61,7 @@ const km = (m) => (m >= 1000 ? `${m / 1000} km` : `${m} m`)
 /**
  * points, noPos (chưa có vị trí), provinces, staleDays; dezon: công trình nhà thầu đăng dezon.vn (thẻ + ghim xanh dương,
  *   trừ công trình đã có CTV chụp); ctvPins, customers: có thì thêm tab Cộng tác viên, Khách hàng (trang quản lý).
- * role: 'admin' | 'ketoan' | 'sale' | '' (khách); statuses: { mã: { label } } (ô Trạng thái, chỉ admin / kế toán);
+ * role: 'admin' | 'kiemduyet' | 'ketoan' | 'sale' | '' (khách); statuses: { mã: { label } } (ô Trạng thái, admin / người kiểm duyệt / kế toán);
  * fitKey: đổi khi đổi dữ liệu của máy chủ (bản đồ canh lại); pop(p): HTML thẻ khi bấm ghim; card(p): props SiteCard;
  * fresh: Set id mới (thời gian thực); head: phần cạnh tab (nút thời gian thực); footer({ sites, dezon, total });
  * busy: đang tải; scopes: [{ key, id, label, name, onClear }] đang xem riêng 1 nhà thầu / 1 CTV; ageColors, hint: trang khách.
@@ -68,7 +70,7 @@ const km = (m) => (m >= 1000 ? `${m / 1000} km` : `${m} m`)
 export default function Explorer({ points: allPoints, noPos = NONE, scopes = NONE, provinces = NONE, staleDays = 30, fitKey, pop, card, fresh, head, footer, busy, dezon = NONE, ctvPins, customers, ageColors = false, hint, role = '', statuses, ctvNames = null }) {
   const [sp, setSp] = useSearchParams()
   const sale = role === 'sale'
-  const staff = role === 'admin' || role === 'ketoan'
+  const staff = role === 'admin' || role === 'kiemduyet' || role === 'ketoan'
   const layered = Array.isArray(ctvPins) // trang quản lý: có CTV, khách hàng
   const verDefault = sale ? 'yes' : '' // sale mặc định chỉ thấy công trình đã xác minh (slide 89)
   const read = (x) => readFilter(x, { verDefault, ctvNames })
@@ -558,7 +560,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
             dezon={mapDz}
             ageColors={ageColors}
             ctvPins={showCtv ? ctvs : undefined}
-            ctvPop={ctvTip}
+            ctvPop={sale ? saleCtvTip : ctvTip}
             customers={showCus ? cus : undefined}
             cusPop={cusTip}
             onView={onView}

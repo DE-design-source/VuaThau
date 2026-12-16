@@ -1,8 +1,8 @@
 -- Tài khoản nhà thầu trên app (thiết kế "App Vua Thầu Map – Nhà thầu", 23/11/2026): nhà thầu đăng nhập bằng SĐT,
 -- tự đăng dự án (hồ sơ năng lực) và chụp nhật ký thi công hằng ngày (ảnh / video có giờ + GPS + mô tả).
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
--- gồm cả vai trò thêm sau (thamdinh, 043): deploy chạy lại mọi migration
-ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('ctv', 'admin', 'ketoan', 'sale', 'nhathau', 'thamdinh'));
+-- gồm cả vai trò thêm sau (thamdinh 043, kiemduyet 048): deploy chạy lại mọi migration
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('ctv', 'admin', 'ketoan', 'sale', 'nhathau', 'thamdinh', 'kiemduyet'));
 
 -- Hồ sơ công ty của nhà thầu
 CREATE TABLE IF NOT EXISTS nt_profiles (

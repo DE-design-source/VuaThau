@@ -253,9 +253,11 @@ type HouseService interface {
 	// Bản đồ công trình + số công trình mỗi CTV đã chụp.
 	Map(ctx context.Context, q OverviewQuery) (*MapData, error)
 
-	// Trang sale (sale_service.go): không CTV, không tiền.
-	SaleMap(ctx context.Context, province string, ctv int64) (*SaleMapData, error)
-	// Khách hàng (lấy từ pipeline Kinh doanh của Dezon Pro): admin, kế toán xem
+	// Trang sale (sale_service.go): không tiền. Bản đồ công khai dùng chung SaleMap.
+	SaleMap(ctx context.Context, province string, ctv int64, approved bool) (*SaleMapData, error)
+	// SaleMapLayers: thêm lớp Cộng tác viên, Khách hàng cho sale (phân quyền v0.5); vai trò khác: không thêm.
+	SaleMapLayers(ctx context.Context, u *model.User, d *SaleMapData) error
+	// Khách hàng (lấy từ pipeline Kinh doanh của Dezon Pro): admin, người kiểm duyệt, sale xem
 	Customers(ctx context.Context, u *model.User) ([]repository.Customer, error)
 	SyncCustomers(ctx context.Context) (int, error)
 	StartCustomerSync(every time.Duration)
@@ -272,8 +274,8 @@ type HouseService interface {
 	PublicPhoto(ctx context.Context, pid int64, sig, size string) ([]byte, error)
 	PublicSearchPlace(ctx context.Context, q string) (*PlaceSearch, error)
 	SaleProjects(ctx context.Context, f repository.SaleFilter, page int) (*SaleProjectList, error)
-	SaleProject(ctx context.Context, id int64) (*SaleProjectDetail, error)
-	Contractors(ctx context.Context, q string) ([]repository.Contractor, error)
+	SaleProject(ctx context.Context, id int64, approved bool) (*SaleProjectDetail, error)
+	Contractors(ctx context.Context, q string, approved bool) ([]repository.Contractor, error)
 
 	// Hồ sơ Messenger (dezon-inbox): đồng bộ ngay, trạng thái, chạy định kỳ.
 	SyncInbox(ctx context.Context) (*SyncStatus, error)
@@ -1303,6 +1305,9 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 	if isAppraiser(u) {
 		appraiserDetail(d)
 	}
+	if isAccountant(u) {
+		accountantDetail(d)
+	}
 	return d, nil
 }
 
@@ -1315,7 +1320,7 @@ func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, 
 		return nil, "", err
 	}
 	if u.Role == model.RoleSale {
-		if ok, err := s.houses.SaleCanSeeHouse(ctx, p.HouseID); err != nil || !ok {
+		if ok, err := s.houses.SaleCanSeeHouse(ctx, p.HouseID, true); err != nil || !ok {
 			return nil, "", fail(ErrNotFound, "Không tìm thấy ảnh.")
 		}
 	} else if _, err := s.load(ctx, u, p.HouseID); err != nil {
@@ -2215,6 +2220,9 @@ func (s *houseService) Overview(ctx context.Context, u *model.User, q OverviewQu
 	}
 	if isAppraiser(u) {
 		appraiserOverview(res)
+	}
+	if isAccountant(u) {
+		accountantOverview(res)
 	}
 	return res, nil
 }

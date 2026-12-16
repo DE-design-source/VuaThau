@@ -1,6 +1,8 @@
 // Bản đồ cho sale (/sale/map), kiểu Airbnb: ô tìm có gợi ý, lưới thẻ công trình có ảnh bên trái, bản đồ gom cụm bên phải.
 // Bộ lọc dùng chung trang quản lý (components/explore/Explorer); sale mặc định chỉ thấy công trình đã xác minh (slide 89),
-// không có ô Trạng thái thanh toán, không sắp xếp theo CTV. Sale thấy tên CTV để lọc; không thấy SĐT, tiền.
+// không có ô Trạng thái thanh toán, không sắp xếp theo CTV. Sale thấy tên CTV để lọc; không thấy tiền.
+// Phân quyền v0.5: máy chủ gửi thêm ctv_pins, customers CHỈ cho sale -> tab Cộng tác viên, Khách hàng như bản đồ quản lý.
+// Thẩm định viên (và admin xem thử) cũng mở trang này: không có 2 lớp đó, chỉ tab Công trình.
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -40,6 +42,8 @@ export default function SaleMapPage() {
       fitKey={cur.ctv}
       role="sale"
       ctvNames={ctvNames}
+      ctvPins={Array.isArray(d.ctv_pins) ? d.ctv_pins : undefined}
+      customers={d.customers || []}
       pop={(p) =>
         siteTip(p, { staleDays: stale, prov: name[p.province] }) +
         `<div class="site-pop-actions"><a href="/sale/projects/${p.id}" data-to="/sale/projects/${p.id}">Xem dự án</a>` +

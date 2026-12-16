@@ -38,7 +38,7 @@ export default function PaymentsPage() {
   })
   const active = [cur.q, cur.status, cur.from || cur.to].filter(Boolean).length
   const owed = d.owed || {}
-  const canPay = role === 'ketoan' // máy chủ chỉ cho kế toán lập phiếu chi
+  const canPay = role === 'ketoan' || role === 'kiemduyet' // máy chủ chỉ cho kế toán, người kiểm duyệt lập phiếu chi
   const waitingLink = '/houses?status=da_duyet'
   const sub = `Tổng đã chi: ${money(d.total_paid)}` + (d.truncated ? ` · hiện ${d.limit || rows.length} phiếu gần nhất` : '')
   const owedText = owed.houses

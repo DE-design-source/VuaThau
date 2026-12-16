@@ -1,10 +1,11 @@
 // Thưởng (+) / trừ (-) tiền cho CTV, cộng vào lần thanh toán tới. Dùng ở trang CTV và trang Thanh toán.
+// editable: thêm / xoá khoản (admin, người kiểm duyệt; phân quyền v0.5). Kế toán chỉ xem.
 import { useState } from 'react'
 import ctvApi from '@/api/ctvApi'
 import { Button } from '@/components/ui'
 import { money, parseMoney, vnDate } from '@/utils/format'
 
-export default function AdjustBox({ ctvId, adjs, act, busy }) {
+export default function AdjustBox({ ctvId, adjs, act, busy, editable = true }) {
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
   return (
@@ -26,7 +27,7 @@ export default function AdjustBox({ ctvId, adjs, act, busy }) {
                   {a.batch_id ? ` · đã trả ở phiếu chi #${a.batch_id}` : ' · chờ trả'}
                 </small>
               </span>
-              {!a.batch_id && (
+              {editable && !a.batch_id && (
                 <Button
                   variant="ghost"
                   loading={busy === `del${a.id}`}
@@ -41,26 +42,28 @@ export default function AdjustBox({ ctvId, adjs, act, busy }) {
       ) : (
         <p className="muted">Chưa có khoản nào.</p>
       )}
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault()
-          act('adj', () => ctvApi.addAdjustment(ctvId, { amount: parseMoney(amount), reason })).then((j) => {
-            if (j) {
-              setAmount('')
-              setReason('')
-            }
-          })
-        }}
-      >
-        <div className="grid-2 tight">
-          <input className="input" inputMode="numeric" placeholder="Số tiền: 20000 hoặc -20000" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <input className="input" placeholder="Lý do" value={reason} onChange={(e) => setReason(e.target.value)} />
-        </div>
-        <Button type="submit" variant="secondary" disabled={!parseMoney(amount) || !reason.trim()} loading={busy === 'adj'}>
-          Thêm khoản thưởng / trừ
-        </Button>
-      </form>
+      {editable && (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            act('adj', () => ctvApi.addAdjustment(ctvId, { amount: parseMoney(amount), reason })).then((j) => {
+              if (j) {
+                setAmount('')
+                setReason('')
+              }
+            })
+          }}
+        >
+          <div className="grid-2 tight">
+            <input className="input" inputMode="numeric" placeholder="Số tiền: 20000 hoặc -20000" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <input className="input" placeholder="Lý do" value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+          <Button type="submit" variant="secondary" disabled={!parseMoney(amount) || !reason.trim()} loading={busy === 'adj'}>
+            Thêm khoản thưởng / trừ
+          </Button>
+        </form>
+      )}
     </div>
   )
 }

@@ -48,6 +48,8 @@ func New(d Deps) http.Handler {
 		return auth(middleware.Session(d.UserLookup, roles...)(fn))
 	}
 	const ctv, admin, ketoan, sale, thamdinh = model.RoleCTV, model.RoleAdmin, model.RoleKetoan, model.RoleSale, model.RoleThamDinh
+	// người kiểm duyệt (phân quyền v0.5, 16/12/2026): duyệt hồ sơ, sửa giá, lập phiếu chi, quản lý tài khoản CTV
+	const kd = model.RoleKiemDuyet
 
 	mux.HandleFunc("GET /health", healthHandler(d.HealthChecks))
 
@@ -61,10 +63,11 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/public/photos/{pid}", h.PublicPhoto)
 	mux.HandleFunc("GET /api/v1/public/projects/{id}", h.PublicProject)
 	if nt := d.Contractors; nt != nil {
-		mux.Handle("GET /api/v1/contractors", role(nt.List, model.RoleAdmin, model.RoleKetoan))
-		mux.Handle("GET /api/v1/contractors/{key}", role(nt.Get, model.RoleAdmin, model.RoleKetoan))
-		mux.Handle("POST /api/v1/contractors/sync", role(nt.Sync, model.RoleAdmin))
-		mux.Handle("POST /api/v1/contractors/{key}/verify", role(nt.VerifyApp, model.RoleAdmin))
+		// Nhà thầu: admin; người kiểm duyệt xác minh; thẩm định viên xem. Kế toán không (phân quyền v0.5); sale dùng /sale/contractors
+		mux.Handle("GET /api/v1/contractors", role(nt.List, admin, kd, thamdinh))
+		mux.Handle("GET /api/v1/contractors/{key}", role(nt.Get, admin, kd, thamdinh))
+		mux.Handle("POST /api/v1/contractors/sync", role(nt.Sync, admin))
+		mux.Handle("POST /api/v1/contractors/{key}/verify", role(nt.VerifyApp, admin, kd))
 		mux.HandleFunc("POST /api/v1/auth/register-nt", nt.RegisterApp) // nhà thầu tự đăng ký trong app (vào app ngay)
 	}
 	mux.HandleFunc("GET /api/v1/public/geo/search", h.PublicSearchPlace)
@@ -113,8 +116,9 @@ func New(d Deps) http.Handler {
 		mux.HandleFunc("GET /api/v1/public/bc/{code}/photos/{mid}", nt.PublicReportPhoto)
 		mux.Handle("GET /api/v1/nt/photos/{id}", role(nt.Photo, nth, model.RoleAdmin))
 		mux.HandleFunc("GET /api/v1/nt/videos/{id}", nt.Video)
-		mux.Handle("GET /api/v1/admin/nt", role(nt.Contractors, model.RoleAdmin))
-		mux.Handle("POST /api/v1/admin/nt", role(nt.AddContractor, model.RoleAdmin))
+		// Nhà thầu dùng app: sale được xem và thêm nhà thầu vào app (onboard), không gán SĐT phụ
+		mux.Handle("GET /api/v1/admin/nt", role(nt.Contractors, admin, sale))
+		mux.Handle("POST /api/v1/admin/nt", role(nt.AddContractor, admin, sale))
 		mux.Handle("PUT /api/v1/admin/nt/{id}/alt-phones", role(nt.SetAltPhones, model.RoleAdmin))
 	}
 
@@ -130,11 +134,11 @@ func New(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/admin/feedback", role(fb.List, admin))
 	}
 
-	// Bộ lọc đã lưu (trang Bản đồ...): admin, kế toán, sale; admin chia sẻ được cho mọi người
+	// Bộ lọc đã lưu (trang Bản đồ, Công trình...): nhân viên web; admin chia sẻ được cho mọi người
 	if sf := d.SavedFilters; sf != nil {
-		mux.Handle("GET /api/v1/saved-filters", role(sf.List, admin, ketoan, sale))
-		mux.Handle("POST /api/v1/saved-filters", role(sf.Create, admin, ketoan, sale))
-		mux.Handle("DELETE /api/v1/saved-filters/{id}", role(sf.Delete, admin, ketoan, sale))
+		mux.Handle("GET /api/v1/saved-filters", role(sf.List, admin, ketoan, sale, kd, thamdinh))
+		mux.Handle("POST /api/v1/saved-filters", role(sf.Create, admin, ketoan, sale, kd, thamdinh))
+		mux.Handle("DELETE /api/v1/saved-filters/{id}", role(sf.Delete, admin, ketoan, sale, kd, thamdinh))
 	}
 
 	// Tài khoản (mọi vai trò)
@@ -150,7 +154,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/ctv/home", role(h.Home, ctv))
 	mux.Handle("GET /api/v1/ctv/income", role(h.Income, ctv))
 	mux.Handle("GET /api/v1/ctv/map", role(h.CTVMap, ctv))
-	mux.Handle("GET /api/v1/geo/search", role(h.SearchPlace, ctv, admin, ketoan, sale))
+	mux.Handle("GET /api/v1/geo/search", role(h.SearchPlace, ctv, admin, ketoan, sale, kd, thamdinh))
 	mux.Handle("GET /api/v1/geocode", role(h.Geocode, ctv, model.RoleNhaThau)) // nhà thầu: Ghim trên bản đồ (chỉ trả địa chỉ)
 	mux.Handle("POST /api/v1/photos/check", role(h.CheckPhoto, ctv))
 	mux.Handle("POST /api/v1/houses", role(h.Create, ctv))
@@ -163,21 +167,24 @@ func New(d Deps) http.Handler {
 
 	// Hồ sơ: CTV chủ hồ sơ, admin, kế toán, thẩm định viên (service kiểm quyền xem)
 	// (không cho sale: có tên CTV, tiền)
-	mux.Handle("GET /api/v1/houses/{id}", role(h.Detail, ctv, admin, ketoan, thamdinh))
-	mux.Handle("GET /api/v1/houses/{id}/state", role(h.State, ctv, admin, ketoan))
+	mux.Handle("GET /api/v1/houses/{id}", role(h.Detail, ctv, admin, ketoan, thamdinh, kd))
+	mux.Handle("GET /api/v1/houses/{id}/state", role(h.State, ctv, admin, ketoan, kd))
 	// sale: chỉ ảnh của dự án được xem. Không cho nhà thầu (dò id là tải được ảnh mọi CTV); nhà thầu dùng /nt/photos
-	mux.Handle("GET /api/v1/photos/{pid}", role(h.Photo, ctv, admin, ketoan, sale, thamdinh))
+	mux.Handle("GET /api/v1/photos/{pid}", role(h.Photo, ctv, admin, ketoan, sale, thamdinh, kd))
 	if ap := d.Appraisal; ap != nil {
+		// chỉ thẩm định viên chấm; admin, sale xem điểm (sale: để giới thiệu nhà thầu cho chủ nhà)
 		mux.Handle("GET /api/v1/houses/{id}/appraisal", role(ap.Get, thamdinh))
 		mux.Handle("PUT /api/v1/houses/{id}/appraisal", role(ap.Save, thamdinh))
+		mux.Handle("GET /api/v1/houses/{id}/appraisals", role(ap.Summary, admin, sale))
 	}
-	mux.Handle("GET /api/v1/batches/{id}", role(p.Batch, ctv, admin, ketoan))
-	mux.Handle("GET /api/v1/batches/{id}/receipt", role(p.Receipt, ctv, admin, ketoan))
+	mux.Handle("GET /api/v1/batches/{id}", role(p.Batch, ctv, admin, ketoan, kd))
+	mux.Handle("GET /api/v1/batches/{id}/receipt", role(p.Receipt, ctv, admin, ketoan, kd))
 
-	// Sale: bản đồ, dự án, nhà thầu. Không có CTV, không có tiền. Admin xem được để kiểm tra.
-	mux.Handle("GET /api/v1/sale/map", role(h.SaleMap, sale, admin))
-	mux.Handle("GET /api/v1/sale/projects", role(h.SaleProjects, sale, admin))
-	mux.Handle("GET /api/v1/sale/projects/{id}", role(h.SaleProject, sale, admin))
+	// Sale: bản đồ, dự án, nhà thầu. Không có tiền. Admin xem được để kiểm tra. Thẩm định viên dùng bản đồ, dự án này
+	// (không có lớp CTV) để tìm công trình cần thẩm định.
+	mux.Handle("GET /api/v1/sale/map", role(h.SaleMap, sale, admin, thamdinh))
+	mux.Handle("GET /api/v1/sale/projects", role(h.SaleProjects, sale, admin, thamdinh))
+	mux.Handle("GET /api/v1/sale/projects/{id}", role(h.SaleProject, sale, admin, thamdinh))
 	mux.Handle("GET /api/v1/sale/contractors", role(h.Contractors, sale, admin))
 	dz := d.Dezon
 	if dz == nil {
@@ -185,62 +192,71 @@ func New(d Deps) http.Handler {
 	}
 	mux.Handle("GET /api/v1/sale/dezon-contractors", role(dz.Contractors, sale, admin))
 	// Công trình nhà thầu đăng trên dezon.vn: lớp ghim riêng trên bản đồ admin / kế toán / sale
-	mux.Handle("GET /api/v1/dezon/projects", role(dz.Projects, sale, admin, ketoan))
+	mux.Handle("GET /api/v1/dezon/projects", role(dz.Projects, sale, admin, kd, thamdinh))
 
 	// Admin
-	mux.Handle("GET /api/v1/admin/queue", role(h.Queue, admin))
-	mux.Handle("POST /api/v1/admin/approve", role(h.ApproveMany, admin))
-	mux.Handle("POST /api/v1/houses/{id}/review", role(h.Review, admin))
-	mux.Handle("POST /api/v1/houses/{id}/undo", role(h.Undo, admin))
-	mux.Handle("PUT /api/v1/houses/{id}/info", role(h.EditInfo, admin))
+	// Duyệt hồ sơ: admin, người kiểm duyệt
+	mux.Handle("GET /api/v1/admin/queue", role(h.Queue, admin, kd))
+	mux.Handle("POST /api/v1/admin/approve", role(h.ApproveMany, admin, kd))
+	mux.Handle("POST /api/v1/houses/{id}/review", role(h.Review, admin, kd))
+	mux.Handle("POST /api/v1/houses/{id}/undo", role(h.Undo, admin, kd))
+	mux.Handle("PUT /api/v1/houses/{id}/info", role(h.EditInfo, admin, kd))
+	// Nhân viên, đặt mật khẩu: chỉ admin. Khoá tài khoản: người kiểm duyệt chỉ khoá CTV (service kiểm)
 	mux.Handle("GET /api/v1/staff", role(u.Staff, admin))
 	mux.Handle("POST /api/v1/staff", role(u.AddStaff, admin))
-	mux.Handle("POST /api/v1/users/{id}/lock", role(u.Lock, admin))
+	mux.Handle("GET /api/v1/admin/activity", role(u.Activity, admin))
+	mux.Handle("POST /api/v1/users/{id}/lock", role(u.Lock, admin, kd))
 	mux.Handle("POST /api/v1/users/{id}/password", role(u.ResetPassword, admin))
-	mux.Handle("GET /api/v1/settings", role(p.Settings, admin))
-	mux.Handle("GET /api/v1/admin/inbox", role(h.InboxStatus, admin))
-	mux.Handle("POST /api/v1/admin/inbox/sync", role(h.InboxSync, admin))
-	mux.Handle("PUT /api/v1/settings", role(p.SaveSettings, admin))
+	// Cấu hình: người kiểm duyệt sửa giá hồ sơ, quy tắc AI duyệt ảnh
+	mux.Handle("GET /api/v1/settings", role(p.Settings, admin, kd))
+	mux.Handle("GET /api/v1/admin/inbox", role(h.InboxStatus, admin, kd))
+	mux.Handle("POST /api/v1/admin/inbox/sync", role(h.InboxSync, admin, kd))
+	mux.Handle("PUT /api/v1/settings", role(p.SaveSettings, admin, kd))
 	// Khách hàng (lấy từ pipeline Kinh doanh của Dezon Pro, chỉ xem)
-	mux.Handle("GET /api/v1/customers", role(h.Customers, admin, ketoan))
+	mux.Handle("GET /api/v1/customers", role(h.Customers, admin, kd, sale))
 	// Quy tắc duyệt ảnh cho AI (admin viết, gửi kèm mỗi lượt AI đọc ảnh)
-	mux.Handle("GET /api/v1/settings/ai-rules", role(h.AIRules, admin))
-	mux.Handle("PUT /api/v1/settings/ai-rules", role(h.SaveAIRules, admin))
-	mux.Handle("PUT /api/v1/settings/photo-order", role(h.SavePhotoOrder, admin))
+	mux.Handle("GET /api/v1/settings/ai-rules", role(h.AIRules, admin, kd))
+	mux.Handle("PUT /api/v1/settings/ai-rules", role(h.SaveAIRules, admin, kd))
+	mux.Handle("PUT /api/v1/settings/photo-order", role(h.SavePhotoOrder, admin, kd))
 
 	// Admin + kế toán
-	mux.Handle("PUT /api/v1/houses/{id}/amount", role(h.SetAmount, admin, ketoan))
-	mux.Handle("PUT /api/v1/houses/{id}/scope", role(h.SetScope, admin))
-	mux.Handle("POST /api/v1/houses/{id}/photos/{pid}/remove", role(h.RemovePhoto, admin))
-	mux.Handle("POST /api/v1/houses/{id}/photos/admin", role(h.AdminAddPhotos, admin))
-	mux.Handle("POST /api/v1/houses/{id}/videos/admin", role(h.AdminAddVideos, admin))
-	mux.Handle("POST /api/v1/houses/{id}/split", role(h.Split, admin))
-	mux.Handle("GET /api/v1/houses", role(h.Overview, admin, ketoan, thamdinh))
-	mux.Handle("GET /api/v1/ctvs", role(u.CTVs, admin, ketoan))
-	mux.Handle("POST /api/v1/ctvs", role(u.AddCTV, admin))
-	mux.Handle("GET /api/v1/map", role(h.Map, admin, ketoan))
-	mux.Handle("GET /api/v1/ctvs/{id}", role(u.CTV, admin, ketoan))
-	mux.Handle("PUT /api/v1/ctvs/{id}/profile", role(u.CTVProfile, admin))
-	mux.Handle("PUT /api/v1/ctvs/{id}/login", role(u.CTVLogin, admin))
-	mux.Handle("PUT /api/v1/ctvs/{id}/bank", role(u.CTVBank, admin))
-	mux.Handle("PUT /api/v1/ctv-kinds", role(u.CTVKinds, admin))
-	mux.Handle("POST /api/v1/ctvs/{id}/adjustments", role(p.AddAdjustment, admin, ketoan))
-	mux.Handle("DELETE /api/v1/adjustments/{id}", role(p.DeleteAdjustment, admin, ketoan))
-	mux.Handle("GET /api/v1/batches", role(p.Batches, admin, ketoan))
+	// Sửa giá, thưởng / trừ: admin, người kiểm duyệt (phân quyền v0.5: kế toán không)
+	mux.Handle("PUT /api/v1/houses/{id}/amount", role(h.SetAmount, admin, kd))
+	mux.Handle("PUT /api/v1/houses/{id}/scope", role(h.SetScope, admin, kd))
+	mux.Handle("POST /api/v1/houses/{id}/photos/{pid}/remove", role(h.RemovePhoto, admin, kd))
+	mux.Handle("POST /api/v1/houses/{id}/photos/admin", role(h.AdminAddPhotos, admin, kd))
+	mux.Handle("POST /api/v1/houses/{id}/videos/admin", role(h.AdminAddVideos, admin, kd))
+	mux.Handle("POST /api/v1/houses/{id}/split", role(h.Split, admin, kd))
+	mux.Handle("GET /api/v1/houses", role(h.Overview, admin, ketoan, thamdinh, kd))
+	// Cộng tác viên: sale xem liên hệ (tên, SĐT, STK, khu vực), không thấy tiền (handler che); thẩm định viên không
+	mux.Handle("GET /api/v1/ctvs", role(u.CTVs, admin, ketoan, kd, sale))
+	mux.Handle("POST /api/v1/ctvs", role(u.AddCTV, admin, kd))
+	// Bản đồ đầy đủ (lớp CTV, khách hàng): admin, người kiểm duyệt. Kế toán không có Bản đồ (phân quyền v0.5)
+	mux.Handle("GET /api/v1/map", role(h.Map, admin, kd))
+	mux.Handle("GET /api/v1/ctvs/{id}", role(u.CTV, admin, ketoan, kd, sale))
+	mux.Handle("PUT /api/v1/ctvs/{id}/profile", role(u.CTVProfile, admin, kd))
+	mux.Handle("PUT /api/v1/ctvs/{id}/login", role(u.CTVLogin, admin, kd))
+	mux.Handle("PUT /api/v1/ctvs/{id}/bank", role(u.CTVBank, admin, kd))
+	mux.Handle("PUT /api/v1/ctv-kinds", role(u.CTVKinds, admin, kd))
+	mux.Handle("POST /api/v1/ctvs/{id}/adjustments", role(p.AddAdjustment, admin, kd))
+	mux.Handle("DELETE /api/v1/adjustments/{id}", role(p.DeleteAdjustment, admin, kd))
+	mux.Handle("GET /api/v1/batches", role(p.Batches, admin, ketoan, kd))
 	mux.Handle("GET /api/v1/reports", role(p.Report, admin, ketoan))
 	mux.Handle("GET /api/v1/reports/export", role(p.ReportExport, admin, ketoan))
 
 	// Kế toán
-	mux.Handle("GET /api/v1/accounting", role(p.Accounting, ketoan))
+	// Lập phiếu chi: kế toán, người kiểm duyệt (không cần kế toán / admin xác nhận, quyết định 14/12). Tải Excel: kế toán
+	mux.Handle("GET /api/v1/accounting", role(p.Accounting, ketoan, kd))
 	mux.Handle("GET /api/v1/accounting/export", role(p.Export, ketoan))
-	mux.Handle("GET /api/v1/accounting/messenger", role(h.MessengerPaid, admin, ketoan))
-	mux.Handle("GET /api/v1/accounting/messenger/image", role(h.MessengerPaidImage, admin, ketoan))
-	mux.Handle("POST /api/v1/accounting/pay", role(p.PayMany, ketoan))
-	mux.Handle("GET /api/v1/payouts/{ctv_id}", role(p.Payout, ketoan))
-	mux.Handle("POST /api/v1/payouts/{ctv_id}", role(p.Pay, ketoan))
-	mux.Handle("PUT /api/v1/batches/{id}", role(p.SetRef, ketoan))
-	mux.Handle("POST /api/v1/batches/{id}/cancel", role(p.Cancel, ketoan))
-	mux.Handle("POST /api/v1/batches/{id}/receipt", role(p.UploadReceipt, ketoan))
+	// Đối chiếu Messenger: người kiểm duyệt xem để khớp tiền đã trả
+	mux.Handle("GET /api/v1/accounting/messenger", role(h.MessengerPaid, admin, ketoan, kd))
+	mux.Handle("GET /api/v1/accounting/messenger/image", role(h.MessengerPaidImage, admin, ketoan, kd))
+	mux.Handle("POST /api/v1/accounting/pay", role(p.PayMany, ketoan, kd))
+	mux.Handle("GET /api/v1/payouts/{ctv_id}", role(p.Payout, ketoan, kd))
+	mux.Handle("POST /api/v1/payouts/{ctv_id}", role(p.Pay, ketoan, kd))
+	mux.Handle("PUT /api/v1/batches/{id}", role(p.SetRef, ketoan, kd))
+	mux.Handle("POST /api/v1/batches/{id}/cancel", role(p.Cancel, ketoan, kd))
+	mux.Handle("POST /api/v1/batches/{id}/receipt", role(p.UploadReceipt, ketoan, kd))
 
 	// API lạ: envelope JSON. Còn lại: web React (nếu STATIC_DIR) hoặc 404.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

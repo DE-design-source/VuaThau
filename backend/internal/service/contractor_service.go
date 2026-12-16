@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,10 +37,12 @@ type ContractorRow struct {
 	Total      int       `json:"total"`  // số công trình CTV đã chụp
 	Rating     int       `json:"rating"` // độ phối hợp (cột Độ nhiệt tình trên form), 1..4 sao; 0: chưa chấm
 	Status     string    `json:"status"`
-	Registered bool      `json:"registered"` // có đăng ký qua form
-	FromApp    bool      `json:"from_app"`   // tự đăng ký trong app (admin xác minh trên web)
-	Photo      bool      `json:"photo"`      // có công trình từ ảnh CTV
-	NoName     bool      `json:"no_name"`    // chưa điền Tên công ty / Cá nhân (tên trống / chỉ là SĐT)
+	Registered bool      `json:"registered"`       // có đăng ký qua form
+	FromApp    bool      `json:"from_app"`         // tự đăng ký trong app (admin xác minh trên web)
+	Photo      bool      `json:"photo"`            // có công trình từ ảnh CTV
+	NoName     bool      `json:"no_name"`          // chưa điền Tên công ty / Cá nhân (tên trống / chỉ là SĐT)
+	Stages     []string  `json:"stages,omitempty"` // giai đoạn các công trình CTV chụp (bộ lọc công trình, góp ý 16/12/2026)
+	Kinds      []string  `json:"kinds,omitempty"`  // loại công trình (mã houses.kind)
 	Joined     time.Time `json:"joined"`
 	Updated    time.Time `json:"updated"`
 }
@@ -276,7 +279,7 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	photo, err := s.houses.Contractors(ctx, "")
+	photo, err := s.houses.Contractors(ctx, "", false)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -361,6 +364,8 @@ func mergeContractors(regs []repository.RegContractor, photo []repository.Contra
 		}
 		r.Photo = true
 		r.Total += p.Total
+		r.Stages = addUniq(r.Stages, p.Stages...)
+		r.Kinds = addUniq(r.Kinds, p.Kinds...)
 		if !hasName(r.Name) && hasName(p.Name) {
 			r.Name = collapseRepeat(p.Name) // tên trên biển hiệu ảnh CTV
 		}
@@ -381,6 +386,16 @@ func mergeContractors(regs []repository.RegContractor, photo []repository.Contra
 	}
 	sortContractors(out)
 	return out, raw, prof
+}
+
+// addUniq: thêm các giá trị chưa có (giữ thứ tự).
+func addUniq(list []string, vs ...string) []string {
+	for _, v := range vs {
+		if v != "" && !slices.Contains(list, v) {
+			list = append(list, v)
+		}
+	}
+	return list
 }
 
 // sortContractors (góp ý #63: dòng chỉ có SĐT đứng đầu, nhà thầu đã xác minh bị đẩy xuống cuối trang): có tên trước

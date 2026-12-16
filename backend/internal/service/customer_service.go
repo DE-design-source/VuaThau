@@ -27,7 +27,8 @@ type LeadSource interface {
 }
 
 func (s *houseService) Customers(ctx context.Context, u *model.User) ([]repository.Customer, error) {
-	if u.Role != model.RoleAdmin && u.Role != model.RoleKetoan {
+	// lớp Khách hàng trên bản đồ: admin, người kiểm duyệt, sale (phân quyền v0.5: kế toán không có Bản đồ)
+	if !u.Reviews() && u.Role != model.RoleSale {
 		return nil, ErrForbidden
 	}
 	if s.customers == nil {

@@ -58,9 +58,11 @@ func TestContractors(t *testing.T) {
 		Rows    []row  `json:"rows"`
 		FormURL string `json:"form_url"`
 	}
-	r := e.do(t, http.MethodGet, "/api/v1/contractors", kt.AccessToken, nil)
+	// kế toán không có trang Nhà thầu (phân quyền v0.5); người kiểm duyệt xem được
+	expectStatus(t, e.do(t, http.MethodGet, "/api/v1/contractors", kt.AccessToken, nil), http.StatusForbidden)
+	r := e.do(t, http.MethodGet, "/api/v1/contractors", e.staff(t, model.RoleKiemDuyet).AccessToken, nil)
 	if r.Status != http.StatusOK {
-		t.Fatalf("kế toán xem danh sách: %d", r.Status)
+		t.Fatalf("người kiểm duyệt xem danh sách: %d", r.Status)
 	}
 	_ = json.Unmarshal(r.Body.Data, &list)
 	if list.FormURL == "" {

@@ -1,4 +1,4 @@
-// Nhân viên (/staff, chỉ admin): danh sách admin, kế toán, sale; thêm người, khoá, đặt lại mật khẩu.
+// Nhân viên (/staff, chỉ admin): danh sách admin, kế toán, sale, người kiểm duyệt; thêm người, khoá, đặt lại mật khẩu.
 // appraisers (/tham-dinh-vien): cùng trang, chỉ tài khoản thẩm định viên.
 import { useState } from 'react'
 import usePage from '@/hooks/usePage'
@@ -52,7 +52,10 @@ export default function StaffPage({ appraisers = false }) {
           sub="Tài khoản thẩm định viên đăng nhập web này: xem công trình và chấm điểm thẩm định từng bộ ảnh. Không duyệt, không sửa hồ sơ."
         />
       ) : (
-        <PageHead title="Nhân viên" sub="Tài khoản admin, kế toán và sale đăng nhập web này. Sale chỉ xem bản đồ, dự án, nhà thầu (không thấy CTV, không thấy tiền)." />
+        <PageHead
+          title="Nhân viên"
+          sub="Tài khoản admin, kế toán, người kiểm duyệt và sale đăng nhập web này. Người kiểm duyệt duyệt hồ sơ, sửa giá, lập phiếu chi, quản lý CTV. Sale xem bản đồ, dự án, nhà thầu, liên hệ CTV (không thấy tiền)."
+        />
       )}
       <div className="card">
         <div className="table-wrap">
@@ -149,7 +152,8 @@ export default function StaffPage({ appraisers = false }) {
                 options={[
                   { value: 'ketoan', label: 'Kế toán' },
                   { value: 'admin', label: 'Admin' },
-                  { value: 'sale', label: 'Sale: chỉ xem bản đồ, dự án, nhà thầu' },
+                  { value: 'kiemduyet', label: 'Người kiểm duyệt: duyệt hồ sơ, sửa giá, lập phiếu chi, quản lý CTV' },
+                  { value: 'sale', label: 'Sale: bản đồ, dự án, nhà thầu, liên hệ CTV (không thấy tiền)' },
                 ]}
               />
             </label>

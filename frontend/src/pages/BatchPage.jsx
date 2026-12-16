@@ -21,7 +21,8 @@ function Batch({ id, d, reload }) {
   const { role } = useAuth()
   const [act, busy] = useAct(reload)
   const b = d.batch
-  const kt = role === 'ketoan' && b.status === 'da_chi'
+  // sửa mã giao dịch, huỷ phiếu, đính kèm biên lai: kế toán + người kiểm duyệt
+  const kt = (role === 'ketoan' || role === 'kiemduyet') && b.status === 'da_chi'
   const [ref, setRef] = useState(b.ref || '')
   const [why, setWhy] = useState('')
   const [file, setFile] = useState(null)

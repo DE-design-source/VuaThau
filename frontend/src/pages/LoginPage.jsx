@@ -12,7 +12,7 @@ import { toast } from '@/services/toast'
 //   Cộng tác viên / Nhà thầu: nhập SĐT -> kiểm tra trên máy chủ (đúng vai trò, đã có tài khoản) -> mở app web /app/
 //     đăng nhập sẵn (link /app/?as=...&phone=...). CTV chưa có tài khoản đăng ký trong app; nhà thầu chưa có thì
 //     mở form Đăng ký nhà thầu.
-//   Quản lý (admin, kế toán, sale) và Thẩm định (thẩm định viên, ô riêng từ 15/12/2026): tên đăng nhập + mật khẩu.
+//   Quản lý (admin, kế toán, sale, người kiểm duyệt) và Thẩm định (thẩm định viên, ô riêng từ 15/12/2026): tên đăng nhập + mật khẩu.
 const ROLES = [
   { key: 'ctv', title: 'Cộng tác viên', icon: 'pin' },
   { key: 'nhathau', title: 'Nhà thầu', icon: 'houses' },
@@ -107,26 +107,9 @@ export default function LoginPage() {
   return (
     <div className="login">
       <aside className="login-art" aria-hidden="true">
-        <div className="login-brand">
-          <Mark height={44} />
-        </div>
-        <div className="login-pitch">
-          <span className="eyebrow">Bản đồ công trình toàn quốc</span>
-          <h2>CTV chụp công trình. Nhà thầu ghi nhật ký thi công, gửi báo cáo cho chủ nhà.</h2>
-          <dl className="login-stats">
-            <div>
-              <dt>Ảnh có giờ + GPS</dt>
-              <dd className="mono">Xác minh</dd>
-            </div>
-            <div>
-              <dt>Chặn chụp trùng</dt>
-              <dd className="mono">GPS</dd>
-            </div>
-            <div>
-              <dt>Bản đồ công trình</dt>
-              <dd className="mono">Toàn quốc</dd>
-            </div>
-          </dl>
+        {/* góp ý 16/12/2026: bỏ hết chữ giới thiệu, chỉ để logo giữa khung */}
+        <div className="login-brand login-brand-center">
+          <Mark height={72} />
         </div>
         <small className="login-foot">App CTV · App nhà thầu · Web quản lý</small>
       </aside>

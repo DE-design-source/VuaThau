@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 
+	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/province"
 	"vuathau/backend/internal/repository"
 )
@@ -23,6 +24,24 @@ type SaleMapData struct {
 	CTV       int64                  `json:"ctv"`
 	CTVs      []repository.SaleCTV   `json:"ctvs"`       // ô lọc CTV: chỉ tên + số công trình
 	StaleDays int                    `json:"stale_days"` // lần chụp gần nhất quá bấy nhiêu ngày: cần cập nhật công trình
+	// Lớp Cộng tác viên, Khách hàng: chỉ sale (SaleMapLayers); thẩm định viên, bản đồ công khai: không có
+	CTVPins   []CTVPin              `json:"ctv_pins,omitempty"`
+	Customers []repository.Customer `json:"customers,omitempty"`
+}
+
+func (s *houseService) SaleMapLayers(ctx context.Context, u *model.User, d *SaleMapData) error {
+	if !isSale(u) {
+		return nil
+	}
+	var err error
+	if d.CTVPins, err = s.ctvPins(ctx, 0); err != nil {
+		return err
+	}
+	d.Customers = []repository.Customer{}
+	if s.customers != nil {
+		d.Customers, err = s.customers.List(ctx)
+	}
+	return err
 }
 
 type SaleProjectList struct {
@@ -79,13 +98,13 @@ func (s *houseService) dezonByProvince(ctx context.Context, sites []sitePos) (ma
 	return out, nil
 }
 
-func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64) (*SaleMapData, error) {
+func (s *houseService) SaleMap(ctx context.Context, prov string, ctv int64, approved bool) (*SaleMapData, error) {
 	if province.ByCode(prov) == nil {
 		prov = ""
 	}
 	res := &SaleMapData{Province: prov, CTV: max(ctv, 0), Points: []repository.SalePoint{}, CTVs: []repository.SaleCTV{}}
 	// Số trong ô Tỉnh và ô CTV đếm từ chính các điểm trên bản đồ (xem Map)
-	all, err := s.houses.SalePoints(ctx, repository.SaleFilter{})
+	all, err := s.houses.SalePoints(ctx, repository.SaleFilter{Approved: approved})
 	if err != nil {
 		return nil, err
 	}
@@ -187,8 +206,8 @@ func (s *houseService) SaleProjects(ctx context.Context, f repository.SaleFilter
 	return &SaleProjectList{Rows: rows, Found: total, Page: page, Pages: max(1, (total+salePageSize-1)/salePageSize)}, nil
 }
 
-func (s *houseService) SaleProject(ctx context.Context, id int64) (*SaleProjectDetail, error) {
-	p, err := s.houses.SaleProject(ctx, id)
+func (s *houseService) SaleProject(ctx context.Context, id int64, approved bool) (*SaleProjectDetail, error) {
+	p, err := s.houses.SaleProject(ctx, id, approved)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, fail(ErrNotFound, "Không tìm thấy dự án.")
 	}
@@ -212,8 +231,8 @@ func (s *houseService) SaleProject(ctx context.Context, id int64) (*SaleProjectD
 	return d, nil
 }
 
-func (s *houseService) Contractors(ctx context.Context, q string) ([]repository.Contractor, error) {
-	cs, err := s.houses.Contractors(ctx, q)
+func (s *houseService) Contractors(ctx context.Context, q string, approved bool) ([]repository.Contractor, error) {
+	cs, err := s.houses.Contractors(ctx, q, approved)
 	if err != nil {
 		return nil, err
 	}

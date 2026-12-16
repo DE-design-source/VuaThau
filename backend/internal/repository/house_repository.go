@@ -98,9 +98,9 @@ type HouseRepository interface {
 	// Trang sale (sale_repository.go): không CTV, không tiền.
 	SalePoints(ctx context.Context, f SaleFilter) ([]SalePoint, error)
 	SaleProjects(ctx context.Context, f SaleFilter, limit, offset int) ([]SaleProject, int, error)
-	SaleProject(ctx context.Context, id int64) (*SaleProject, error)
-	SaleCanSeeHouse(ctx context.Context, id int64) (bool, error)
-	Contractors(ctx context.Context, q string) ([]Contractor, error)
+	SaleProject(ctx context.Context, id int64, approved bool) (*SaleProject, error)
+	SaleCanSeeHouse(ctx context.Context, id int64, approved bool) (bool, error)
+	Contractors(ctx context.Context, q string, approved bool) ([]Contractor, error)
 	OtherSites(ctx context.Context, ctvID int64, since time.Time) ([]OtherSite, error)
 	SiteDates(ctx context.Context) ([]SiteDate, error)
 	Journal(ctx context.Context, lat, lng, deg float64, self, ctvID int64) ([]JournalHouse, error)

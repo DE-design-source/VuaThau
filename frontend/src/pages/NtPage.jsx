@@ -1,8 +1,9 @@
-// Nhà thầu dùng app (/nha-thau-app, admin): thêm tài khoản nhà thầu (đăng nhập app bằng SĐT), xem số dự án, nhật ký.
+// Nhà thầu dùng app (/nha-thau-app, admin + sale): thêm tài khoản nhà thầu (đăng nhập app bằng SĐT), xem số dự án, nhật ký.
 // Nhà thầu tự đăng dự án + chụp nhật ký thi công trên app (đợt 1, 23/11/2026).
 import { useState } from 'react'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
+import useAuth from '@/hooks/useAuth'
 import ntApi from '@/api/ntApi'
 import { Button, PageHead, PageState, Pill } from '@/components/ui'
 import { displayCompanyName, vnDate, vnTime } from '@/utils/format'
@@ -27,6 +28,8 @@ const checkNT = (f) => {
 export default function NtPage() {
   const { data: d, err, reload } = usePage(() => ntApi.list())
   const [act, busy] = useAct(reload)
+  // sửa SĐT phụ: chỉ admin (sale xem danh sách, thêm nhà thầu)
+  const { role } = useAuth()
   const [f, setF] = useState(EMPTY)
   const [seen, setSeen] = useState({}) // ô đã rời (blur) hoặc đã bấm Thêm: mới hiện lỗi
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -113,7 +116,7 @@ export default function NtPage() {
                     </td>
                     <td className="nowrap">{r.phone}</td>
                     <td>
-                      <AltPhones row={r} act={act} busy={busy} />
+                      <AltPhones row={r} act={act} busy={busy} editable={role === 'admin'} />
                     </td>
                     <td className="num">{r.projects}</td>
                     <td className="num">{r.logs}</td>
@@ -133,7 +136,7 @@ export default function NtPage() {
 }
 
 /** SĐT phụ của 1 nhà thầu: bảng hiệu công trình ghi số khác số đăng nhập -> gán để app nhà thầu thấy công trình đó. */
-function AltPhones({ row, act, busy }) {
+function AltPhones({ row, act, busy, editable }) {
   const [edit, setEdit] = useState(null)
   const [bad, setBad] = useState('')
   const list = row.alt_phones || []
@@ -146,9 +149,11 @@ function AltPhones({ row, act, busy }) {
     return (
       <span className="nt-alt">
         {list.length ? <span className="nt-alt-list">{list.join(', ')}</span> : <span className="muted">Chưa có</span>}
-        <button type="button" className="link-button" onClick={() => setEdit(list.join(', '))}>
-          Sửa
-        </button>
+        {editable && (
+          <button type="button" className="link-button" onClick={() => setEdit(list.join(', '))}>
+            Sửa
+          </button>
+        )}
       </span>
     )
   }

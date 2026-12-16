@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -21,6 +22,8 @@ func TestSale(t *testing.T) {
 
 	h1 := e.newHouseP(t, ctv, 5, 4100, 10.80, "0901 234 567")
 	h2 := e.newHouseP(t, ctv, 5, 4200, 11.80, "0901234567") // cùng nhà thầu, SĐT viết khác
+	// phân quyền v0.5: tài khoản sale chỉ thấy công trình đã duyệt (sale_duyet_test)
+	e.roExec(t, `UPDATE houses SET status = 'da_duyet' WHERE id IN ($1, $2)`, h1, h2)
 	// nháp: sale không thấy
 	files := [][]byte{photo(t, 4300)}
 	r := e.upload(t, "/api/v1/houses", ctv.AccessToken, "files", files, map[string]string{"meta": cameraMeta(1, 14.0)})
@@ -39,16 +42,26 @@ func TestSale(t *testing.T) {
 		}
 	}
 
-	// Bản đồ: có tên CTV để lọc (từ 17/11/2026), vẫn không có SĐT, tiền, ngân hàng
+	// Bản đồ: có tên CTV để lọc (từ 17/11/2026), không tiền, ngân hàng. Điểm công trình không có SĐT, trạng thái; lớp
+	// Cộng tác viên có SĐT CTV (phân quyền v0.5: sale liên hệ được CTV)
 	r = e.do(t, http.MethodGet, "/api/v1/sale/map", sale.AccessToken, nil)
 	expectStatus(t, r, http.StatusOK)
-	for _, bad := range []string{ctv.User.Username, "amount", "bank", "status", "phone"} {
+	for _, bad := range []string{"amount", "bank"} {
 		if strings.Contains(string(r.Raw), bad) {
 			t.Fatalf("map lộ %q: %s", bad, r.Raw)
 		}
 	}
 	var m service.SaleMapData
 	decodeData(t, r, &m)
+	pts, _ := json.Marshal(m.Points)
+	for _, bad := range []string{ctv.User.Username, "status", "phone"} {
+		if strings.Contains(string(pts), bad) {
+			t.Fatalf("điểm bản đồ lộ %q: %s", bad, pts)
+		}
+	}
+	if len(m.CTVPins) != 1 || m.CTVPins[0].Phone != ctv.User.Username {
+		t.Fatalf("lớp CTV của sale: %+v", m.CTVPins)
+	}
 	if len(m.Points) != 2 || len(m.Provinces) != 34 || len(m.CTVs) != 1 || m.CTVs[0].Name != "Trần Bí Mật" || m.CTVs[0].Total != 2 ||
 		m.Points[0].CTVName != "Trần Bí Mật" {
 		t.Fatalf("sale map: %s", r.Raw)
@@ -149,7 +162,7 @@ func TestSale(t *testing.T) {
 	// Sale không vào được dữ liệu có CTV / tiền
 	for _, p := range []string{
 		fmt.Sprintf("/api/v1/houses/%d", h1), fmt.Sprintf("/api/v1/houses/%d/state", h1), "/api/v1/houses", "/api/v1/map",
-		"/api/v1/ctvs", "/api/v1/batches", "/api/v1/batches/1", "/api/v1/reports",
+		"/api/v1/batches", "/api/v1/batches/1", "/api/v1/reports", // /ctvs: sale xem liên hệ CTV (phân quyền v0.5, che tiền)
 		"/api/v1/admin/queue", "/api/v1/accounting", "/api/v1/ctv/home", "/api/v1/staff",
 	} {
 		expectStatus(t, e.do(t, http.MethodGet, p, sale.AccessToken, nil), http.StatusForbidden)

@@ -87,7 +87,9 @@ func TestCustomersFromDezon(t *testing.T) {
 			Kind string `json:"kind"`
 		} `json:"rows"`
 	}
-	r := e.do(t, http.MethodGet, "/api/v1/customers", kt.AccessToken, nil)
+	// kế toán không có Bản đồ nên không có lớp Khách hàng (phân quyền v0.5); sale có
+	expectStatus(t, e.do(t, http.MethodGet, "/api/v1/customers", kt.AccessToken, nil), http.StatusForbidden)
+	r := e.do(t, http.MethodGet, "/api/v1/customers", e.staff(t, model.RoleSale).AccessToken, nil)
 	expectStatus(t, r, http.StatusOK)
 	decodeData(t, r, &d)
 	if len(d.Rows) != 1 || d.Rows[0].Name != "Anh Hoàng Linh (VIP)" || d.Rows[0].Kind != "Căn hộ" {

@@ -54,7 +54,8 @@ func TestMapDropsPointsOutsideVietnam(t *testing.T) {
 			t.Fatalf("%s: %v (muốn chỉ #%d)", path, got, ok)
 		}
 	}
-	if got := ids("/api/v1/sale/map", e.staff(t, model.RoleSale).AccessToken); !got[ok] || got[cam] || got[wrong] {
+	// hồ sơ chờ duyệt: tài khoản sale không thấy, dùng thẩm định viên
+	if got := ids("/api/v1/sale/map", e.staff(t, model.RoleThamDinh).AccessToken); !got[ok] || got[cam] || got[wrong] {
 		t.Fatalf("sale map: %v", got)
 	}
 

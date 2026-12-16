@@ -1,8 +1,10 @@
-// 1 hồ sơ (/houses/:id) cho admin, kế toán, theo thiết kế 18/11/2026 (kiểu trang chi tiết Airbnb):
+// 1 hồ sơ (/houses/:id) cho admin, người kiểm duyệt, kế toán, thẩm định viên, theo thiết kế 18/11/2026 (kiểu trang chi tiết Airbnb):
 //   trái: mã + trạng thái + ảnh đạt (AI đã kiểm tra: chỉ hồ sơ AI đã đọc), địa chỉ, giai đoạn; ảnh khảm (1 lớn + 4 nhỏ, xem tất cả); nhật ký công trình 8 bước;
 //         tiền hồ sơ, chuyển khoản cho CTV, tiến trình duyệt; lịch sử.
 //   phải: nút Trả lại / Từ chối / Duyệt hồ sơ (+ hồ sơ kế tiếp) hoặc Hoàn tác; thông tin công trình (sửa được); bản đồ.
-// Admin: duyệt / trả lại / từ chối, hoàn tác, sửa thông tin, tách ảnh công trình khác (chatbot gộp nhầm) ra hồ sơ mới. Admin + kế toán: sửa tiền hồ sơ đã duyệt.
+// Admin + người kiểm duyệt: duyệt / trả lại / từ chối, hoàn tác, sửa thông tin, tách ảnh công trình khác (chatbot gộp nhầm)
+// ra hồ sơ mới, sửa tiền hồ sơ đã duyệt. Kế toán + người kiểm duyệt: sang trang thanh toán CTV. Admin: xem kết quả thẩm định.
+// Kế toán: máy chủ bỏ tên / SĐT nhà thầu, AI đọc khác, lỗi ảnh (ô trống hiện "—").
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -12,6 +14,7 @@ import useAuth from '@/hooks/useAuth'
 import houseApi from '@/api/houseApi'
 import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId } from '@/components/ui'
 import AppraisalBox from './parts/AppraisalBox'
+import AppraisalsView from './parts/AppraisalsView'
 import { privacyOn } from '@/utils/privacy'
 import { REASONS, aiDiffText, bankParts, copyGmap, gmapUrl, money, parseMoney, vnDate, vnTime } from '@/utils/format'
 import { KINDS, KIND_LABEL } from '@/utils/mapFilter'
@@ -57,7 +60,8 @@ function House({ id, d, reload, order }) {
   const [made, setMade] = useState(null) // mã hồ sơ vừa tách (giữ ở đây: khối Tách hồ sơ dựng lại khi số ảnh đổi)
   const h = d.house
   const ps = d.photos || []
-  const admin = role === 'admin'
+  // duyệt, sửa hồ sơ, sửa giá: admin + người kiểm duyệt (phân quyền v0.5)
+  const admin = role === 'admin' || role === 'kiemduyet'
   // thẩm định viên: máy chủ không gửi tiền, tài khoản, SĐT CTV (appraiser_view.go), không hiện các ô này
   const td = role === 'thamdinh'
   const issues = d.issues || []
@@ -254,7 +258,7 @@ function House({ id, d, reload, order }) {
             </div>
           </div>
 
-          {h.status === 'da_duyet' && <AmountForm key={h.amount} id={id} act={act} busy={busy} amount={h.amount} />}
+          {admin && h.status === 'da_duyet' && <AmountForm key={h.amount} id={id} act={act} busy={busy} amount={h.amount} />}
 
           {d.logs?.length > 0 && (
             <div className="hp-logs">
@@ -306,7 +310,7 @@ function House({ id, d, reload, order }) {
               </div>
             )}
             {!admin && <StatusBadge status={h.status} />}
-            {role === 'ketoan' && h.status === 'da_duyet' && (
+            {(role === 'ketoan' || role === 'kiemduyet') && h.status === 'da_duyet' && (
               <Link
                 className="btn btn-primary"
                 to={`/payouts/${h.ctv_id}`}
@@ -319,6 +323,7 @@ function House({ id, d, reload, order }) {
 
           <InfoForm id={id} h={h} act={act} busy={busy} stages={stages} aiTag={d.ai_fields || []} editable={admin && h.status !== 'da_chi'} />
           {role === 'thamdinh' && <AppraisalBox id={id} />}
+          {role === 'admin' && <AppraisalsView id={id} />}
         </div>
       </div>
     </section>

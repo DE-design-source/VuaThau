@@ -34,6 +34,7 @@ func TestPhoneMask(t *testing.T) {
 	e := newTestEnv(t, func(s *envSettings) { s.ocr = fo })
 	admin := e.staff(t, model.RoleAdmin)
 	kt := e.staff(t, model.RoleKetoan)
+	kd := e.staff(t, model.RoleKiemDuyet)
 	ctv := e.register(t, "CTV che SĐT")
 
 	files := [][]byte{}
@@ -60,8 +61,12 @@ func TestPhoneMask(t *testing.T) {
 	if fo.calls.Load() != 0 {
 		t.Fatalf("admin xem ảnh mà vẫn quét SĐT: %d", fo.calls.Load())
 	}
-	if !bytes.Equal(get(kt.AccessToken, ""), orig) {
-		t.Fatal("kế toán phải thấy ảnh gốc")
+	if !bytes.Equal(get(kd.AccessToken, ""), orig) {
+		t.Fatal("người kiểm duyệt phải thấy ảnh gốc")
+	}
+	// kế toán không thấy SĐT nhà thầu (phân quyền v0.5): ảnh đã che
+	if bytes.Equal(get(kt.AccessToken, ""), orig) {
+		t.Fatal("kế toán thấy ảnh chưa che SĐT")
 	}
 	masked := get(ctv.AccessToken, "")
 	if bytes.Equal(masked, orig) {

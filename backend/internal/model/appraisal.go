@@ -25,6 +25,12 @@ var AppraisalCriteria = []Criterion{
 
 const AppraisalMaxStars = 4
 
+// AppraisalBy: phiếu đã lưu kèm tên thẩm định viên (admin, sale xem điểm).
+type AppraisalBy struct {
+	Appraisal
+	By string `json:"by"`
+}
+
 type Appraisal struct {
 	HouseID   int64          `json:"house_id"`
 	UserID    int64          `json:"-"`

@@ -10,7 +10,9 @@ Quy ước chung (như [api.md](api.md)):
 - Thời gian (`*_at`) là RFC 3339 giờ Việt Nam, vd `2026-11-13T14:13:05+07:00`. `exif_time`, `ai_time` của ảnh là chuỗi `YYYY-MM-DD HH:MM`.
 - Tiền là số nguyên đồng (VND).
 - Thao tác ghi trả `data.message` (câu báo để hiện cho người dùng) cùng các trường riêng.
-- Vai trò: `ctv` (cộng tác viên), `admin`, `ketoan` (kế toán), `thamdinh` (thẩm định viên, web). Cột "Ai" ghi vai trò được gọi.
+- Vai trò: `ctv` (cộng tác viên), `admin`, `ketoan` (kế toán), `kiemduyet` (người kiểm duyệt, web), `sale`, `thamdinh`
+  (thẩm định viên, web), `nhathau`. Cột "Ai" ghi vai trò được gọi. Quyền theo "Phân quyền v0.5" (16/12/2026), xem mục
+  [Phân quyền](#phân-quyền-v05).
 
 Trạng thái hồ sơ: `nhap` (đang soạn), `tra_lai` (trả lại, CTV sửa), `cho_duyet`, `tu_choi`, `da_duyet` (chờ thanh toán), `da_chi` (đã thanh toán).
 
@@ -183,15 +185,16 @@ Lúc gửi lưu ở `houses.sent_at` (migration 046; khác `submitted_at` là l�
 | POST | `/houses/{id}/review` | `{action: "duyet\|tra_lai\|tu_choi", reason, media_sig?}` → `{message, next_id \| null, left}`. `media_sig`: lấy từ `GET /houses/{id}`; bộ ảnh / video vừa đổi thì 409 "Ảnh của hồ sơ vừa thay đổi..." (không gửi: không so) |
 | POST | `/houses/{id}/undo` | Đưa về chờ duyệt → `{message}` |
 | PUT | `/houses/{id}/info` | Sửa thông tin công trình (chưa thanh toán) → `{message}`. Chỉ ghi ô có gửi lên |
-| GET | `/staff?role=` | `{rows: [User]}` admin, kế toán, sale; `role=thamdinh`: chỉ thẩm định viên |
-| POST | `/staff` | `{login, name, role: admin\|ketoan\|sale\|thamdinh, password}` → `{message, user}` |
+| GET | `/staff?role=` | `{rows: [User]}` admin, kế toán, sale, người kiểm duyệt; `role=thamdinh`: chỉ thẩm định viên (chỉ admin) |
+| POST | `/staff` | `{login, name, role: admin\|ketoan\|sale\|kiemduyet\|thamdinh, password}` → `{message, user}` (chỉ admin) |
+| GET | `/admin/activity?user=&day=YYYY-MM-DD` | Nhật ký thao tác nhân viên trong ngày (mặc định hôm nay), mới nhất trước, tối đa 500 dòng: `{rows: [Log], day}` (chỉ admin) |
 | POST | `/ctvs` | Tạo tài khoản CTV `{name, phone, password, bank_name?, bank_no?, bank_owner?}` → `{message, user}` (201; SĐT đã có: 409) |
 | POST | `/users/{id}/lock` | `{locked: bool}` → `{message}` |
 | POST | `/users/{id}/password` | `{password}` → `{message}` |
 | GET | `/settings` | `{price_min, price_more, min_photos, pay_min}` |
 | PUT | `/settings` | cùng dạng → `{message, settings}` |
 
-## Admin + kế toán (`GET /houses`: cả thẩm định viên)
+## Admin, kế toán, người kiểm duyệt (quyền từng API: mục Phân quyền)
 
 | Method | Path | Mô tả |
 |---|---|---|
@@ -264,7 +267,7 @@ Trùng: app nhận `submitted: false` và câu báo "Chưa gửi được: công
 hồ sơ Messenger tự chuyển `tu_choi`, `dup_of` = hồ sơ gốc, `note` = lý do (admin Hoàn tác được nếu AI nhầm).
 `house` có thêm `source` (`app` | `inbox`), `dup_of`, `submitted_at`.
 
-### `GET /map?ctv=&contractor=&status=&from=&to=&province=` (admin, kế toán)
+### `GET /map?ctv=&contractor=&status=&from=&to=&province=` (admin, người kiểm duyệt)
 `contractor`: khoá trang Nhà thầu (`key` của `/contractors`). Lọc theo `ctv` / `contractor` thì có thêm `no_pos`: công trình chưa có
 toạ độ (như `points`, `lat` / `lng` là null), và `contractor_name`. `points[].contractor_key`: khoá mở `/contractors/{key}`.
 `{ points: [{id, lat, lng, status, ctv_id, ctv_name, address, contractor, source, at}], ctvs: [{id, name, phone,
@@ -277,3 +280,47 @@ Bật khi có `INBOX_DATABASE_URL` (+ `INBOX_S3_ENDPOINT`, `INBOX_S3_BUCKET`, `I
 ảnh tải từ kho S3; người gửi ghép vào CTV cùng SĐT, chưa có thì tạo CTV (chưa đăng nhập được tới khi admin đặt mật khẩu).
 - `GET /admin/inbox` (admin): `{ enabled, running, at, added, rejected, error, total }`
 - `POST /admin/inbox/sync` (admin): lấy ngay, trả như trên.
+
+## Phân quyền v0.5
+
+Từ 16/12/2026 (file "Vua Thầu Map – Phân quyền người dùng" v0.5). Ẩn menu trên web luôn đi kèm chặn ở API (403).
+
+| Nhóm API | admin | ketoan | kiemduyet | sale | thamdinh |
+|---|---|---|---|---|---|
+| Duyệt: `/admin/queue`, `/admin/approve`, `/houses/{id}/review\|undo\|info\|scope\|split`, xoá / thêm ảnh, video, `/admin/inbox` | ✓ | | ✓ | | |
+| Sửa giá `PUT /houses/{id}/amount`, thưởng / trừ `/ctvs/{id}/adjustments`, `DELETE /adjustments/{id}` | ✓ | | ✓ | | |
+| `GET /houses`, `GET /houses/{id}` | ✓ | ✓ (*) | ✓ | | ✓ (rút gọn) |
+| `GET /map` (lớp CTV, khách hàng), `/dezon/projects`, `/customers` | ✓ | | ✓ | `/customers`, `/dezon/projects` | `/dezon/projects` |
+| `GET /ctvs`, `GET /ctvs/{id}` | ✓ | ✓ | ✓ | ✓ (**) | |
+| Sửa CTV: `POST /ctvs`, `/ctvs/{id}/profile\|login\|bank`, `/ctv-kinds`; khoá `POST /users/{id}/lock` | ✓ | | ✓ (chỉ khoá CTV) | | |
+| Nhân viên `/staff`, `/users/{id}/password`, nhật ký `/admin/activity`, đánh giá app | ✓ | | | | |
+| Cấu hình `/settings`, `/settings/ai-rules`, `/settings/photo-order` | ✓ | | ✓ | | |
+| Lập phiếu chi: `/accounting`, `/accounting/pay`, `/payouts/{ctv_id}`, `/batches/{id}` (sửa, huỷ, biên lai) | | ✓ | ✓ | | |
+| `GET /batches`, `GET /batches/{id}` | ✓ | ✓ | ✓ | | |
+| Tải Excel: `/accounting/export` (kế toán), `/reports`, `/reports/export` | ✓ (báo cáo) | ✓ | | | |
+| Đối chiếu Messenger `/accounting/messenger` | ✓ | ✓ | ✓ | | |
+| Nhà thầu `/contractors`, `/contractors/{key}` | ✓ | | ✓ | (`/sale/contractors`) | ✓ |
+| Xác minh nhà thầu `POST /contractors/{key}/verify` | ✓ | | ✓ | | |
+| Nhà thầu dùng app `GET/POST /admin/nt` (gán SĐT phụ: chỉ admin) | ✓ | | | ✓ | |
+| Bản đồ, dự án sale `/sale/map`, `/sale/projects[/{id}]` | ✓ | | | ✓ | ✓ |
+| Điểm thẩm định `GET /houses/{id}/appraisals` | ✓ | | | ✓ | |
+
+(*) Kế toán: hồ sơ không có tên / SĐT nhà thầu, giá trị AI đọc khác (`ai_diff`), `ai_fields`, `issues`, lỗi từng ảnh;
+ảnh xem bản đã che SĐT (ảnh gốc: admin, người kiểm duyệt).
+(**) Sale: `GET /ctvs` có `paid`, `owed` = 0; `GET /ctvs/{id}` giữ tên, SĐT, ngân hàng (số TK đầy đủ), khu vực; `money` = 0,
+`rows`, `pays`, `adjustments` rỗng, `counts` rỗng, `inbox` null.
+
+`GET /sale/map` với sale có thêm `ctv_pins` (như `GET /map`) và `customers`; thẩm định viên, bản đồ công khai không có.
+
+Tài khoản sale chỉ thấy công trình **đã duyệt** (`da_duyet`, `da_chi`): `/sale/map`, `/sale/projects[/{id}]`, `/sale/contractors`,
+ảnh `GET /photos/{pid}`, `GET /houses/{id}/appraisals`; hồ sơ chờ duyệt / trả lại trả 404 hoặc không có trong danh sách. Admin, thẩm định viên
+và bản đồ công khai giữ như cũ (cả hồ sơ đang chờ duyệt).
+
+`GET /contractors`: mỗi dòng có thêm `stages` (giai đoạn) và `kinds` (mã loại công trình) của các công trình CTV chụp, cho bộ lọc
+công trình ở trang Nhà thầu.
+
+`GET /houses/{id}/appraisals` (admin, sale; sale chỉ hồ sơ sale xem được):
+`{criteria, max_stars, rows: [{house_id, scores, note, updated_at, by}], total, max_total}`. `total`: tổng sao trung bình
+các phiếu (làm tròn 0,1), `max_total` = 9 tiêu chí × 4 sao.
+
+`GET /me` `todo` của người kiểm duyệt: số hồ sơ chờ duyệt (như admin).

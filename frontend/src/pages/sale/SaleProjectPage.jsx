@@ -1,6 +1,10 @@
 // Chi tiết 1 dự án cho sale (/sale/projects/:id): thông tin công trình, nhà thầu, vị trí, ảnh. Không có CTV, không có tiền.
-import { useParams } from 'react-router-dom'
+// Phân quyền v0.5: sale (và admin) xem kết quả thẩm định (chỉ đọc); thẩm định viên mở từ bản đồ, bấm "Thẩm định" sang
+// trang hồ sơ /houses/:id để chấm điểm.
+import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
+import useAuth from '@/hooks/useAuth'
+import AppraisalsView from '@/pages/parts/AppraisalsView'
 import saleApi from '@/api/saleApi'
 import { BackLink, Button, Icon, PageHead, PageState, PhotoGrid } from '@/components/ui'
 import { copyGmap, displayCompanyName, gmapUrl, hsId, vnDate } from '@/utils/format'
@@ -17,6 +21,8 @@ function Fact({ label, children }) {
 export default function SaleProjectPage() {
   const { id } = useParams()
   const { data: p, err, reload } = usePage(() => saleApi.project(id), [id])
+  const { role } = useAuth()
+  const td = role === 'thamdinh'
   if (!p) return <PageState err={err} retry={reload} />
   // PhotoGrid đọc exif_time / lat / lng
   const ps = (p.photo_list || []).map((x) => ({ id: x.id, exif_time: x.time, lat: x.lat, lng: x.lng }))
@@ -24,9 +30,20 @@ export default function SaleProjectPage() {
   return (
     <section className="stack">
       <PageHead title={`Dự án ${hsId(p.id)}`} sub={p.address || '(chưa có địa chỉ)'}>
-        <BackLink className="btn btn-secondary" to="/sale/projects">
-          <Icon name="left" size={16} /> Danh sách dự án
-        </BackLink>
+        {td ? (
+          <>
+            <BackLink className="btn btn-secondary" to="/sale/map">
+              <Icon name="left" size={16} /> Bản đồ
+            </BackLink>
+            <Link className="btn btn-primary" to={`/houses/${p.id}`}>
+              <Icon name="check" size={16} /> Thẩm định
+            </Link>
+          </>
+        ) : (
+          <BackLink className="btn btn-secondary" to="/sale/projects">
+            <Icon name="left" size={16} /> Danh sách dự án
+          </BackLink>
+        )}
       </PageHead>
       <div className="card stack">
         <h2>Thông tin công trình</h2>
@@ -58,6 +75,7 @@ export default function SaleProjectPage() {
           </Fact>
         </div>
       </div>
+      {(role === 'sale' || role === 'admin') && <AppraisalsView id={p.id} hideEmpty />}
       <div className="card stack">
         <h2>Ảnh công trình ({ps.length})</h2>
         {ps.length ? <PhotoGrid ps={ps} checks={false} /> : <p className="muted">Chưa có ảnh.</p>}

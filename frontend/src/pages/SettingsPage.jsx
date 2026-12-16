@@ -1,4 +1,4 @@
-// Cấu hình (/settings, chỉ admin): quy tắc duyệt ảnh cho AI, giá hồ sơ, số ảnh tối thiểu, số hồ sơ để được thanh toán.
+// Cấu hình (/settings, admin + người kiểm duyệt): quy tắc duyệt ảnh cho AI, giá hồ sơ, số ảnh tối thiểu, số hồ sơ để được thanh toán.
 // Lưu xong app CTV đọc giá mới qua GET /config ở lần mở tới.
 import { useState } from 'react'
 import usePage from '@/hooks/usePage'

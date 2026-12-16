@@ -1,6 +1,7 @@
 // Nhà thầu (/contractors, góp ý 23/11/2026, theo thiết kế "Danh sách nhà thầu"): 2 nguồn gộp theo SĐT
 //   - đăng ký qua form Lark "Form Đăng ký nhà thầu - Vua Thầu" (tự đồng bộ 15 phút / lần; nút Thêm nhà thầu mở form);
 //   - trích từ ảnh CTV chụp công trình (tên, SĐT trên bảng hiệu).
+// Bộ lọc công trình (góp ý 16/12/2026): có công trình CTV chụp, giai đoạn, loại công trình (theo các công trình của nhà thầu).
 import { useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -10,6 +11,8 @@ import useAuth from '@/hooks/useAuth'
 import contractorApi from '@/api/contractorApi'
 import { Button, Filters, PageHead, PageState, Select } from '@/components/ui'
 import { facet } from '@/utils/mapLayers'
+import { KINDS, stageSort } from '@/utils/mapFilter'
+import { realStage } from '@/utils/siteTip'
 import { displayCompanyName, initials, vnDate } from '@/utils/format'
 
 const fold = (s) =>
@@ -21,7 +24,14 @@ const fold = (s) =>
     .toLowerCase()
 
 // name: '' = đã điền Tên công ty / Cá nhân (mặc định, góp ý #63), 'none' = chỉ dòng chưa có tên (chỉ có SĐT), 'all' = tất cả
-const NO_F = { name: '', rating: '', role: '', area: '', exp: '', value: '', status: '' }
+const NO_F = { name: '', rating: '', role: '', area: '', exp: '', value: '', status: '', has: '', stage: '', kind: '' }
+const HAS_OPTS = [
+  { value: '', label: 'Tất cả' },
+  { value: 'yes', label: 'Có công trình CTV chụp' },
+  { value: 'no', label: 'Chưa có công trình' },
+]
+const KIND_OPTS = [{ value: '', label: 'Tất cả' }, ...KINDS]
+const stagesOf = (r) => (r.stages || []).map(realStage).filter(Boolean)
 // Độ phối hợp: cột "Độ nhiệt tình" (1..4 sao) trên form đăng ký nhà thầu; máy chủ đã xếp 4 sao lên trước
 const RATING_OPTS = [
   { value: '', label: 'Tất cả' },
@@ -72,6 +82,7 @@ export default function ContractorListPage() {
       exp: facet(all, (r) => r.exp, 'Chưa rõ'),
       value: facet(all, (r) => r.value_range, 'Chưa rõ'),
       status: facet(all, (r) => r.status, ''),
+      stage: [...new Set(all.flatMap(stagesOf))].sort(stageSort).map((v) => ({ value: v, label: v })),
       area: facet(
         all.flatMap((r) => areaOf(r).map((a) => ({ a }))),
         (x) => x.a,
@@ -93,6 +104,9 @@ export default function ContractorListPage() {
       eq(r.value_range, f.value) &&
       eq(r.status, f.status) &&
       (!f.area || areaOf(r).includes(f.area)) &&
+      (!f.has || (f.has === 'yes') === r.total > 0) &&
+      (!f.stage || stagesOf(r).includes(f.stage)) &&
+      (!f.kind || (r.kinds || []).includes(f.kind)) &&
       // ô tìm: tên công ty, người đại diện (contact), khu vực, vai trò; từ 4 số: SĐT
       (!fq || fold(`${r.name} ${r.contact || ''} ${r.areas} ${r.role}`).includes(fq) || (digits.length >= 4 && (r.phone || '').replace(/\D/g, '').includes(digits))),
   )
@@ -105,7 +119,7 @@ export default function ContractorListPage() {
         title="Nhà thầu"
         sub={`${all.length} nhà thầu · ${reg} đăng ký qua form Vua Thầu, ${all.length - reg} trích từ ảnh CTV chụp công trình.${noName ? ` Ẩn ${noName} dòng chưa có tên công ty / cá nhân (lọc Tên nhà thầu để xem).` : ''}`}
       >
-        {/* POST /contractors/sync chỉ admin: kế toán / sale không thấy nút (trước đây bấm thì báo lỗi quyền) */}
+        {/* POST /contractors/sync chỉ admin: người kiểm duyệt / thẩm định viên không thấy nút (trước đây bấm thì báo lỗi quyền) */}
         {user?.role === 'admin' && (
           <Button variant="ghost" loading={busy === 'sync'} onClick={() => act('sync', () => contractorApi.sync())}>
             Đồng bộ form
@@ -137,6 +151,9 @@ export default function ContractorListPage() {
         <Select label="Kinh nghiệm" value={dr.exp} options={[{ value: '', label: 'Tất cả' }, ...opts.exp]} onChange={(v) => setDr({ exp: v })} />
         <Select label="Giá trị CT" value={dr.value} options={[{ value: '', label: 'Tất cả' }, ...opts.value]} onChange={(v) => setDr({ value: v })} />
         <Select label="Trạng thái" value={dr.status} options={[{ value: '', label: 'Tất cả' }, ...opts.status]} onChange={(v) => setDr({ status: v })} />
+        <Select label="Công trình" value={dr.has} options={HAS_OPTS} onChange={(v) => setDr({ has: v })} />
+        <Select label="Giai đoạn CT" value={dr.stage} options={[{ value: '', label: 'Tất cả' }, ...opts.stage]} onChange={(v) => setDr({ stage: v })} />
+        <Select label="Loại CT" value={dr.kind} options={KIND_OPTS} onChange={(v) => setDr({ kind: v })} />
       </Filters>
       <div className="card nt-box">
         {/* số sau dấu / là tổng khớp bộ lọc đang áp dụng; đổi ô lọc mà chưa bấm Tìm thì báo (số chưa đổi theo) */}

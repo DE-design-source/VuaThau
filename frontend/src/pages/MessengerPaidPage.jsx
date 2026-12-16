@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
+import useAuth from '@/hooks/useAuth'
 import useDraft from '@/hooks/useDraft'
 import accountingApi from '@/api/accountingApi'
 import { AuthImage, Button, DateRange, Empty, Filters, PageHead, PageState, Pill, Select } from '@/components/ui'
@@ -48,6 +49,9 @@ export default function MessengerPaidPage() {
 
 function MessengerPaid() {
   const [sp, setSp] = useSearchParams()
+  // Tải CSV: admin, kế toán (người kiểm duyệt chỉ xem)
+  const { role } = useAuth()
+  const canCsv = role === 'admin' || role === 'ketoan'
   const cur = { q: sp.get('q') || '', level: sp.get('level') || '', from: sp.get('from') || '', who: sp.get('who') || '' }
   // Tải lại bằng nút: đọc lại từ UniInbox; mở trang / đổi bộ lọc: dùng tin máy chủ vừa đọc (vài phút) cho nhanh
   const fresh = useRef(false)
@@ -94,9 +98,11 @@ function MessengerPaid() {
         title="Đối chiếu Messenger"
         sub={`${rows.length} liên hệ Messenger có tin về trả tiền (${ctvRows} CTV có tài khoản, ${rows.length - ctvRows} chưa có), từ ${d.from.split('-').reverse().join('/')}`}
       >
-        <Button variant="secondary" onClick={csv} disabled={!rows.length}>
-          Tải CSV để xác nhận
-        </Button>
+        {canCsv && (
+          <Button variant="secondary" onClick={csv} disabled={!rows.length}>
+            Tải CSV để xác nhận
+          </Button>
+        )}
       </PageHead>
       <div className="note tone-wait">
         Trang này chỉ đọc tin nhắn, <b>không đổi trạng thái hồ sơ và không lập phiếu chi</b>. Nhãn bên cạnh tin là máy đoán theo chữ: hãy đọc nội dung và đối chiếu sao kê trước khi ghi đã

@@ -1,9 +1,10 @@
-// Kế toán (/accounting): CTV đủ điều kiện thanh toán (đủ số hồ sơ đã duyệt), xuất file chuyển khoản, xác nhận đã trả hàng loạt.
+// Kế toán + người kiểm duyệt (/accounting): CTV đủ điều kiện thanh toán (đủ số hồ sơ đã duyệt), xuất file chuyển khoản, xác nhận đã trả hàng loạt.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
+import useAuth from '@/hooks/useAuth'
 import accountingApi from '@/api/accountingApi'
 import { toast } from '@/services/toast'
 import { Button, Empty, Kpi, PageHead, PageState } from '@/components/ui'
@@ -14,6 +15,9 @@ export default function AccountingPage() {
   const { data: d, err, reload } = usePage(() => accountingApi.overview())
   const [act, busy] = useAct(reload)
   const cfg = useCfg()
+  const { role } = useAuth()
+  // tải file chuyển khoản (Excel / CSV): chỉ kế toán (máy chủ chặn người kiểm duyệt)
+  const canExport = role === 'ketoan'
   const [sel, setSel] = useState(() => new Set())
   const [ref, setRef] = useState('')
   if (!d) return <PageState err={err} retry={reload} />
@@ -59,14 +63,16 @@ export default function AccountingPage() {
       <div className="card stack">
         <div className="row-between">
           <h2>Đủ điều kiện thanh toán</h2>
-          <div className="row-wrap">
-            <Button variant="secondary" onClick={() => file('xlsx')} disabled={!ready.length}>
-              Tải Excel chuyển khoản{sel.size ? ` (${sel.size})` : ''}
-            </Button>
-            <Button variant="ghost" onClick={() => file('csv')} disabled={!ready.length}>
-              CSV
-            </Button>
-          </div>
+          {canExport && (
+            <div className="row-wrap">
+              <Button variant="secondary" onClick={() => file('xlsx')} disabled={!ready.length}>
+                Tải Excel chuyển khoản{sel.size ? ` (${sel.size})` : ''}
+              </Button>
+              <Button variant="ghost" onClick={() => file('csv')} disabled={!ready.length}>
+                CSV
+              </Button>
+            </div>
+          )}
         </div>
         {ready.length ? (
           <>
@@ -77,7 +83,7 @@ export default function AccountingPage() {
                 Đã chuyển khoản {picked.length || ''} CTV · {money(sum)}
               </Button>
             </div>
-            <p className="muted">Mẹo: tải Excel, chuyển khoản hàng loạt trên ngân hàng, rồi chọn đúng các CTV đó và bấm xác nhận. Muốn trả từng người: bấm Thanh toán ở cuối dòng.</p>
+            {canExport && <p className="muted">Mẹo: tải Excel, chuyển khoản hàng loạt trên ngân hàng, rồi chọn đúng các CTV đó và bấm xác nhận. Muốn trả từng người: bấm Thanh toán ở cuối dòng.</p>}
           </>
         ) : (
           <Empty title="Chưa có CTV nào đủ điều kiện" text="Khi admin duyệt đủ hồ sơ cho 1 CTV, người đó sẽ hiện ở đây." />

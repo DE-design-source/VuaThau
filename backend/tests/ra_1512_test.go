@@ -213,7 +213,7 @@ func TestOwedAdjustmentOnly(t *testing.T) {
 	path := fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID)
 	expectStatus(t, e.do(t, http.MethodPost, path, kt.AccessToken, raPayBody(raGetPayout(t, e, kt.AccessToken, ctv.User.ID), nil)),
 		http.StatusCreated)
-	expectStatus(t, e.do(t, http.MethodPost, fmt.Sprintf("/api/v1/ctvs/%d/adjustments", ctv.User.ID), kt.AccessToken,
+	expectStatus(t, e.do(t, http.MethodPost, fmt.Sprintf("/api/v1/ctvs/%d/adjustments", ctv.User.ID), admin.AccessToken,
 		map[string]any{"amount": 200000, "reason": "thưởng tháng"}), http.StatusCreated)
 
 	var acc struct {

@@ -20,6 +20,8 @@ type LogRepository interface {
 	FlowBy(ctx context.Context, keySQL string, actions []FlowAction, from, to time.Time) ([]FlowCount, error)
 	// FlowByCTV: như Flow nhưng chia theo CTV chủ hồ sơ (không phải người bấm duyệt).
 	FlowByCTV(ctx context.Context, actions []FlowAction, from, to time.Time) ([]FlowCTVCount, error)
+	// Activity: nhật ký thao tác của nhân viên (vai trò trong roles) trong [from, to), mới nhất trước; userID > 0: chỉ người đó.
+	Activity(ctx context.Context, roles []string, userID int64, from, to time.Time, limit int) ([]model.Log, error)
 }
 
 // FlowAction: dòng nhật ký có Action (và ghi chú bắt đầu bằng NotePrefix, nếu có) được đếm vào nhóm Bucket.
@@ -98,6 +100,26 @@ func (r *logRepository) ForHouse(ctx context.Context, houseID int64, batchID *in
 		return r.list(ctx, `l.house_id = $1 OR (l.batch_id = $2 AND l.house_id IS NULL)`, houseID, *batchID)
 	}
 	return r.list(ctx, `l.house_id = $1`, houseID)
+}
+
+func (r *logRepository) Activity(ctx context.Context, roles []string, userID int64, from, to time.Time, limit int) ([]model.Log, error) {
+	rows, err := r.db.Query(ctx, `SELECT l.id, l.house_id, l.batch_id, l.user_id, COALESCE(u.name, ''), l.action, l.note, l.at
+		FROM house_logs l JOIN users u ON u.id = l.user_id
+		WHERE u.role = ANY($1) AND ($2 = 0 OR l.user_id = $2) AND l.at >= $3 AND l.at < $4
+		ORDER BY l.at DESC, l.id DESC LIMIT $5`, roles, userID, from, to, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.Log{}
+	for rows.Next() {
+		var l model.Log
+		if err := rows.Scan(&l.ID, &l.HouseID, &l.BatchID, &l.UserID, &l.UserName, &l.Action, &l.Note, &l.At); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
 }
 
 func (r *logRepository) ForBatch(ctx context.Context, batchID int64) ([]model.Log, error) {

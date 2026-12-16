@@ -1,7 +1,7 @@
 // Danh sách cộng tác viên (/ctvs): tìm theo tên, SĐT, email, ghi chú; lọc theo khu vực, chức năng, tài khoản ngân hàng, ngày đăng ký.
 // Cột: SĐT (CTV Messenger chưa có SĐT: "Chưa có SĐT" + thẻ Messenger), khu vực (admin chọn / sửa nhanh tại bảng, không thì
 // tỉnh chụp nhiều nhất, không thì đoán theo địa chỉ), chức năng, số tài khoản (chỉ 4 số cuối), số hồ sơ, tiền, ghi chú.
-// Admin: tạo tài khoản CTV (đăng nhập app bằng SĐT + mật khẩu admin đặt).
+// Admin, người kiểm duyệt: tạo tài khoản CTV (đăng nhập app bằng SĐT + mật khẩu admin đặt).
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -216,6 +216,9 @@ export default function CtvListPage() {
   const { data: d, err, busy, reload } = usePage(() => ctvApi.list(cur), [cur.q, cur.region, cur.kind, cur.bank, cur.status, cur.from, cur.to, cur.page])
   const [dr, setDr, dirty] = useDraft({ q: cur.q, region: cur.region, kind: cur.kind, bank: cur.bank, status: cur.status, from: cur.from, to: cur.to })
   const { role } = useAuth()
+  // tạo CTV, sửa khu vực: admin + người kiểm duyệt; sale chỉ xem liên hệ, không thấy tiền (phân quyền v0.5)
+  const admin = role === 'admin' || role === 'kiemduyet'
+  const sale = role === 'sale'
   const cfg = useCfg()
   const [adding, setAdding] = useState(false)
   const [act, actBusy] = useAct(reload)
@@ -256,7 +259,7 @@ export default function CtvListPage() {
         title="Cộng tác viên"
         sub={`${d.found} người${filtered ? ' theo bộ lọc' : facets.deleted ? ` (${d.found - facets.deleted} đang dùng + ${facets.deleted} đã xoá tài khoản)` : ''}. CTV tự đăng ký trên app, hoặc admin tạo tài khoản ở đây.`}
       >
-        {role === 'admin' && !adding && (
+        {admin && !adding && (
           <Button onClick={() => setAdding(true)}>
             <Icon name="plus" size={16} /> Tạo tài khoản CTV
           </Button>
@@ -299,8 +302,8 @@ export default function CtvListPage() {
                   <th className="num">Hồ sơ</th>
                   <th className="num">Chờ duyệt</th>
                   <th className="num">Đã duyệt</th>
-                  <th className="num">Đã trả</th>
-                  <th className="num">Còn nợ</th>
+                  {!sale && <th className="num">Đã trả</th>}
+                  {!sale && <th className="num">Còn nợ</th>}
                   <th>Nộp gần nhất</th>
                   <th>Ghi chú</th>
                 </tr>
@@ -330,7 +333,7 @@ export default function CtvListPage() {
                       </td>
                       <td className="nowrap">{vnDate(r.created_at) || '—'}</td>
                       <td className="nowrap">
-                        <RegionCell r={r} provName={provName} provOpts={provOpts} admin={role === 'admin'} act={act} busy={actBusy} />
+                        <RegionCell r={r} provName={provName} provOpts={provOpts} admin={admin} act={act} busy={actBusy} />
                       </td>
                       <td className="nowrap">{r.kind || '—'}</td>
                       <td className="nowrap" title={r.bank ? 'Số tài khoản đầy đủ: mở trang CTV' : undefined}>
@@ -347,8 +350,8 @@ export default function CtvListPage() {
                       <td className="num">{r.houses}</td>
                       <td className="num">{r.waiting}</td>
                       <td className="num">{r.approved}</td>
-                      <td className="num">{money(r.paid)}</td>
-                      <td className="num">{money(r.owed)}</td>
+                      {!sale && <td className="num">{money(r.paid)}</td>}
+                      {!sale && <td className="num">{money(r.owed)}</td>}
                       <td className="muted nowrap">{vnDate(r.last_at) || '—'}</td>
                       <td className="ctv-note" title={r.note || ''}>
                         {r.note || <span className="muted">—</span>}

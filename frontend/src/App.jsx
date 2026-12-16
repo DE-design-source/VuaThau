@@ -15,6 +15,7 @@ import CtvListPage from '@/pages/CtvListPage'
 import CtvPage from '@/pages/CtvPage'
 import StaffPage from '@/pages/StaffPage'
 import FeedbackPage from '@/pages/FeedbackPage'
+import ActivityPage from '@/pages/ActivityPage'
 import SettingsPage from '@/pages/SettingsPage'
 import AccountingPage from '@/pages/AccountingPage'
 import PayPage from '@/pages/PayPage'
@@ -77,7 +78,7 @@ function Index() {
 /** Bản đồ công khai: người đã đăng nhập về bản đồ theo vai trò (đủ thông tin hơn). */
 function PublicMap() {
   const { isAuthenticated, user } = useAuth()
-  if (isAuthenticated && user) return <Navigate to={user.role === 'sale' ? '/sale/map' : STAFF.includes(user.role) ? '/map' : '/me'} replace />
+  if (isAuthenticated && user) return <Navigate to={MAP_HOME[user.role] || '/me'} replace />
   if (!isAuthenticated && phoneGoesToApp()) return <ToApp />
   return (
     <Suspense fallback={<PageState err="" />}>
@@ -86,11 +87,25 @@ function PublicMap() {
   )
 }
 
-const STAFF = ['admin', 'ketoan']
-// Trang sale: không có CTV, không có tiền. Admin vào được để xem sale thấy gì.
+// Phân quyền v0.5 (khớp máy chủ). kiemduyet = Người kiểm duyệt: duyệt hồ sơ, sửa giá, lập phiếu chi, quản lý CTV.
+const ADMIN = ['admin']
+// Duyệt công trình, Bản đồ đầy đủ, Cấu hình
+const REVIEW = ['admin', 'kiemduyet']
+// Lập phiếu chi / thanh toán CTV
+const PAY = ['ketoan', 'kiemduyet']
+// Phiếu chi, Đối chiếu Messenger
+const MONEY = ['admin', 'ketoan', 'kiemduyet']
+// Công trình: thẩm định viên xem để chấm điểm (không duyệt, không sửa); kế toán không thấy thông tin nhà thầu
+const HOUSES = [...MONEY, 'thamdinh']
+// Cộng tác viên: sale chỉ xem liên hệ (máy chủ bỏ tiền, hồ sơ)
+const CTVS = [...MONEY, 'sale']
+// Nhà thầu (Google Sheet + app): thẩm định viên chỉ xem
+const CONTRACTORS = [...REVIEW, 'thamdinh']
+// Trang sale: không có tiền. Admin vào được để xem sale thấy gì; thẩm định viên xem bản đồ, dự án.
 const SALE = ['sale', 'admin']
-// Công trình: thẩm định viên xem để chấm điểm (không duyệt, không sửa)
-const HOUSES = [...STAFF, 'thamdinh']
+const SALE_MAP = [...SALE, 'thamdinh']
+// /ban-do khi đã đăng nhập: về bản đồ đủ thông tin theo vai trò
+const MAP_HOME = { admin: '/map', kiemduyet: '/map', sale: '/sale/map', thamdinh: '/sale/map' }
 
 export default function App() {
   const { token, user, fetchMe } = useAuth()
@@ -106,7 +121,7 @@ export default function App() {
     if (noTodo) dispatch(refreshTodo())
   }, [noTodo, dispatch])
 
-  const g = (el, roles = STAFF) => <Guard roles={roles}>{el}</Guard>
+  const g = (el, roles) => <Guard roles={roles}>{el}</Guard>
 
   // Thông báo nổi gắn 1 lần ở gốc: mọi trang (quản lý, đăng nhập, công khai /ban-do /quy-hoach /nt /bc) đều thấy, đổi trang không mất
   return (
@@ -121,31 +136,32 @@ export default function App() {
           <Route path="ban-do" element={<PublicMap />} />
           <Route path="ban-do/:id" element={<Suspense fallback={<PageState err="" />}><PublicProjectPage /></Suspense>} />
           <Route path="login" element={<LoginPage />} />
-          <Route path="queue" element={g(<QueuePage />, ['admin'])} />
+          <Route path="queue" element={g(<QueuePage />, REVIEW)} />
           <Route path="houses/:id" element={g(<HousePage />, HOUSES)} />
           <Route path="houses" element={g(<OverviewPage />, HOUSES)} />
-          <Route path="ctvs" element={g(<CtvListPage />)} />
-          <Route path="ctvs/:id" element={g(<CtvPage />)} />
-          <Route path="contractors" element={g(<Suspense fallback={<PageState err="" />}><ContractorListPage /></Suspense>)} />
-          <Route path="contractors/:key" element={g(<Suspense fallback={<PageState err="" />}><ContractorPage /></Suspense>)} />
-          <Route path="map" element={g(<Suspense fallback={<PageState err="" />}><MapPage /></Suspense>)} />
+          <Route path="ctvs" element={g(<CtvListPage />, CTVS)} />
+          <Route path="ctvs/:id" element={g(<CtvPage />, CTVS)} />
+          <Route path="contractors" element={g(<Suspense fallback={<PageState err="" />}><ContractorListPage /></Suspense>, CONTRACTORS)} />
+          <Route path="contractors/:key" element={g(<Suspense fallback={<PageState err="" />}><ContractorPage /></Suspense>, CONTRACTORS)} />
+          <Route path="map" element={g(<Suspense fallback={<PageState err="" />}><MapPage /></Suspense>, REVIEW)} />
           <Route path="quy-hoach" element={<Suspense fallback={<PageState err="" />}><PlanPage /></Suspense>} />
-          <Route path="sale/map" element={g(<Suspense fallback={<PageState err="" />}><SaleMapPage /></Suspense>, SALE)} />
+          <Route path="sale/map" element={g(<Suspense fallback={<PageState err="" />}><SaleMapPage /></Suspense>, SALE_MAP)} />
           <Route path="sale/projects" element={g(<SaleProjectsPage />, SALE)} />
-          <Route path="sale/projects/:id" element={g(<SaleProjectPage />, SALE)} />
+          <Route path="sale/projects/:id" element={g(<SaleProjectPage />, SALE_MAP)} />
           <Route path="sale/contractors" element={g(<ContractorsPage />, SALE)} />
-          <Route path="staff" element={g(<StaffPage />, ['admin'])} />
+          <Route path="staff" element={g(<StaffPage />, ADMIN)} />
+          <Route path="nhat-ky" element={g(<ActivityPage />, ADMIN)} />
           <Route path="tham-dinh-vien" element={g(<StaffPage key="thamdinh" appraisers />, ['admin'])} />
           <Route path="danh-gia" element={g(<FeedbackPage />, ['admin'])} />
-          <Route path="nha-thau-app" element={g(<Suspense fallback={<PageState err="" />}><NtPage /></Suspense>, ['admin'])} />
-          <Route path="settings" element={g(<SettingsPage />, ['admin'])} />
-          <Route path="accounting" element={g(<AccountingPage />, ['ketoan'])} />
-          <Route path="payouts/:ctvId" element={g(<PayPage />, ['ketoan'])} />
-          <Route path="batches" element={g(<PaymentsPage />)} />
-          <Route path="doi-chieu-messenger" element={g(<Suspense fallback={<PageState err="" />}><MessengerPaidPage /></Suspense>)} />
-          <Route path="batches/:id" element={g(<BatchPage />)} />
-          <Route path="reports" element={g(<ReportPage />)} />
-          <Route path="me" element={g(<AccountPage />, [...STAFF, 'sale', 'thamdinh'])} />
+          <Route path="nha-thau-app" element={g(<Suspense fallback={<PageState err="" />}><NtPage /></Suspense>, SALE)} />
+          <Route path="settings" element={g(<SettingsPage />, REVIEW)} />
+          <Route path="accounting" element={g(<AccountingPage />, PAY)} />
+          <Route path="payouts/:ctvId" element={g(<PayPage />, PAY)} />
+          <Route path="batches" element={g(<PaymentsPage />, MONEY)} />
+          <Route path="doi-chieu-messenger" element={g(<Suspense fallback={<PageState err="" />}><MessengerPaidPage /></Suspense>, MONEY)} />
+          <Route path="batches/:id" element={g(<BatchPage />, MONEY)} />
+          <Route path="reports" element={g(<ReportPage />, ['admin', 'ketoan'])} />
+          <Route path="me" element={g(<AccountPage />, [...HOUSES, 'sale'])} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

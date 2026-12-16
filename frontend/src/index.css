@@ -1386,6 +1386,14 @@ details summary {
   gap: 12px;
 }
 
+/* logo giữa khung trái trang đăng nhập (không còn chữ giới thiệu) */
+.login-brand-center {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  justify-content: center;
+}
+
 .login-brand span {
   display: grid;
   line-height: 1.1;
@@ -3420,6 +3428,21 @@ a {
 }
 .td-stars button[aria-pressed='true'] svg {
   fill: var(--amber);
+}
+/* Kết quả thẩm định chỉ xem (admin, sale) */
+.td-ro {
+  align-items: center;
+  gap: 2px;
+}
+.td-ro > span {
+  display: flex;
+}
+.td-ro > .on svg {
+  fill: var(--amber);
+}
+.td-ro small {
+  min-width: 26px;
+  text-align: right;
 }
 .td-foot {
   padding: 14px 20px 20px;

@@ -1,8 +1,8 @@
-// Bản đồ công trình (/map, admin + kế toán), kiểu Airbnb: ô tìm có gợi ý, tab Công trình | Cộng tác viên | Khách hàng,
+// Bản đồ công trình (/map, admin + người kiểm duyệt), kiểu Airbnb: ô tìm có gợi ý, tab Công trình | Cộng tác viên | Khách hàng,
 // lưới thẻ công trình có ảnh bên trái, bản đồ gom cụm ghim bên phải. Bộ lọc (tỉnh, phường, giai đoạn, loại, nhà thầu, ngày,
 // trạng thái...) lọc ngay trên máy, nằm trên URL (components/explore/Explorer). Máy chủ chỉ lọc khi xem riêng 1 CTV /
-// 1 nhà thầu (?ctv=, ?contractor=). Nút "Cập nhật theo thời gian thực" cạnh tab (góp ý slide 88). Cuối danh sách: số liệu.
-import { useEffect, useRef, useState } from 'react'
+// 1 nhà thầu (?ctv=, ?contractor=). Cuối danh sách: số liệu.
+// Bỏ nút "Cập nhật theo thời gian thực" (góp ý 16/12/2026: không cần thiết).
 import { useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useCfg from '@/hooks/useCfg'
@@ -14,41 +14,16 @@ import { Kpi, PageState, Pill } from '@/components/ui'
 import useAuth from '@/hooks/useAuth'
 import { displayCompanyName, isStale, vnDate } from '@/utils/format'
 
-const LIVE_MS = 15000 // thời gian thực: tự tải lại mỗi 15 giây
-
 export default function MapPage() {
   const [sp, setSp] = useSearchParams()
   const cur = {
     ctv: sp.get('ctv') || '',
     contractor: sp.get('contractor') || '', // khoá nhà thầu (nút "Xem bản đồ" ở trang Nhà thầu)
   }
-  const curKey = JSON.stringify(cur)
-  const { data: d, err, busy, stale: oldData, reload } = usePage(() => mapApi.get(cur), [cur.ctv, cur.contractor])
+  const { data: d, err, busy, reload } = usePage(() => mapApi.get(cur), [cur.ctv, cur.contractor])
   const dz = usePage(() => dezonApi.projects({}), []) // lỗi: bỏ qua, chỉ thiếu lớp Dezon
   const cfg = useCfg()
   const { role } = useAuth()
-  // Cập nhật theo thời gian thực: tự tải lại mỗi LIVE_MS, đánh dấu công trình mới xuất hiện
-  const [live, setLive] = useState(false)
-  const [liveAt, setLiveAt] = useState(null)
-  const [fresh, setFresh] = useState(() => new Set())
-  const known = useRef(null) // { key: bộ lọc, ids }: chỉ so với lần tải trước của CÙNG bộ lọc
-  useEffect(() => {
-    if (!live) return
-    const t = setInterval(() => !document.hidden && reload(), LIVE_MS)
-    return () => clearInterval(t)
-  }, [live, reload])
-  useEffect(() => {
-    if (!d || oldData) return
-    const ids = new Set((d.points || []).map((p) => p.id))
-    const old = known.current?.key === curKey ? known.current.ids : null
-    if (!old) setFresh((s) => (s.size ? new Set() : s)) // đổi bộ lọc: công trình của bộ lọc mới không phải "mới xuất hiện"
-    else if (live) {
-      const added = [...ids].filter((id) => !old.has(id))
-      if (added.length) setFresh((s) => new Set([...s, ...added]))
-    }
-    if (live) setLiveAt(new Date())
-    known.current = { key: curKey, ids }
-  }, [d, live, oldData, curKey])
   // chỉ đổi khoá của trang, giữ nguyên bộ lọc của Explorer trên URL
   const set = (patch) =>
     setSp(() => {
@@ -56,15 +31,6 @@ export default function MapPage() {
       for (const [k, v] of Object.entries(patch)) v ? n.set(k, v) : n.delete(k)
       return n
     })
-  const toggleLive = () => {
-    if (live) {
-      setLive(false)
-      setFresh(new Set())
-      return
-    }
-    setLive(true)
-    setLiveAt(new Date())
-  }
   if (!d) return <PageState err={err} retry={reload} />
   const points = d.points || []
   const noPos = d.no_pos || []
@@ -85,27 +51,6 @@ export default function MapPage() {
     },
   ].filter(Boolean)
 
-  // nút thời gian thực cạnh tab (trước nằm trong Bộ lọc khác, góp ý slide 88)
-  const head = (
-    <div className="ex-live">
-      <button type="button" className={`btn btn-live ${live ? 'on' : ''}`} onClick={toggleLive} aria-pressed={live} title={`Tự tải lại mỗi ${LIVE_MS / 1000} giây; công trình mới có nhãn đỏ`}>
-        {live ? (
-          <span className="live">
-            <i /> Đang cập nhật · tắt
-          </span>
-        ) : (
-          'Cập nhật theo thời gian thực'
-        )}
-      </button>
-      {live && (
-        <small className="muted">
-          {liveAt ? liveAt.toLocaleTimeString('vi-VN') : ''}
-          {fresh.size > 0 && <b className="text-bad"> · {fresh.size} mới</b>}
-        </small>
-      )}
-    </div>
-  )
-
   return (
     <Explorer
       points={points}
@@ -114,10 +59,8 @@ export default function MapPage() {
       provinces={provinces}
       staleDays={days}
       busy={busy}
-      fresh={fresh}
       dezon={dz.data?.rows}
       fitKey={`${cur.ctv}|${cur.contractor}`}
-      head={head}
       role={role}
       statuses={statuses}
       ctvPins={d.ctv_pins || []}
@@ -127,7 +70,7 @@ export default function MapPage() {
         `<div class="site-pop-actions"><a href="/houses/${p.id}" data-to="/houses/${p.id}">Mở hồ sơ</a>` +
         `${gmapBtn(siteGmap(p))}</div>`
       }
-      card={(p) => cardProps(p, { to: `/houses/${p.id}`, prov: name[p.province], staleDays: days, fresh })}
+      card={(p) => cardProps(p, { to: `/houses/${p.id}`, prov: name[p.province], staleDays: days })}
       footer={({ sites, dezon, total }) => {
         // Mọi số dưới đây đếm từ đúng danh sách đang hiện (tab Công trình, sau ô tìm + ô lọc), góp ý 01/12/2026:
         // trước đây ô số liệu lấy số toàn hệ thống / số hồ sơ nên lệch với tab và không đổi khi tìm.

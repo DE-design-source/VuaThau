@@ -70,7 +70,7 @@ export const bankParts = (s = '') => {
   return p.length === 3 ? { name: p[0], no: p[1], owner: p[2] } : { name: s || '', no: '', owner: '' }
 }
 
-export const ROLE_LABEL = { ctv: 'Cộng tác viên', admin: 'Admin', ketoan: 'Kế toán', sale: 'Sale', thamdinh: 'Thẩm định viên' }
+export const ROLE_LABEL = { ctv: 'Cộng tác viên', admin: 'Admin', ketoan: 'Kế toán', sale: 'Sale', thamdinh: 'Thẩm định viên', kiemduyet: 'Người kiểm duyệt' }
 
 // Lý do mẫu khi trả lại / từ chối: dùng khi chưa tải được GET /config (config.reasons)
 export const REASONS = {

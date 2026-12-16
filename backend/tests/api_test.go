@@ -833,7 +833,10 @@ func TestNghiemThuFlow(t *testing.T) {
 		model.Settings{PriceMin: 35000, PriceMore: 50000, MinPhotos: 5, PayMin: 1}), http.StatusOK)
 
 	// Thưởng 10.000đ, rồi trả
+	// thưởng / trừ: admin, người kiểm duyệt (phân quyền v0.5: kế toán không)
 	expectStatus(t, e.do(t, http.MethodPost, fmt.Sprintf("/api/v1/ctvs/%d/adjustments", ctv.User.ID), kt.AccessToken,
+		map[string]any{"amount": 10000, "reason": "Thưởng tháng"}), http.StatusForbidden)
+	expectStatus(t, e.do(t, http.MethodPost, fmt.Sprintf("/api/v1/ctvs/%d/adjustments", ctv.User.ID), admin.AccessToken,
 		map[string]any{"amount": 10000, "reason": "Thưởng tháng"}), http.StatusCreated)
 	r = e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID), kt.AccessToken, nil)
 	var po service.PayoutPage

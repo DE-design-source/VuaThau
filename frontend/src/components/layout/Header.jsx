@@ -65,7 +65,7 @@ export default function Header() {
                     <NavLink key={l.to} to={l.to} className="side-link">
                       <Icon name={l.icon} />
                       <span>{l.label}</span>
-                      {l.badge && todo > 0 && <em className="side-count">{todo}</em>}
+                      {(l.badge === true || l.badge?.includes?.(role)) && todo > 0 && <em className="side-count">{todo}</em>}
                     </NavLink>
                   ),
                 )}
@@ -115,7 +115,7 @@ export default function Header() {
             <i /> Đang hoạt động
           </span>
         )}
-        {['admin', 'ketoan', 'sale'].includes(role) && (
+        {['admin', 'ketoan', 'sale', 'kiemduyet'].includes(role) && (
           <label className={`pii-switch ${privacyOn() ? 'on' : ''}`} title="Ẩn tên, SĐT, ngân hàng của cộng tác viên và nhà thầu (khi chiếu màn hình, cho khách xem)">
             <input type="checkbox" role="switch" checked={privacyOn()} onChange={(e) => setPrivacy(e.target.checked)} />
             <span className="pii-track" aria-hidden="true">

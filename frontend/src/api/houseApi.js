@@ -21,7 +21,7 @@ const houseApi = {
    *  đè bằng chữ đã che ("Ẩn thông tin") hay giá trị cũ trên màn hình (admin khác / AI vừa sửa). */
   updateInfo: (id, changes) => axiosClient.put(`/houses/${id}/info`, changes),
 
-  /** Admin + kế toán: sửa tiền hồ sơ đã duyệt -> { message } */
+  /** Admin + người kiểm duyệt: sửa tiền hồ sơ đã duyệt -> { message } */
   setAmount: (id, { amount, reason }) => axiosClient.put(`/houses/${id}/amount`, { amount, reason }),
 
   /** Admin: loại chụp ngoai | trong_ngoai (tiền tính lại) -> { message } */
@@ -46,6 +46,9 @@ const houseApi = {
   appraisal: (id) => axiosClient.get(`/houses/${id}/appraisal`),
   /** Thẩm định viên lưu phiếu: scores { key: 0..4 } (0: bỏ chấm) -> { message, appraisal } */
   saveAppraisal: (id, { scores, note }) => axiosClient.put(`/houses/${id}/appraisal`, { scores, note }),
+  /** Admin, sale xem mọi phiếu thẩm định (chỉ đọc) -> { criteria: [{ key, label }], max_stars, rows: [{ house_id, scores, note,
+   *  updated_at, by }], total (tổng sao trung bình, 0 nếu chưa có), max_total } */
+  appraisals: (id) => axiosClient.get(`/houses/${id}/appraisals`),
 
   /** Ảnh JPEG (Blob); original: ảnh gốc. */
   photo: (pid, { original = false } = {}) => getBlob(`/photos/${pid}`, original ? { original: 1 } : undefined),

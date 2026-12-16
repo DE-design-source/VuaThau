@@ -119,8 +119,9 @@ export function cusTip(k) {
   )
 }
 
-/** Thẻ của 1 cộng tác viên trên bản đồ (lớp Cộng tác viên, admin / kế toán). */
-export function ctvTip(c) {
+/** Thẻ của 1 cộng tác viên trên bản đồ (lớp Cộng tác viên: admin, người kiểm duyệt, sale).
+ *  mapTo: trang bản đồ để xem công trình của CTV (sale: /sale/map). */
+export function ctvTip(c, mapTo = '/map') {
   const type = c.type === 'sales' ? 'CTV kinh doanh' : 'CTV cập nhật'
   const st = c.status === 'active' ? 'Tích cực' : 'Đã đăng ký'
   const tel = (c.phone || '').replace(/[^\d+]/g, '')
@@ -133,7 +134,7 @@ export function ctvTip(c) {
     `<div class="site-tip-row"><span>Đã gửi</span>${c.count} công trình${c.last ? ` · lần cuối ${esc(vnDate(c.last))}` : ''}</div>` +
     `</div></div>` +
     `<div class="site-pop-actions"><a href="/ctvs/${c.id}" data-to="/ctvs/${c.id}">Hồ sơ CTV</a>` +
-    (c.count ? `<a href="/map?ctv=${c.id}" data-to="/map?ctv=${c.id}">Công trình của CTV</a>` : '') +
+    (c.count ? `<a href="${mapTo}?ctv=${c.id}" data-to="${mapTo}?ctv=${c.id}">Công trình của CTV</a>` : '') +
     gmapBtn(ctvGmap(c)) +
     `</div>`
   )

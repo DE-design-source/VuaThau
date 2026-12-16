@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
+import useAuth from '@/hooks/useAuth'
 import accountingApi from '@/api/accountingApi'
 import { Button, HouseTable, PageHead, PageState } from '@/components/ui'
 import { copyText, money } from '@/utils/format'
@@ -16,6 +17,7 @@ export default function PayPage() {
   const { data: d, err, reload } = usePage(() => accountingApi.payout(id), [id])
   const [act, busy] = useAct(reload)
   const cfg = useCfg()
+  const { role } = useAuth()
   const [ref, setRef] = useState('')
   const [reason, setReason] = useState('')
   if (!d) return <PageState err={err} retry={reload} />
@@ -95,7 +97,8 @@ export default function PayPage() {
           </Button>
           {!payable && <p className="muted">Chưa trả được: cần có hồ sơ hoặc thưởng/trừ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
         </div>
-        <AdjustBox ctvId={ctv.id} adjs={adjs} act={act} busy={busy} />
+        {/* thêm / xoá thưởng, trừ: người kiểm duyệt (kế toán chỉ xem, phân quyền v0.5) */}
+        <AdjustBox ctvId={ctv.id} adjs={adjs} act={act} busy={busy} editable={role === 'kiemduyet'} />
       </div>
 
       <div className="card stack">

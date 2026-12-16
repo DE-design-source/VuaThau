@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 
 	"vuathau/backend/internal/middleware"
 	"vuathau/backend/internal/model"
@@ -89,6 +90,17 @@ func (h *UserHandler) Staff(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"rows": rows})
 }
 
+// Activity handles GET /api/v1/admin/activity?user=&day=YYYY-MM-DD (admin): nhật ký thao tác của nhân viên trong ngày
+func (h *UserHandler) Activity(w http.ResponseWriter, r *http.Request) {
+	uid, _ := strconv.ParseInt(r.URL.Query().Get("user"), 10, 64)
+	rows, day, err := h.svc.Activity(r.Context(), uid, r.URL.Query().Get("day"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, map[string]any{"rows": rows, "day": day})
+}
+
 // AddStaff handles POST /api/v1/staff
 func (h *UserHandler) AddStaff(w http.ResponseWriter, r *http.Request) {
 	var in service.AddStaffInput
@@ -167,6 +179,7 @@ func (h *UserHandler) CTVs(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
+	service.SaleCTVRows(middleware.UserFromContext(r.Context()), rows)
 	facets, err := h.svc.CTVFacets(r.Context())
 	if err != nil {
 		writeServiceError(w, err)
@@ -263,5 +276,6 @@ func (h *UserHandler) CTV(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
+	service.SaleCTVDetail(middleware.UserFromContext(r.Context()), d)
 	ok(w, d)
 }

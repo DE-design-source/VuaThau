@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 
@@ -72,4 +73,45 @@ func (s *AppraisalService) Save(ctx context.Context, u *model.User, hid int64, i
 		return nil, "", err
 	}
 	return appraisalView(a), "Đã lưu thẩm định.", nil
+}
+
+// AppraisalSummary: điểm thẩm định của 1 hồ sơ cho admin, sale (phân quyền v0.5: sale xem điểm để giới thiệu nhà thầu
+// cho chủ nhà; kế toán, người kiểm duyệt, nhà thầu không xem). Total: tổng sao trung bình các phiếu (0 khi chưa có phiếu).
+type AppraisalSummary struct {
+	Criteria []model.Criterion   `json:"criteria"`
+	MaxStars int                 `json:"max_stars"`
+	Rows     []model.AppraisalBy `json:"rows"`
+	Total    float64             `json:"total"`
+	MaxTotal int                 `json:"max_total"`
+}
+
+func (s *AppraisalService) Summary(ctx context.Context, u *model.User, hid int64) (*AppraisalSummary, error) {
+	if u.Role != model.RoleAdmin && u.Role != model.RoleSale {
+		return nil, ErrForbidden
+	}
+	rows, err := s.repo.ForHouse(ctx, hid, u.Role == model.RoleSale)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, fail(ErrNotFound, "Không tìm thấy hồ sơ.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	res := &AppraisalSummary{Criteria: model.AppraisalCriteria, MaxStars: model.AppraisalMaxStars, Rows: rows,
+		MaxTotal: len(model.AppraisalCriteria) * model.AppraisalMaxStars}
+	n := 0
+	for _, a := range rows {
+		if len(a.Scores) == 0 {
+			continue
+		}
+		sum := 0
+		for _, v := range a.Scores {
+			sum += v
+		}
+		res.Total += float64(sum)
+		n++
+	}
+	if n > 0 {
+		res.Total = math.Round(res.Total/float64(n)*10) / 10
+	}
+	return res, nil
 }

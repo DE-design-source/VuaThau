@@ -44,3 +44,17 @@ func (h *AppraisalHandler) Save(w http.ResponseWriter, r *http.Request) {
 	}
 	ok(w, map[string]any{"message": m, "appraisal": res})
 }
+
+// Summary handles GET /api/v1/houses/{id}/appraisals (admin, sale): mọi phiếu thẩm định + điểm trung bình
+func (h *AppraisalHandler) Summary(w http.ResponseWriter, r *http.Request) {
+	id, valid := idOr400(w, r, "id")
+	if !valid {
+		return
+	}
+	res, err := h.svc.Summary(r.Context(), me(r), id)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, res)
+}
