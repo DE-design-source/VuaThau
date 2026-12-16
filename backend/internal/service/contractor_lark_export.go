@@ -121,8 +121,8 @@ func planNTExport(cols []lark.Field, have []lark.Record, rows []ContractorRow) n
 		}
 		seen[k] = true
 		want := map[string]any{}
-		fill(want, cName, r.Name)
-		fill(want, cContact, r.Contact)
+		fill(want, cName, sentenceName(r.Name)) // viết thường, hoa chữ đầu và tên riêng (góp ý 16/12/2026)
+		fill(want, cContact, sentenceName(r.Contact))
 		fill(want, cKind, r.Kind)
 		fill(want, cPhone, r.Phone)
 		fill(want, cRole, r.Role)

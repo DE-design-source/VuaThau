@@ -79,7 +79,7 @@ func TestPhanQuyenRoutes(t *testing.T) {
 		// thẩm định viên: nhà thầu (xem), bản đồ sale; không CTV
 		{"td", td, "/api/v1/contractors", http.StatusOK},
 		{"td", td, "/api/v1/sale/map", http.StatusOK},
-		{"td", td, "/api/v1/ctvs", http.StatusForbidden},
+		{"td", td, "/api/v1/ctvs", http.StatusOK}, // slide 16/12/2026: thẩm định viên xem CTV như sale
 		{"td", td, "/api/v1/map", http.StatusForbidden},
 		// admin xem điểm thẩm định, nhật ký thao tác
 		{"admin", admin, fmt.Sprintf("/api/v1/houses/%d/appraisals", hid), http.StatusOK},

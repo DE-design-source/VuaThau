@@ -99,7 +99,7 @@ func ntReportCardJSON(st ntReportStats, page string, test bool) map[string]any {
 	if len(st.Newest) > 0 {
 		lines := []string{fmt.Sprintf("**%d nhà thầu mới nhất**", len(st.Newest))}
 		for i, r := range st.Newest {
-			line := fmt.Sprintf("%d. **%s**", i+1, mdText(r.Name))
+			line := fmt.Sprintf("%d. **%s**", i+1, mdText(sentenceName(r.Name)))
 			if a := mdText(r.Areas); a != "" {
 				line += " · " + a
 			}
