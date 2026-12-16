@@ -201,9 +201,9 @@ func nextNTExport(now time.Time) time.Time {
 }
 
 // RunLarkExport: chạy nền tới khi ctx huỷ: ghi 1 lần sau khi khởi động (bảng có dữ liệu ngay sau mỗi lần cập nhật máy chủ),
-// rồi mỗi ngày lúc ntExportHour giờ. Lỗi (app chưa có quyền sửa Base...) chỉ ghi log, ngày sau thử lại.
+// rồi mỗi ngày lúc ntExportHour giờ. Lỗi chỉ ghi log: thử lại sau 30 phút (tối đa 3 lần), rồi chờ ngày sau.
 func (s *ContractorService) RunLarkExport(ctx context.Context, to LarkNTExport) {
-	wait := 2 * time.Minute
+	wait, fails := 2*time.Minute, 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -211,11 +211,16 @@ func (s *ContractorService) RunLarkExport(ctx context.Context, to LarkNTExport) 
 		case <-time.After(wait):
 		}
 		a, u, err := s.ExportLark(ctx, to)
+		wait = time.Until(nextNTExport(time.Now()))
 		if err != nil {
 			log.Printf("ghi danh sách nhà thầu xuống Lark: %v (đã thêm %d, sửa %d)", err, a, u)
+			// lỗi mạng thoáng qua: 30 phút sau thử lại, tối đa 3 lần rồi chờ lần chạy hằng ngày
+			if fails++; fails <= 3 {
+				wait = min(wait, 30*time.Minute)
+			}
 		} else {
+			fails = 0
 			log.Printf("ghi danh sách nhà thầu xuống Lark: thêm %d, sửa %d", a, u)
 		}
-		wait = time.Until(nextNTExport(time.Now()))
 	}
 }

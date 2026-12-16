@@ -32,6 +32,7 @@ func usage() {
   ntctl import-legacy -db <nghiemthu.db> [-src <thư mục có anh/ và bienlai/>]
   ntctl reprice [-note "lý do"] <mã hồ sơ> ...     tính lại tiền hồ sơ chờ duyệt (ảnh đạt, loại chụp, video)
   ntctl attach -house <mã> [-note "lý do"] <sha256> ...   gắn lại ảnh có sẵn trong DATA_DIR/anh vào hồ sơ
+  ntctl nt-export                                 ghi danh sách nhà thầu xuống Lark Base ngay
   ntctl nt-report                                 gửi thử báo cáo nhà thầu mới vào nhóm Lark (LARK_NT_REPORT_WEBHOOK)`)
 	os.Exit(2)
 }
@@ -90,6 +91,8 @@ func main() {
 			usage()
 		}
 		attach(ctx, pool, env("DATA_DIR", "./data"), *house, *note, fs.Args())
+	case "nt-export":
+		ntExport(ctx, pool)
 	case "nt-report":
 		ntReport(ctx, pool)
 	case "import-legacy":
