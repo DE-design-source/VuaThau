@@ -23,7 +23,8 @@ type PhotoRepository interface {
 	// InsertDraft / DeleteDraft / InsertVideoDraft / DeleteVideoDraft: CTV thêm / xoá trên hồ sơ đang soạn,
 	// khoá dòng hồ sơ + kiểm trạng thái, số tối đa trong cùng giao dịch (draft.go)
 	InsertDraft(ctx context.Context, p *model.Photo, max int) error
-	DeleteDraft(ctx context.Context, id, houseID int64) (*model.Photo, error)
+	// DeleteDraft: minSent: hồ sơ đã gửi phải còn ít nhất bấy nhiêu ảnh (ErrTooFew)
+	DeleteDraft(ctx context.Context, id, houseID int64, minSent int) (*model.Photo, error)
 	InsertVideoDraft(ctx context.Context, v *model.Video, max int) error
 	DeleteVideoDraft(ctx context.Context, id, houseID int64) (*model.Video, error)
 	// HouseOfSHA: hồ sơ đã có ảnh trùng hệt (sha256), 0 nếu chưa có.

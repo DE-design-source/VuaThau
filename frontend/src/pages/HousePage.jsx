@@ -58,6 +58,8 @@ function House({ id, d, reload, order }) {
   const h = d.house
   const ps = d.photos || []
   const admin = role === 'admin'
+  // thẩm định viên: máy chủ không gửi tiền, tài khoản, SĐT CTV (appraiser_view.go), không hiện các ô này
+  const td = role === 'thamdinh'
   const issues = d.issues || []
   const fieldsTodo = (d.checklist || []).filter((c) => !c.ok && c.key !== 'anh')
   const bank = bankParts(h.ctv_bank)
@@ -184,17 +186,19 @@ function House({ id, d, reload, order }) {
           {/* tiền + chuyển khoản + tiến trình */}
           <div className="hp-card">
             <div className="hp-money">
-              <div className="hp-price">
-                <b>{money(rejected ? 0 : amount)}</b>
-                <span>tiền hồ sơ</span>
-                {rejected ? (
-                  <small className="muted">
-                    {amount > 0 && <s>{money(amount)}</s>} Hồ sơ từ chối không được tính tiền
-                  </small>
-                ) : (
-                  (d.videos || []).length > 0 && d.video_bonus > 0 && amount > 0 && <small className="muted">gồm thưởng video {money(d.video_bonus)}</small>
-                )}
-              </div>
+              {!td && (
+                <div className="hp-price">
+                  <b>{money(rejected ? 0 : amount)}</b>
+                  <span>tiền hồ sơ</span>
+                  {rejected ? (
+                    <small className="muted">
+                      {amount > 0 && <s>{money(amount)}</s>} Hồ sơ từ chối không được tính tiền
+                    </small>
+                  ) : (
+                    (d.videos || []).length > 0 && d.video_bonus > 0 && amount > 0 && <small className="muted">gồm thưởng video {money(d.video_bonus)}</small>
+                  )}
+                </div>
+              )}
               <div className="hp-box hp-box-2">
                 <div>
                   <span className="cap">Ảnh đạt</span>
@@ -208,26 +212,30 @@ function House({ id, d, reload, order }) {
                 </div>
               </div>
             </div>
-            <Scope h={h} payScope={d.pay_scope} editable={admin && ['cho_duyet', 'da_duyet'].includes(h.status)} act={act} busy={busy} id={id} />
-            <hr />
-            <div className="stack-sm">
-              <span className="cap">Chuyển khoản cho cộng tác viên</span>
-              <div className="hp-box hp-box-3">
-                <div>
-                  <span className="cap">Ngân hàng</span>
-                  <div>{bank.name || '—'}</div>
+            {!td && <Scope h={h} payScope={d.pay_scope} editable={admin && ['cho_duyet', 'da_duyet'].includes(h.status)} act={act} busy={busy} id={id} />}
+            {!td && (
+              <>
+                <hr />
+                <div className="stack-sm">
+                  <span className="cap">Chuyển khoản cho cộng tác viên</span>
+                  <div className="hp-box hp-box-3">
+                    <div>
+                      <span className="cap">Ngân hàng</span>
+                      <div>{bank.name || '—'}</div>
+                    </div>
+                    <div>
+                      <span className="cap">Chủ tài khoản</span>
+                      <div>{bank.owner || (h.ctv_bank ? '—' : <span className="muted">Chưa có tài khoản</span>)}</div>
+                    </div>
+                    <div>
+                      <span className="cap">Số điện thoại</span>
+                      <div>{h.ctv_phone || '—'}</div>
+                    </div>
+                  </div>
+                  {bank.no && bank.no.replace(/\D/g, '') !== (h.ctv_phone || '').replace(/\D/g, '') &&<small className="muted">Số tài khoản: {bank.no}</small>}
                 </div>
-                <div>
-                  <span className="cap">Chủ tài khoản</span>
-                  <div>{bank.owner || (h.ctv_bank ? '—' : <span className="muted">Chưa có tài khoản</span>)}</div>
-                </div>
-                <div>
-                  <span className="cap">Số điện thoại</span>
-                  <div>{h.ctv_phone || '—'}</div>
-                </div>
-              </div>
-              {bank.no && bank.no.replace(/\D/g, '') !== (h.ctv_phone || '').replace(/\D/g, '') &&<small className="muted">Số tài khoản: {bank.no}</small>}
-            </div>
+              </>
+            )}
             <hr />
             <div className="stack-sm">
               <span className="cap">Tiến trình duyệt</span>
@@ -273,7 +281,7 @@ function House({ id, d, reload, order }) {
         {/* ---------------- cột phải ---------------- */}
         <div className="hp-right">
           <div className="hp-actions">
-            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} />}
+            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} />}
             {admin && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
               <div className="hp-done">
                 <div>
@@ -712,13 +720,14 @@ function AIRead({ v, use }) {
   )
 }
 
-function Review({ id, act, busy, left, next, order, reasons }) {
+function Review({ id, act, busy, left, next, order, reasons, mediaSig }) {
   const [mode, setMode] = useState('') // '' | tra_lai | tu_choi
   const [reason, setReason] = useState('')
   // Duyệt xong sang hồ sơ chờ duyệt kế tiếp theo đúng thứ tự đang duyệt ở hàng chờ (next_id), hết thì về hàng chờ
   const to = (nid) => `/houses/${nid}${order === 'asc' ? '?order=asc' : ''}`
+  // media_sig: bộ ảnh / video đang xem; CTV (còn 1 giờ sửa) vừa thêm / xoá ảnh thì máy chủ báo tải lại, không duyệt bộ chưa xem
   const send = (action) =>
-    act(action, () => houseApi.review(id, { action, reason: action === 'duyet' ? '' : reason, order }), {
+    act(action, () => houseApi.review(id, { action, reason: action === 'duyet' ? '' : reason, order, media_sig: mediaSig }), {
       go: (data) => (data.next_id ? to(data.next_id) : '/queue'),
     })
   return (

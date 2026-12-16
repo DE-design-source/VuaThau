@@ -99,10 +99,19 @@ function cssVar(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 }
 
-// Ranh giới 34 tỉnh: tải 1 lần, dùng lại khi đổi trang
+// Ranh giới 34 tỉnh: tải được thì dùng lại khi đổi trang; lỗi mạng / máy chủ thì không nhớ, lần mở bản đồ sau tải lại
 let provincesGeo = null
 function loadProvinces() {
-  provincesGeo ??= fetch('/api/v1/geo/provinces').then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  if (!provincesGeo) {
+    const p = fetch('/api/v1/geo/provinces')
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((g) => {
+        if (!g && provincesGeo === p) provincesGeo = null
+        return g
+      })
+    provincesGeo = p
+  }
   return provincesGeo
 }
 

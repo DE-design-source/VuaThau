@@ -266,7 +266,7 @@ func New(d Deps) http.Handler {
 	// File tĩnh (web, app /app/) và ảnh: mở app / 1 danh sách tải vài chục file cùng lúc, không tính vào giới hạn tốc độ
 	// của API (khách chung 1 IP mạng di động dùng chung 1 xô; vượt là ảnh thành ô trống, app như "không tải được")
 	free := middleware.CORS(d.Config.CORSAllowedOrigins)(middleware.Slow(2 * time.Second)(hd))
-	hd = middleware.RateLimit(d.Config.RateLimitRPS, d.Config.RateLimitBurst)(hd)
+	hd = middleware.RateLimit(d.Config.RateLimitRPS, d.Config.RateLimitBurst, d.Config.JWTSecret)(hd)
 	hd = middleware.Slow(2 * time.Second)(hd) // ghi nhật ký yêu cầu chậm để đo chỗ nghẽn
 	hd = middleware.CORS(d.Config.CORSAllowedOrigins)(hd)
 	if d.Config.RateLimitRPS > 0 {

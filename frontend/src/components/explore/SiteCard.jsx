@@ -3,16 +3,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getBlob } from '@/api/axiosClient'
-import { nameCase } from '@/utils/format'
+import { displayCompanyName } from '@/utils/format'
 
-// Ảnh đã tải (id ảnh -> URL blob), dùng lại khi lọc / cuộn lại
+// Ảnh đã tải (id ảnh -> URL blob), dùng lại khi lọc / cuộn lại. Tải lỗi (mạng chập chờn): bỏ khỏi bộ nhớ, lần sau tải lại
 const cache = new Map()
 
 function CardImage({ id }) {
   const box = useRef(null)
   const [src, setSrc] = useState(() => (id && cache.get(id)?.url) || null)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
-    if (!id || src) return
+    if (!id || src || failed) return
     const node = box.current
     let dead = false
     const load = () => {
@@ -20,11 +21,18 @@ function CardImage({ id }) {
         const entry = { url: null }
         entry.p = getBlob(`/photos/${id}`, { size: 'thumb' }).then(
           (b) => (entry.url = URL.createObjectURL(b)),
-          () => null,
+          () => {
+            if (cache.get(id) === entry) cache.delete(id)
+            return null
+          },
         )
         cache.set(id, entry)
       }
-      cache.get(id).p.then((u) => !dead && u && setSrc(u))
+      cache.get(id).p.then((u) => {
+        if (dead) return
+        if (u) setSrc(u)
+        else setFailed(true)
+      })
     }
     const io = new IntersectionObserver(
       (es) => {
@@ -40,8 +48,34 @@ function CardImage({ id }) {
       dead = true
       io.disconnect()
     }
-  }, [id, src])
-  return <div ref={box} className="ex-img">{src ? <img src={src} alt="" /> : <div className="ex-img-ph">{id ? '' : 'Chưa có ảnh'}</div>}</div>
+  }, [id, src, failed])
+  const again = (e) => {
+    e.preventDefault() // nằm trong link của thẻ: không mở trang chi tiết
+    e.stopPropagation()
+    setFailed(false)
+  }
+  return (
+    <div ref={box} className="ex-img">
+      {src ? (
+        <img src={src} alt="" />
+      ) : (
+        <div className="ex-img-ph">
+          {!id ? (
+            'Chưa có ảnh'
+          ) : failed ? (
+            <span>
+              Chưa tải được ảnh.{' '}
+              <span role="button" tabIndex={0} className="linklike" onClick={again} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && again(e)}>
+                Thử lại
+              </span>
+            </span>
+          ) : (
+            ''
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -106,7 +140,7 @@ export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, st
             {dist && <b className="ex-dist"> · cách {dist}</b>}
           </div>
         )}
-        {contractor && <div className="ex-line ex-ct">{nameCase(contractor)}</div>}
+        {contractor && <div className="ex-line ex-ct">{displayCompanyName(contractor)}</div>}
       </Go>
       <div className="ex-foot">
         {source ? (

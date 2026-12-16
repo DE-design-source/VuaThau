@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import saleApi from '@/api/saleApi'
 import { BackLink, Button, Icon, PageHead, PageState, PhotoGrid } from '@/components/ui'
-import { copyGmap, gmapUrl, hsId, vnDate } from '@/utils/format'
+import { copyGmap, displayCompanyName, gmapUrl, hsId, vnDate } from '@/utils/format'
 
 function Fact({ label, children }) {
   return (
@@ -35,7 +35,7 @@ export default function SaleProjectPage() {
           <Fact label="Tỉnh, thành">{p.province_name}</Fact>
           <Fact label="Giai đoạn">{p.stage}</Fact>
           <Fact label="Số tầng">{p.floors != null ? String(p.floors) : ''}</Fact>
-          <Fact label="Nhà thầu">{p.contractor_name}</Fact>
+          <Fact label="Nhà thầu">{displayCompanyName(p.contractor_name)}</Fact>
           <Fact label="SĐT nhà thầu">
             {p.contractor_phone && (
               <a className="mono" href={`tel:${p.contractor_phone}`}>

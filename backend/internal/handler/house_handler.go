@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -297,6 +298,19 @@ type saveInput struct {
 	Submit bool `json:"submit"`
 }
 
+// UnmarshalJSON: HouseFields có UnmarshalJSON riêng (ghi ô nào được gửi) nên phải đọc submit tách ra, không thì
+// phương thức nhúng nuốt cả body và submit luôn false.
+func (in *saveInput) UnmarshalJSON(b []byte) error {
+	var s struct {
+		Submit bool `json:"submit"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	in.Submit = s.Submit
+	return json.Unmarshal(b, &in.HouseFields)
+}
+
 // Save handles PUT /api/v1/houses/{id}: CTV lưu nháp hoặc gửi duyệt.
 func (h *HouseHandler) Save(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")
@@ -539,11 +553,13 @@ func (h *HouseHandler) Review(w http.ResponseWriter, r *http.Request) {
 		Action string `json:"action"`
 		Reason string `json:"reason"`
 		Order  string `json:"order"` // "desc": hàng chờ mới nhất trước (web), next_id là hồ sơ cũ hơn kế tiếp; mặc định cũ -> mới (app cũ)
+		// MediaSig: dấu bộ ảnh / video admin đã xem (media_sig của GET /houses/{id}); không gửi: không so
+		MediaSig string `json:"media_sig"`
 	}
 	if !bodyOr400(w, r, &in) {
 		return
 	}
-	res, err := h.svc.Review(r.Context(), me(r), id, in.Action, in.Reason, in.Order == "desc")
+	res, err := h.svc.Review(r.Context(), me(r), id, in.Action, in.Reason, in.Order == "desc", in.MediaSig)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -688,7 +704,7 @@ func (h *HouseHandler) Split(w http.ResponseWriter, r *http.Request) {
 func (h *HouseHandler) Overview(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	ctv, _ := strconv.ParseInt(q.Get("ctv"), 10, 64)
-	res, err := h.svc.Overview(r.Context(), service.OverviewQuery{Status: q.Get("status"), Q: q.Get("q"), CTV: ctv,
+	res, err := h.svc.Overview(r.Context(), me(r), service.OverviewQuery{Status: q.Get("status"), Q: q.Get("q"), CTV: ctv,
 		From: q.Get("from"), To: q.Get("to"), Province: q.Get("province"), Page: queryInt(r, "page", 1)})
 	if err != nil {
 		writeServiceError(w, err)

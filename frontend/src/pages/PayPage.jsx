@@ -1,5 +1,6 @@
 // Thanh toán 1 CTV (/payouts/:ctvId): mọi hồ sơ đã duyệt + thưởng/trừ chưa trả, nội dung chuyển khoản, xác nhận đã trả.
 // CTV chưa đủ số hồ sơ tối thiểu: trả ngoại lệ, bắt buộc ghi lý do (lưu vào lịch sử phiếu chi).
+// CTV chỉ còn thưởng/trừ chưa trả (đã được trả hết hồ sơ) vẫn trả được: phiếu chỉ gồm thưởng/trừ.
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -20,14 +21,14 @@ export default function PayPage() {
   if (!d) return <PageState err={err} retry={reload} />
   const { user: ctv, bank = {}, rows = [], adjustments: adjs = [] } = d
   const min = cfg?.pay_min ?? 5
-  const payable = rows.length > 0 && d.total > 0
+  const payable = (rows.length > 0 || adjs.length > 0) && d.total > 0
   const early = rows.length < min // chưa đủ hồ sơ: trả ngoại lệ
   const copy = (t) => copyText(t, `Đã chép: ${t}`)
 
   const pay = () => {
     if (!window.confirm(`Xác nhận ĐÃ chuyển ${money(d.total)} cho ${ctv.name}?${early ? `\nTrả ngoại lệ: mới ${rows.length}/${min} hồ sơ.` : ''}`)) return
-    // gửi kèm đúng danh sách đang thấy: máy chủ từ chối nếu dữ liệu vừa đổi, tránh trả nhầm
-    act('pay', () => accountingApi.pay(id, { house_ids: rows.map((r) => r.id), adjustment_ids: adjs.map((a) => a.id), ref, exception: early, reason: reason.trim() }), {
+    // gửi kèm đúng danh sách + tổng tiền đang thấy (số vừa chuyển khoản): máy chủ từ chối nếu dữ liệu vừa đổi, tránh ghi phiếu lệch
+    act('pay', () => accountingApi.pay(id, { house_ids: rows.map((r) => r.id), adjustment_ids: adjs.map((a) => a.id), total: d.total, ref, exception: early, reason: reason.trim() }), {
       go: (data) => (data.batch_id ? `/batches/${data.batch_id}` : '/accounting'),
     })
   }
@@ -92,7 +93,7 @@ export default function PayPage() {
             Đã chuyển khoản {money(d.total)}
             {payable && early ? ' (ngoại lệ)' : ''}
           </Button>
-          {!payable && <p className="muted">Chưa trả được: cần có hồ sơ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
+          {!payable && <p className="muted">Chưa trả được: cần có hồ sơ hoặc thưởng/trừ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
         </div>
         <AdjustBox ctvId={ctv.id} adjs={adjs} act={act} busy={busy} />
       </div>

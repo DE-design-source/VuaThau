@@ -54,6 +54,8 @@ type PhoneResult struct {
 type LoginInput struct {
 	Login    string `json:"login"`
 	Password string `json:"password"`
+	// IP: IP thật của người gửi (handler điền, middleware.ClientIP). Đếm sai mật khẩu theo cặp (tên đăng nhập, IP).
+	IP string `json:"-"`
 }
 
 type AuthResult struct {
@@ -102,7 +104,7 @@ type authService struct {
 	jwtExpiry time.Duration
 
 	mu    sync.Mutex
-	fails map[string]failCount // chống dò mật khẩu, theo tên đăng nhập
+	fails map[string]failCount // chống dò mật khẩu, theo cặp tên đăng nhập + IP (failKey)
 
 	upgrade func(ctx context.Context, id int64, hash string) error
 }
@@ -156,9 +158,14 @@ func checkLegacy(hash, pw string) bool {
 	return subtle.ConstantTimeCompare([]byte(hex.EncodeToString(got)), []byte(want)) == 1
 }
 
+// failKey: khoá đếm sai mật khẩu. Theo cặp (tên đăng nhập, IP): người lạ biết tên đăng nhập của admin gõ sai liên tục
+// chỉ khoá chính IP của họ, chủ tài khoản ở IP khác vẫn vào được (trước đây khoá theo tên đăng nhập, ai cũng khoá được admin).
+// Dò nhiều mật khẩu từ 1 IP vẫn bị chặn (thêm giới hạn /auth/ theo IP ở router).
+func failKey(login, ip string) string { return login + "|" + ip }
+
 // reserveAttempt: còn được thử (chưa sai maxFails lần trong failWindow) thì cộng 1 lần thử và trả true.
 // Dọn các mục đã hết hạn khi bảng lớn (tên đăng nhập ngẫu nhiên không làm bảng phình mãi).
-func (s *authService) reserveAttempt(login string) bool {
+func (s *authService) reserveAttempt(key string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -169,14 +176,14 @@ func (s *authService) reserveAttempt(login string) bool {
 			}
 		}
 	}
-	f := s.fails[login]
+	f := s.fails[key]
 	if now.Sub(f.since) >= failWindow {
 		f = failCount{}
 	}
 	if f.n >= maxFails {
 		return false
 	}
-	s.fails[login] = failCount{n: f.n + 1, since: now}
+	s.fails[key] = failCount{n: f.n + 1, since: now}
 	return true
 }
 
@@ -187,7 +194,8 @@ func (s *authService) Login(ctx context.Context, in LoginInput) (*AuthResult, er
 	}
 	// Giữ chỗ 1 lần thử trước khi kiểm mật khẩu (tính là sai cho tới khi đúng): gửi song song nhiều lần đoán
 	// không vượt được maxFails như khi kiểm rồi mới cộng.
-	if !s.reserveAttempt(login) {
+	key := failKey(login, in.IP)
+	if !s.reserveAttempt(key) {
 		return nil, ErrTooManyAttempts
 	}
 
@@ -203,7 +211,7 @@ func (s *authService) Login(ctx context.Context, in LoginInput) (*AuthResult, er
 		return nil, ErrInvalidCredentials
 	}
 	s.mu.Lock()
-	delete(s.fails, login)
+	delete(s.fails, key)
 	s.mu.Unlock()
 	if u.Locked != model.LockedNone {
 		return nil, ErrLocked

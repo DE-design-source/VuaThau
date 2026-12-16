@@ -150,7 +150,7 @@ export function dezonTip(p, { prov = '' } = {}) {
     `<div class="site-tip-top"><span class="dz-tag">Dezon</span>${p.geo_level === 'khu_vuc' ? ' · vị trí gần đúng (theo phường, xã)' : ''}</div>` +
     `<b class="site-tip-addr">${esc(p.title)}</b>` +
     row('Tỉnh', prov) +
-    row('Nhà thầu', p.contractor) +
+    row('Nhà thầu', nameCase(p.contractor)) +
     (p.posted_at ? `<div class="site-tip-when">đăng trên dezon.vn ${esc(vnDate(p.posted_at))}</div>` : '') +
     `</div></div>` +
     `<div class="site-pop-actions">${link(p.url, 'Xem trên Dezon')}${link(p.contractor_url, 'Nhà thầu')}` +

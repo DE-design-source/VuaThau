@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"vuathau/backend/internal/integration/geo"
+	"vuathau/backend/internal/province"
 	"vuathau/backend/internal/repository"
 	"vuathau/backend/internal/storage"
 )
@@ -24,14 +25,74 @@ import (
 
 const publicMapTTL = 2 * time.Minute // người ngoài xem nhiều: tính lại tối đa 2 phút 1 lần mỗi tỉnh
 
+// publicMapCache: bản đồ công khai theo tỉnh. Khoá chỉ là mã tỉnh có thật hoặc "" (cả nước): tối đa 35 khoá
+// (trước đây lấy nguyên chuỗi ?province= gõ vào làm khoá, mỗi chuỗi rác tính lại cả nước và cất thêm 1 bản vào RAM).
+// Nhiều người cùng hỏi 1 tỉnh lúc bộ đệm hết hạn: chỉ 1 lượt tính, các lượt khác chờ lấy chung kết quả.
 type publicMapCache struct {
 	mu   sync.Mutex
 	data map[string]publicMapEntry
+	busy map[string]*publicMapCall // lượt tính đang chạy theo khoá
 }
 
 type publicMapEntry struct {
 	at time.Time
 	d  *SaleMapData
+}
+
+type publicMapCall struct {
+	done chan struct{}
+	d    *SaleMapData
+	err  error
+}
+
+// publicMapKey: mã tỉnh có thật, không thì "" (cả nước, như SaleMap tự đổi).
+func publicMapKey(prov string) string {
+	if province.ByCode(prov) == nil {
+		return ""
+	}
+	return prov
+}
+
+// get: bản đồ của tỉnh prov từ bộ đệm (còn hạn), không thì tính bằng compute (cùng khoá: chỉ 1 lượt tính cùng lúc).
+func (c *publicMapCache) get(ctx context.Context, prov string, now func() time.Time, compute func(context.Context, string) (*SaleMapData, error)) (*SaleMapData, error) {
+	key := publicMapKey(prov)
+	c.mu.Lock()
+	if e, ok := c.data[key]; ok && now().Sub(e.at) < publicMapTTL {
+		c.mu.Unlock()
+		return e.d, nil
+	}
+	if call := c.busy[key]; call != nil {
+		c.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.d, call.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if c.busy == nil {
+		c.busy = map[string]*publicMapCall{}
+	}
+	call := &publicMapCall{done: make(chan struct{})}
+	c.busy[key] = call
+	c.mu.Unlock()
+
+	call.err = errors.New("bản đồ công khai: lượt tính bị dừng giữa chừng") // compute panic: người chờ nhận lỗi, không treo
+	defer func() {
+		c.mu.Lock()
+		if call.err == nil {
+			if c.data == nil {
+				c.data = map[string]publicMapEntry{}
+			}
+			c.data[key] = publicMapEntry{at: now(), d: call.d}
+		}
+		delete(c.busy, key)
+		c.mu.Unlock()
+		close(call.done)
+	}()
+	// người hỏi đầu tiên đóng trang: vẫn tính cho xong để người đang chờ có kết quả
+	call.d, call.err = compute(context.WithoutCancel(ctx), key)
+	return call.d, call.err
 }
 
 func (s *houseService) publicSig(pid int64) string {
@@ -42,13 +103,11 @@ func (s *houseService) publicSig(pid int64) string {
 
 // PublicMap: bản đồ cho người chưa đăng nhập.
 func (s *houseService) PublicMap(ctx context.Context, prov string) (*SaleMapData, error) {
-	s.pub.mu.Lock()
-	if e, ok := s.pub.data[prov]; ok && s.now().Sub(e.at) < publicMapTTL {
-		s.pub.mu.Unlock()
-		return e.d, nil
-	}
-	s.pub.mu.Unlock()
+	return s.pub.get(ctx, prov, s.now, s.publicMap)
+}
 
+// publicMap: tính bản đồ công khai của tỉnh prov (đã chuẩn hoá: mã tỉnh có thật hoặc "").
+func (s *houseService) publicMap(ctx context.Context, prov string) (*SaleMapData, error) {
 	d, err := s.SaleMap(ctx, prov, 0)
 	if err != nil {
 		return nil, err
@@ -66,12 +125,6 @@ func (s *houseService) PublicMap(ctx context.Context, prov string) (*SaleMapData
 			p.CoverID = nil
 		}
 	}
-	s.pub.mu.Lock()
-	if s.pub.data == nil {
-		s.pub.data = map[string]publicMapEntry{}
-	}
-	s.pub.data[prov] = publicMapEntry{at: s.now(), d: d}
-	s.pub.mu.Unlock()
 	return d, nil
 }
 

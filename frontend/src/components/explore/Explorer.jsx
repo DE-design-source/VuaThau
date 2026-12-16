@@ -21,6 +21,7 @@ import { CtvList, CustomerList, FilterBar, PinMark, Pill } from './layers'
 import { NO_CUS_FILTER, NO_V_FILTER, V_SORTS, ctvProvinces, cusMatch, fold, sortCtvs, sortCustomers, vMatch } from '@/utils/mapLayers'
 import {
   AGES,
+  CTV_NAME,
   DEFAULT_SRC,
   EARLY_STAGES,
   EMPTY,
@@ -62,19 +63,21 @@ const km = (m) => (m >= 1000 ? `${m / 1000} km` : `${m} m`)
  * fitKey: đổi khi đổi dữ liệu của máy chủ (bản đồ canh lại); pop(p): HTML thẻ khi bấm ghim; card(p): props SiteCard;
  * fresh: Set id mới (thời gian thực); head: phần cạnh tab (nút thời gian thực); footer({ sites, dezon, total });
  * busy: đang tải; scopes: [{ key, id, label, name, onClear }] đang xem riêng 1 nhà thầu / 1 CTV; ageColors, hint: trang khách.
+ * ctvNames: { mã CTV: tên } khi điểm không có mã CTV (bản đồ sale): ô CTV lọc theo tên, bộ mẫu có mã CTV vẫn dùng được.
  */
-export default function Explorer({ points: allPoints, noPos = NONE, scopes = NONE, provinces = NONE, staleDays = 30, fitKey, pop, card, fresh, head, footer, busy, dezon = NONE, ctvPins, customers, ageColors = false, hint, role = '', statuses }) {
+export default function Explorer({ points: allPoints, noPos = NONE, scopes = NONE, provinces = NONE, staleDays = 30, fitKey, pop, card, fresh, head, footer, busy, dezon = NONE, ctvPins, customers, ageColors = false, hint, role = '', statuses, ctvNames = null }) {
   const [sp, setSp] = useSearchParams()
   const sale = role === 'sale'
   const staff = role === 'admin' || role === 'ketoan'
   const layered = Array.isArray(ctvPins) // trang quản lý: có CTV, khách hàng
   const verDefault = sale ? 'yes' : '' // sale mặc định chỉ thấy công trình đã xác minh (slide 89)
-  const f = useMemo(() => readFilter(sp, { verDefault }), [sp, verDefault])
+  const read = (x) => readFilter(x, { verDefault, ctvNames })
+  const f = useMemo(() => readFilter(sp, { verDefault, ctvNames }), [sp, verDefault, ctvNames])
   // React Router đưa vào hàm cập nhật URL của lần vẽ cũ (không phải URL mới nhất): đọc thẳng location để các lần ghi
   // liền nhau (vd chọn địa điểm rồi ô tìm ghi chữ sau 250 ms) không đè mất nhau
   const live = () => new URLSearchParams(window.location.search)
   const setF = (patch) =>
-    setSp(() => writeFilter(live(), { ...readFilter(live(), { verDefault }), ...(typeof patch === 'function' ? patch(readFilter(live(), { verDefault })) : patch) }, { verDefault, tab: live().get('tab') || '' }), { replace: true })
+    setSp(() => writeFilter(live(), { ...read(live()), ...(typeof patch === 'function' ? patch(read(live())) : patch) }, { verDefault, tab: live().get('tab') || '' }), { replace: true })
   const tab = layered ? sp.get('tab') || 'projects' : 'projects'
   const setTab = (t) =>
     setSp(
@@ -142,13 +145,19 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   }
 
   // ---- lựa chọn của các ô, đếm theo các bộ lọc khác (slide 81) ----
-  const cnt = (k) => facetCounts(items, f, ctx, k)
+  // Giá trị đang chọn luôn có trong danh sách (đếm 0 nếu các bộ lọc khác loại hết) để còn thấy và bỏ chọn, nhãn là tên
+  // thật, không hiện khoá nội bộ (ten:..., VN01, mã CTV), slide 40. Chọn đúng chỗ đếm: map giá trị -> số.
+  const cnt = (k) => {
+    const c = facetCounts(items, f, ctx, k)
+    for (const v of f[k] || []) if (!c.has(v)) c.set(v, 0)
+    return c
+  }
   const provName = useMemo(() => Object.fromEntries(provinces.map((p) => [p.code, p.name])), [provinces])
   const provOpts = (() => {
     const c = cnt('prov')
     return [...c.entries()]
       .filter(([v]) => v !== '-')
-      .map(([v, n]) => ({ value: v, label: provName[v] || v, count: n }))
+      .map(([v, n]) => ({ value: v, label: provName[v] || 'Tỉnh không còn trong danh sách', count: n }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'vi'))
   })()
   const wardOpts = (() => {
@@ -165,7 +174,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   })()
   const opts = (k, list, empty) => {
     const c = cnt(k)
-    return [...list.map((o) => ({ ...o, count: c.get(o.value) || 0 })), ...(c.get('-') ? [{ value: '-', label: empty, count: c.get('-') }] : [])]
+    return [...list.map((o) => ({ ...o, count: c.get(o.value) || 0 })), ...(c.has('-') ? [{ value: '-', label: empty, count: c.get('-') }] : [])]
   }
   const kindOpts = opts('kind', KINDS, 'Chưa rõ loại')
   const floorOpts = opts('floors', FLOOR_KEYS.map((v) => ({ value: v, label: v === '6+' ? 'Từ 6 tầng' : `${v} tầng` })), 'Chưa rõ số tầng')
@@ -175,24 +184,29 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
     return [...c.entries()]
       .map(([v, n]) => {
         const g = nt.info.get(v)
-        return { value: v, label: v === '-' ? 'Chưa rõ nhà thầu' : g?.label || v, sub: g?.phone || '', count: n }
+        const phone = g?.phone || (/^0\d{8,10}$/.test(v) ? v : '')
+        return { value: v, label: v === '-' ? 'Chưa rõ nhà thầu' : g?.label || 'Nhà thầu không còn trong danh sách', sub: phone, count: n }
       })
       .sort((a, b) => (a.value === '-') - (b.value === '-') || b.count - a.count || a.label.localeCompare(b.label, 'vi'))
   })()
   const ctvOpts = (() => {
     const c = cnt('ctv')
-    const nm = new Map(allPoints.map((p) => [String(p.ctv_id || ''), p.ctv_name]))
+    const nm = new Map(allPoints.filter((p) => p.ctv_id && p.ctv_name).map((p) => [String(p.ctv_id), p.ctv_name]))
+    const label = (v) => (v.startsWith(CTV_NAME) ? v.slice(CTV_NAME.length) : nm.get(v) || ctvNames?.[v] || 'CTV không còn trong danh sách')
     return [...c.entries()]
       .filter(([v]) => v !== '-')
-      .map(([v, n]) => ({ value: v, label: nm.get(v) || `CTV ${v}`, count: n }))
+      .map(([v, n]) => ({ value: v, label: label(v), count: n }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'vi'))
   })()
+  // sale: điểm không có mã CTV, lọc theo tên CTV; không có tên CTV nào (và chưa chọn) thì ẩn ô CTV (slide 41)
+  const showCtvFilter = !!role && (!sale || ctvOpts.length > 0)
   const statusOpts = staff
     ? (() => {
         const c = cnt('status')
         return Object.entries(statuses || {})
           .filter(([k]) => k !== 'nhap' && k !== 'tu_choi') // hồ sơ bị từ chối không lên bản đồ (góp ý #77)
           .map(([k, st]) => ({ value: k, label: st.label, count: c.get(k) || 0 }))
+          .concat(f.status.filter((v) => !statuses?.[v] || v === 'nhap' || v === 'tu_choi').map((v) => ({ value: v, label: statuses?.[v]?.label || 'Trạng thái khác', count: c.get(v) || 0 })))
       })()
     : NONE
   const shotOpts = (() => {
@@ -276,7 +290,8 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   const boxDiff = view && moved && (!f.bb || Math.abs(view.s - f.bb.s) + Math.abs(view.n - f.bb.n) + Math.abs(view.w - f.bb.w) + Math.abs(view.e - f.bb.e) > 1e-4)
 
   // ---- hàng "Đang lọc" (slide 95) ----
-  const lbl = (list, v) => list.find((o) => o.value === v)?.label || v
+  // nhãn của giá trị đang chọn: các danh sách trên đã giữ sẵn giá trị đang chọn nên luôn có tên thật
+  const lbl = (list, v) => list.find((o) => o.value === v)?.label || 'không còn trong danh sách'
   const chips = []
   const listChip = (k, name, list) => {
     for (const v of f[k]) chips.push({ key: `${k}:${v}`, text: `${name}: ${lbl(list, v)}`, onRemove: () => setF((o) => ({ [k]: o[k].filter((x) => x !== v) })) })
@@ -284,7 +299,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   if (typed.trim() && !f.near) chips.push({ key: 'q', text: `Có chữ “${typed.trim()}”`, onRemove: () => (setTyped(''), setF({ q: '' })) })
   if (f.near) chips.push({ key: 'near', text: `Trong ${km(f.r || 1000)} quanh ${f.near.name.split(',')[0]}`, onRemove: () => setF({ near: null, r: 0 }) })
   if (f.bb) chips.push({ key: 'bb', text: 'Trong khung bản đồ đang xem', onRemove: () => setF({ bb: null }) })
-  listChip('prov', 'Tỉnh', provOpts.length ? provOpts : provinces.map((p) => ({ value: p.code, label: p.name })))
+  listChip('prov', 'Tỉnh', provOpts)
   listChip('ward', 'Phường', wardOpts)
   listChip('stage', 'Giai đoạn', stageOpts)
   listChip('kind', 'Loại', [...KINDS, { value: '-', label: 'Chưa rõ loại' }])
@@ -314,7 +329,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
     setSp(
       () => {
         const fresh = new URLSearchParams(qs)
-        return writeFilter(live(), readFilter(fresh, { verDefault }), { verDefault, tab: live().get('tab') || '' })
+        return writeFilter(live(), read(fresh), { verDefault, tab: live().get('tab') || '' })
       },
       { replace: false },
     )
@@ -440,7 +455,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
                   <FilterPill label="Số tầng" values={f.floors} options={floorOpts} onChange={(v) => setF({ floors: v })} />
                   <FilterPill label="Quy mô" values={f.scale} options={scaleOpts} onChange={(v) => setF({ scale: v })} />
                   <FilterPill label="Lần chụp" single value={f.shot} options={shotOpts} hideZero={false} onChange={(v) => setF({ shot: v })} />
-                  {role && <FilterPill label="CTV" values={f.ctv} options={ctvOpts} onChange={(v) => setF({ ctv: v })} />}
+                  {showCtvFilter && <FilterPill label="CTV" values={f.ctv} options={ctvOpts} onChange={(v) => setF({ ctv: v })} />}
                   {staff && <FilterPill label="Trạng thái" values={f.status} options={statusOpts} onChange={(v) => setF({ status: v })} />}
                   {(sale || staff) && <FilterPill label="Xác minh" single value={f.ver} options={verOpts} hideZero={false} onChange={(v) => setF({ ver: v })} />}
                 </div>

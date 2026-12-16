@@ -296,11 +296,12 @@ func (s *NTService) Explore(ctx context.Context, u *model.User, in NTExploreQuer
 		f.Lat, f.Lng, f.Deg = in.Lat, in.Lng, exploreNearKm/100.0
 	}
 	f.Role = map[string]string{"tong_thau": "tong thau", "thau_phu": "thau phu", "to_doi": "to doi"}[in.Filter]
+	q := model.FoldName(strings.TrimSpace(in.Q))
+	f.Q = q // lọc chữ trong SQL trước LIMIT: nhà thầu ít hoạt động (ngoài 400 nhật ký mới nhất) vẫn tìm ra
 	rows, err := s.repo.Explore(ctx, f)
 	if err != nil {
 		return nil, err
 	}
-	q := model.FoldName(strings.TrimSpace(in.Q))
 	out := []NTExploreItem{}
 	seen := map[int64]bool{} // mỗi dự án chỉ hiện nhật ký mới nhất
 	for _, r := range rows {

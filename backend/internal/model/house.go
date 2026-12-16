@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Trạng thái hồ sơ.
 const (
@@ -142,6 +145,7 @@ type House struct {
 	DupOf           *int64            `json:"dup_of"` // hồ sơ trùng công trình (đã chụp trước)
 	SubmittedAt     *time.Time        `json:"submitted_at"`
 	SentAt          *time.Time        `json:"-"`        // lúc gửi duyệt gần nhất từ app (cửa sổ sửa ảnh, xem MediaEditUntil)
+	LastSentAt      *time.Time        `json:"-"`        // lần CTV gửi duyệt gần nhất, không bị xoá khi admin xử lý (migration 047)
 	Province        string            `json:"province"` // mã tỉnh mới (34 tỉnh, từ 1/7/2025), vd VN79
 	Scope           string            `json:"scope"`    // loại chụp admin chọn: ngoai | trong_ngoai ('' = theo AI / hồ sơ cũ)
 	ScopeAI         string            `json:"scope_ai"` // AI gợi ý từ ảnh: ngoai | trong_ngoai ('' = chưa có)
@@ -171,6 +175,15 @@ func (h *House) EffScope() string {
 	return h.ScopeAI
 }
 
+// AgeRef: mốc tính tuổi ảnh của hồ sơ đã gửi: lần CTV gửi duyệt gần nhất (cũng là mốc tính tiền lúc gửi); hồ sơ chưa có
+// mốc này (Messenger, dữ liệu trước migration 047) thì lần gửi đầu. nil: chưa gửi.
+func (h *House) AgeRef() *time.Time {
+	if h.LastSentAt != nil {
+		return h.LastSentAt
+	}
+	return h.SubmittedAt
+}
+
 // HouseFields: các ô thông tin công trình (CTV lưu, admin sửa).
 type HouseFields struct {
 	Address         string `json:"address"`
@@ -180,6 +193,32 @@ type HouseFields struct {
 	ContractorPhone string `json:"contractor_phone"`
 	// Kind: loại công trình. nil = người gửi không có ô này (app cũ, web cũ, AI, Messenger): giữ giá trị đang lưu.
 	Kind *string `json:"kind"`
+	// Sent: ô có trong JSON gửi lên (UnmarshalJSON điền). nil = không rõ (AI, Messenger, code nội bộ): coi như gửi đủ.
+	// Ô không gửi thì giữ giá trị đang lưu (form cũ / chỉ gửi ô đã đổi không xoá mất địa chỉ AI vừa điền);
+	// ô gửi rỗng ("" / null) thì vẫn xoá.
+	Sent map[string]bool `json:"-"`
+}
+
+// Has: ô key (khoá JSON) có được gửi lên không.
+func (f HouseFields) Has(key string) bool { return f.Sent == nil || f.Sent[key] }
+
+// UnmarshalJSON: như mặc định, kèm ghi lại các ô có mặt (Sent).
+func (f *HouseFields) UnmarshalJSON(b []byte) error {
+	type plain HouseFields
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(b, &keys); err != nil {
+		return err
+	}
+	*f = HouseFields(p)
+	f.Sent = make(map[string]bool, len(keys))
+	for k := range keys {
+		f.Sent[k] = true
+	}
+	return nil
 }
 
 // Value lấy giá trị 1 ô theo khoá (để so sánh, kiểm tra thiếu).

@@ -32,13 +32,14 @@ export default function SearchBox({ text, onText, count, place, radius, onPlace,
   const [hits, setHits] = useState(null) // { q, sites, places } | null
   const [busy, setBusy] = useState(false)
   const [at, setAt] = useState(-1)
+  const [retry, setRetry] = useState(0) // tăng khi người dùng muốn tra lại sau lần lỗi mạng
   const wrap = useRef(null)
   const seq = useRef(0)
   const s = text.trim()
 
-  // tra địa điểm khi ngừng gõ (từ 3 ký tự)
+  // tra địa điểm khi ngừng gõ (từ 3 ký tự). Lần trước lỗi mạng: không nhớ lỗi, mở lại ô / Enter / bấm Thử lại là tra lại
   useEffect(() => {
-    if (!open || s.length < 3 || hits?.q === s) return
+    if (!open || s.length < 3 || (hits?.q === s && !(hits.err && hits.at !== retry))) return
     const n = ++seq.current
     const t = setTimeout(async () => {
       setBusy(true)
@@ -48,13 +49,13 @@ export default function SearchBox({ text, onText, count, place, radius, onPlace,
         const sites = (d.sites || []).map((x) => ({ name: x.contractor || x.address || `Công trình #${x.id}`, sub: x.contractor ? x.address : '', lat: x.lat, lng: x.lng, site: true }))
         setHits({ q: s, sites: dedupe(sites), places: dedupe((d.places || []).map((p) => ({ name: p.name, lat: p.lat, lng: p.lng }))) })
       } catch {
-        if (n === seq.current) setHits({ q: s, sites: [], places: [], err: true })
+        if (n === seq.current) setHits({ q: s, sites: [], places: [], err: true, at: retry })
       } finally {
         if (n === seq.current) setBusy(false)
       }
     }, WAIT_MS)
     return () => clearTimeout(t)
-  }, [s, open, hits?.q])
+  }, [s, open, hits?.q, retry]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return
@@ -64,6 +65,7 @@ export default function SearchBox({ text, onText, count, place, radius, onPlace,
   }, [open])
 
   const cur = hits?.q === s ? hits : null
+  const again = () => cur?.err && setRetry((n) => n + 1)
   const recent = !s ? recentSearches() : []
   const items = []
   if (s && !POINT_Q.test(s)) items.push({ kind: 'text', text: s })
@@ -88,10 +90,13 @@ export default function SearchBox({ text, onText, count, place, radius, onPlace,
   const submit = () => {
     if (at >= 0 && items[at]) return pick(items[at])
     if (POINT_Q.test(s)) {
-      // toạ độ / link Google Maps: lấy luôn kết quả đầu
+      // toạ độ / link Google Maps: lấy luôn kết quả đầu; lần trước lỗi mạng thì tra lại
       const first = cur?.sites[0] || cur?.places[0]
       if (first) pickPlace(first)
-      else setOpen(true)
+      else {
+        again()
+        setOpen(true)
+      }
       return
     }
     if (s) pickText(s)
@@ -124,7 +129,10 @@ export default function SearchBox({ text, onText, count, place, radius, onPlace,
             setOpen(true)
             setAt(-1)
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            again()
+            setOpen(true)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
@@ -169,7 +177,14 @@ export default function SearchBox({ text, onText, count, place, radius, onPlace,
           )}
           {(placeItems.length > 0 || busy || (cur && s.length >= 3)) && <li className="sb-group">Lọc quanh địa điểm · trong {distText(radius || 1000)}</li>}
           {busy && !placeItems.length && <li className="sb-note">Đang tìm địa điểm…</li>}
-          {cur && !busy && !placeItems.length && <li className="sb-note">{cur.err ? 'Chưa tra được địa điểm, thử lại sau.' : 'Không thấy địa điểm. Ghi rõ số nhà, đường, phường; hoặc dán toạ độ / link Google Maps.'}</li>}
+          {cur && !busy && !placeItems.length && <li className="sb-note">{cur.err ? (
+                <>
+                  Chưa tra được địa điểm (lỗi mạng).{' '}
+                  <button type="button" className="linklike" onMouseDown={(e) => e.preventDefault()} onClick={again}>
+                    Thử lại
+                  </button>
+                </>
+              ) : 'Không thấy địa điểm. Ghi rõ số nhà, đường, phường; hoặc dán toạ độ / link Google Maps.'}</li>}
           {placeItems.map((p) =>
             opt(
               p,

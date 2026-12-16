@@ -9,6 +9,7 @@ import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
 import adminApi from '@/api/adminApi'
 import { toast } from '@/services/toast'
+import { hsNumber } from '@/utils/format'
 import { Button, DateRange, Empty, Filters, HouseTable, PageHead, PageState, Select, hsId } from '@/components/ui'
 
 /** Ngày (giờ Việt Nam) dạng YYYY-MM-DD, để so với ô chọn ngày. */
@@ -69,7 +70,10 @@ export default function QueuePage() {
     }
   }
   const rows = useMemo(() => {
-    const k = norm(f.q.trim()).replace(/^hs-0*/, '')
+    // mã hồ sơ ở mọi dạng ("02229", "HS02229", "HS 2229", "hs-2229"); SĐT so theo chữ số (gõ "0901 234 567" vẫn ra)
+    const k = norm(f.q.trim())
+    const id = hsNumber(f.q)
+    const digits = f.q.replace(/\D/g, '')
     const out = all.filter((r) => {
       if (f.src === 'app' && r.source === 'inbox') return false
       if (f.src === 'inbox' && r.source !== 'inbox') return false
@@ -77,7 +81,9 @@ export default function QueuePage() {
       if (f.from && day < f.from) return false
       if (f.to && day > f.to) return false
       if (!k) return true
-      return String(r.id) === k || [r.address, r.ctv_name, r.contractor_name, r.contractor_phone].some((x) => norm(x).includes(k))
+      if (id && String(r.id) === id) return true
+      if ([r.address, r.ctv_name, r.contractor_name, r.contractor_phone].some((x) => norm(x).includes(k))) return true
+      return digits.length >= 4 && [r.contractor_phone, r.ctv_phone].some((x) => String(x || '').replace(/\D/g, '').includes(digits))
     })
     const t = (r) => new Date(r.created_at).getTime() || 0
     return out.sort((a, b) => (f.sort === 'cu' ? t(a) - t(b) || a.id - b.id : t(b) - t(a) || b.id - a.id))

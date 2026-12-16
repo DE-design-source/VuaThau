@@ -7,13 +7,19 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import publicApi from '@/api/publicApi'
 import { toast } from '@/services/toast'
+import { vnParts, vnWeekday } from '@/utils/format'
 import './publicReport.css'
 
-const p2 = (n) => String(n).padStart(2, '0')
-const WD = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
 const CATS = ['Cốp pha', 'Cốt thép', 'Đổ bê tông', 'Xây tô']
-const dayMonth = (t) => `${p2(t.getDate())}/${p2(t.getMonth() + 1)}`
-const fullTime = (t) => `${WD[t.getDay()]}, ${dayMonth(t)}/${t.getFullYear()} · ${p2(t.getHours())}:${p2(t.getMinutes())}`
+// Ngày, giờ, thứ luôn theo giờ Việt Nam (chủ nhà ở nước ngoài mở link vẫn thấy đúng ngày thi công)
+const dayMonth = (s) => {
+  const p = vnParts(s)
+  return p ? `${p.d}/${p.mo}` : ''
+}
+const fullTime = (s) => {
+  const p = vnParts(s)
+  return p ? `${vnWeekday(s)}, ${p.d}/${p.mo}/${p.y}${p.h ? ` · ${p.h}:${p.mi}` : ''}` : ''
+}
 
 /** Ghi chú nhật ký "Cốp pha, Cốt thép. Lắp cốp pha cột tầng 2" -> hạng mục + phần lời nhà thầu. */
 function splitNote(note = '') {
@@ -88,7 +94,7 @@ function Viewer({ set, start, onClose, title, company }) {
   useEffect(() => {
     document.querySelector(`.rp-strip [data-i="${i}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })
   }, [i])
-  const t = new Date(set.takenAt)
+  const t = set.takenAt
   const url = set.photos[i]
   return (
     <div className="rp-viewer" role="dialog" aria-modal="true" aria-label="Xem ảnh">
@@ -173,7 +179,7 @@ export default function PublicReportPage() {
       </main>
     )
   }
-  const t = new Date(r.taken_at)
+  const t = r.taken_at
   const latest = { photos: r.photos || [], takenAt: r.taken_at, gps: r.gps, address: r.log_address || r.address }
   const { cats, text } = splitNote(r.note)
   const phone = (r.phone || '').replace(/\D/g, '')
@@ -236,7 +242,7 @@ export default function PublicReportPage() {
         <section className="rp-card rp-earlier">
           <h2>Nhật ký trước đây</h2>
           {r.earlier.map((e) => {
-            const et = new Date(e.taken_at)
+            const et = e.taken_at
             const en = splitNote(e.note)
             const set = { photos: e.photos, takenAt: e.taken_at, gps: e.gps, address: e.address || r.address }
             return (

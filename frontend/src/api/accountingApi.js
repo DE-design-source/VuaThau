@@ -18,9 +18,10 @@ const accountingApi = {
   /** { user, bank, rows, adjustments, total, memo } */
   payout: (ctvId) => axiosClient.get(`/payouts/${ctvId}`),
 
-  /** { house_ids, adjustment_ids, ref, exception, reason } -> { message, batch_id }. exception: CTV chưa đủ hồ sơ (bắt buộc reason) */
-  pay: (ctvId, { house_ids, adjustment_ids, ref = '', exception = false, reason = '' }) =>
-    axiosClient.post(`/payouts/${ctvId}`, { house_ids, adjustment_ids, ref, exception, reason }),
+  /** { house_ids, adjustment_ids, total, ref, exception, reason } -> { message, batch_id }. exception: CTV chưa đủ hồ sơ (bắt buộc reason).
+   *  total: tổng đang hiện (số kế toán đã chuyển); máy chủ so, lệch thì 409 "Số liệu vừa đổi..." */
+  pay: (ctvId, { house_ids, adjustment_ids, total, ref = '', exception = false, reason = '' }) =>
+    axiosClient.post(`/payouts/${ctvId}`, { house_ids, adjustment_ids, total, ref, exception, reason }),
 
   /** { rows: [Batch], total_paid } */
   batches: () => axiosClient.get('/batches'),

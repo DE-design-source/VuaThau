@@ -154,9 +154,11 @@ type HouseRepository interface {
 	// lịch sử chỉ có thao tác hệ thống, không gắn dự án nhà thầu. Trả số hồ sơ đã xoá.
 	DeleteUntouchedLoose(ctx context.Context) (int, error)
 	Submit(ctx context.Context, id int64, amount int64, lat, lng *float64, dup string, queueDrive bool) error
-	// SubmitDraft: CTV gửi duyệt, chỉ khi bộ ảnh / video còn đúng sig (draft.go)
-	SubmitDraft(ctx context.Context, id int64, amount int64, lat, lng *float64, dup string, queueDrive bool, sig MediaSig) error
+	// SubmitDraft: CTV gửi duyệt, chỉ khi bộ ảnh / video còn đúng sig (draft.go). sentAt nil: admin hoàn tác, không mở hạn sửa
+	SubmitDraft(ctx context.Context, id int64, amount int64, lat, lng *float64, dup string, queueDrive bool, sig MediaSig, sentAt *time.Time) error
 	SetStatus(ctx context.Context, id int64, from []string, to, note string) (bool, error)
+	// Review: như SetStatus, kèm so dấu bộ ảnh / video admin đã xem (seen, "" = không so) sau khi khoá hồ sơ (draft.go)
+	Review(ctx context.Context, id int64, from []string, to, note, seen string) (bool, error)
 	ApproveMany(ctx context.Context, ids []int64) ([]int64, error)
 	// RepriceIf (cách duy nhất đổi riêng tiền hồ sơ): đổi tiền from -> to chỉ khi hồ sơ còn chờ duyệt / đã duyệt và tiền vẫn là from (không đè lúc kế toán vừa chi
 	// hay admin vừa sửa tay).
@@ -200,7 +202,7 @@ func NewHouseRepository(db *pgxpool.Pool) HouseRepository {
 
 const houseCols = `h.id, h.ctv_id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), u.bank, h.status, h.address, h.lat, h.lng, h.contractor_name,
 	h.contractor_phone, h.floors, h.stage, h.note, h.dup, h.amount, h.ai_state, h.ai_json, h.batch_id, h.drive, h.created_at,
-	h.source, h.dup_of, h.submitted_at, COALESCE(h.province, ''), h.scope, h.scope_ai, h.kind, h.ward, h.sent_at`
+	h.source, h.dup_of, h.submitted_at, COALESCE(h.province, ''), h.scope, h.scope_ai, h.kind, h.ward, h.sent_at, h.last_sent_at`
 
 const houseFrom = ` FROM houses h JOIN users u ON u.id = h.ctv_id `
 
@@ -208,7 +210,7 @@ func scanHouse(row pgx.Row) (*model.House, error) {
 	var h model.House
 	err := row.Scan(&h.ID, &h.CTVID, &h.CTVName, &h.CTVLogin, &h.CTVInboxTel, &h.CTVBank, &h.Status, &h.Address, &h.Lat, &h.Lng,
 		&h.ContractorName, &h.ContractorPhone, &h.Floors, &h.Stage, &h.Note, &h.Dup, &h.Amount, &h.AIState, &h.AIJSON,
-		&h.BatchID, &h.Drive, &h.CreatedAt, &h.Source, &h.DupOf, &h.SubmittedAt, &h.Province, &h.Scope, &h.ScopeAI, &h.Kind, &h.Ward, &h.SentAt)
+		&h.BatchID, &h.Drive, &h.CreatedAt, &h.Source, &h.DupOf, &h.SubmittedAt, &h.Province, &h.Scope, &h.ScopeAI, &h.Kind, &h.Ward, &h.SentAt, &h.LastSentAt)
 	if err == nil {
 		if p := province.ByCode(h.Province); p != nil {
 			h.ProvinceName = p.Name
@@ -374,9 +376,23 @@ func (r *houseRepository) exec(ctx context.Context, q string, args ...any) error
 }
 
 func (r *houseRepository) UpdateFields(ctx context.Context, id int64, f model.HouseFields) error {
-	return r.exec(ctx, `UPDATE houses SET address = $2, floors = $3, stage = $4, contractor_name = $5, contractor_phone = $6,
-		kind = COALESCE($7, kind)
-		WHERE id = $1`, id, f.Address, f.Floors, f.Stage, f.ContractorName, f.ContractorPhone, f.Kind)
+	return r.exec(ctx, updateFieldsSQL, fieldsArgs(id, f)...)
+}
+
+// updateFieldsSQL: ghi các ô thông tin công trình; ô không gửi lên (HouseFields.Has) giữ giá trị đang lưu,
+// loại công trình nil giữ nguyên. Tham số: fieldsArgs.
+const updateFieldsSQL = `UPDATE houses SET
+	address = CASE WHEN $8 THEN $2 ELSE address END,
+	floors = CASE WHEN $9 THEN $3 ELSE floors END,
+	stage = CASE WHEN $10 THEN $4 ELSE stage END,
+	contractor_name = CASE WHEN $11 THEN $5 ELSE contractor_name END,
+	contractor_phone = CASE WHEN $12 THEN $6 ELSE contractor_phone END,
+	kind = COALESCE($7, kind)
+	WHERE id = $1`
+
+func fieldsArgs(id int64, f model.HouseFields) []any {
+	return []any{id, f.Address, f.Floors, f.Stage, f.ContractorName, f.ContractorPhone, f.Kind,
+		f.Has("address"), f.Has("floors"), f.Has("stage"), f.Has("contractor_name"), f.Has("contractor_phone")}
 }
 
 // SetScope: loại chụp admin chọn + số tiền tính lại (chỉ hồ sơ chưa thanh toán).
@@ -511,11 +527,11 @@ func (r *houseRepository) Split(ctx context.Context, from int64, photoIDs, video
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO houses (ctv_id, status, address, lat, lng, source, created_at, submitted_at, scope, scope_ai, note)
+	err = tx.QueryRow(ctx, `INSERT INTO houses (ctv_id, status, address, lat, lng, source, created_at, submitted_at, last_sent_at, scope, scope_ai, note)
 		SELECT h.ctv_id, 'cho_duyet', $2,
 			COALESCE((SELECT avg(p.lat) FROM photos p WHERE p.house_id = h.id AND p.id = ANY($3) AND p.lat IS NOT NULL), h.lat),
 			COALESCE((SELECT avg(p.lng) FROM photos p WHERE p.house_id = h.id AND p.id = ANY($3) AND p.lng IS NOT NULL), h.lng),
-			h.source, h.created_at, h.submitted_at, h.scope, h.scope_ai, 'Tách từ hồ sơ #' || h.id
+			h.source, h.created_at, h.submitted_at, h.last_sent_at, h.scope, h.scope_ai, 'Tách từ hồ sơ #' || h.id
 		FROM houses h WHERE h.id = $1 AND h.status = 'cho_duyet' FOR UPDATE
 		RETURNING id`, from, addr, photoIDs).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {

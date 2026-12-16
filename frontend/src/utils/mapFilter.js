@@ -3,7 +3,7 @@
 //   - ô nào cũng chọn được nhiều giá trị, slide 80; số đếm tính theo các bộ lọc KHÁC đang bật, slide 81;
 //   - giai đoạn theo trình tự thi công, slide 82; tỉnh nhiều công trình trước, ẩn tỉnh 0, slide 83;
 //   - nhà thầu trùng (cùng SĐT, tên viết khác) gộp 1 dòng, slide 90.
-import { distM, hsId, isStale } from '@/utils/format'
+import { daysAgo, displayCompanyName, distM, hsId, isStale } from '@/utils/format'
 import { fold } from '@/utils/mapLayers'
 
 /** Giai đoạn thi công theo thứ tự (model.Stages ở backend) */
@@ -82,13 +82,18 @@ export const EMPTY = { q: '', prov: [], ward: [], stage: [], kind: [], floors: [
 
 const num = (s) => (s === '' || s == null || Number.isNaN(+s) ? null : +s)
 
-/** Đọc bộ lọc từ URL. verDefault: tài khoản Sale mặc định chỉ hiện công trình đã xác minh (slide 89). */
-export function readFilter(sp, { verDefault = '' } = {}) {
+/**
+ * Đọc bộ lọc từ URL. verDefault: tài khoản Sale mặc định chỉ hiện công trình đã xác minh (slide 89).
+ * ctvNames: { mã CTV: tên } khi điểm trên bản đồ không có mã CTV (sale): bộ lọc mẫu của admin lưu mã CTV thì đổi sang
+ * khoá theo tên để vẫn lọc được (slide 41).
+ */
+export function readFilter(sp, { verDefault = '', ctvNames = null } = {}) {
   const f = { ...EMPTY }
   for (const [k, u] of Object.entries(LISTS)) {
     const v = sp.get(u)
     if (v != null) f[k] = v === '' ? [] : v.split(',')
   }
+  if (ctvNames && f.ctv.length) f.ctv = [...new Set(f.ctv.map((v) => (ctvNames[v] ? ctvNameKey(ctvNames[v]) : v)))]
   // link cũ ?province=VN79 (trước khi lọc nhiều tỉnh)
   if (!sp.get('tinh') && sp.get('province')) f.prov = [sp.get('province')]
   for (const [k, u] of Object.entries(ONES)) f[k] = sp.get(u) ?? ''
@@ -147,16 +152,6 @@ export const ntCore = (s) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** Chữ thường có hoa đầu mỗi từ (tên viết hoa toàn bộ khó đọc, menu hẹp làm tên xuống 4 dòng) */
-export function niceName(s) {
-  const t = (s || '').replace(/\s+/g, ' ').trim()
-  if (!t || t !== t.toUpperCase()) return t
-  return t
-    .toLocaleLowerCase('vi')
-    .replace(/(^|[\s(/-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('vi'))
-    .replace(/\b(Tnhh|Mtv|Cp|Tm|Dv|Xd|Jsc)\b/g, (w) => w.toUpperCase())
-}
-
 const phoneOfKey = (k) => (/^0\d{8,10}$/.test(k || '') ? k : '')
 
 /**
@@ -200,13 +195,24 @@ export function ntGroups(items) {
   for (const r of info.values()) {
     // tên hay gặp nhất, ưu tiên tên dài (đủ chữ "Công ty ...") khi bằng nhau
     const best = [...r.names].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0]?.[0] || ''
-    r.label = niceName(best) || 'Chưa rõ tên'
+    // cùng 1 hàm hiển thị tên công ty với thẻ bản đồ, trang nhà thầu, trang sale (slide 59)
+    r.label = displayCompanyName(best) || 'Chưa rõ tên'
   }
   return { keyOf, info }
 }
 
 // ---- lọc ----
-const dAgo = (s) => (s ? (Date.now() - new Date(s).getTime()) / 864e5 : Infinity)
+/**
+ * Khoá CTV của 1 công trình cho ô lọc CTV: mã CTV (bản đồ quản lý); bản đồ sale không có mã CTV (máy chủ không gửi),
+ * chỉ có tên: khoá "ten:<tên>" (slide 41). Nhãn hiện ra luôn là tên, không hiện khoá.
+ */
+export const CTV_NAME = 'ten:'
+// dấu phẩy là dấu tách danh sách trên URL: không được nằm trong khoá
+const ctvNameKey = (s) => {
+  const t = String(s || '').replace(/[\s,]+/g, ' ').trim()
+  return t ? CTV_NAME + t : ''
+}
+export const ctvKey = (p) => (p.ctv_id ? String(p.ctv_id) : ctvNameKey(p.ctv_name))
 const vnDay = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const lastOf = (p) => p.last_at || p.at || p.posted_at
 
@@ -229,7 +235,7 @@ export function facetValue(it, k, ctx) {
     case 'nt':
       return ctx.nt.keyOf(it)
     case 'ctv':
-      return it.d ? null : String(p.ctv_id || '')
+      return it.d ? null : ctvKey(p)
     case 'status':
       return it.d ? null : p.status || ''
     case 'src':
@@ -248,11 +254,21 @@ function ageOk(it, f) {
     const d = vnDay(at)
     return (!f.from || d >= f.from) && (!f.to || d <= f.to)
   }
-  const d = dAgo(at)
-  if (f.age === '1d') return d <= 2
-  if (f.age === '7d') return d <= 7
-  if (f.age === '30d') return d <= 30
-  if (f.age === 'old') return d > 30
+  return ageMatch(at, f.age)
+}
+
+/**
+ * Mốc nhanh của ô Ngày chụp, tính theo NGÀY LỊCH giờ Việt Nam (slide 42), khớp nhãn "Hôm qua", "N ngày trước" của thẻ
+ * và mốc "7 ngày qua", "30 ngày qua" của ô chọn khoảng ngày (hôm nay + 6 / 29 ngày trước):
+ *   1d: hôm nay, hôm qua · 7d: 0..6 ngày trước · 30d: 0..29 ngày trước · old: từ 30 ngày trước (hoặc chưa rõ ngày).
+ */
+export function ageMatch(at, age) {
+  const n = at ? daysAgo(at) : null
+  if (age === 'old') return n == null || n >= 30
+  if (n == null) return false
+  if (age === '1d') return n <= 1
+  if (age === '7d') return n <= 6
+  if (age === '30d') return n <= 29
   return true
 }
 
@@ -325,7 +341,7 @@ export function sortItems(rows, sort, { nt, center } = {}) {
     return xs.sort((a, b) => d(a) - d(b))
   }
   if (sort === 'nt' || sort === 'ctv') {
-    const key = (it) => (sort === 'nt' ? nt.keyOf(it) : it.d ? '' : String(it.p.ctv_id || ''))
+    const key = (it) => (sort === 'nt' ? nt.keyOf(it) : it.d ? '' : ctvKey(it.p))
     const n = new Map()
     for (const it of xs) n.set(key(it), (n.get(key(it)) || 0) + 1)
     return xs.sort((a, b) => (key(a) === '') - (key(b) === '') || n.get(key(b)) - n.get(key(a)) || key(a).localeCompare(key(b), 'vi') || byNew(a, b))

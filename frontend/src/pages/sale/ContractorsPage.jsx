@@ -7,7 +7,7 @@ import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import saleApi from '@/api/saleApi'
 import { Empty, Filters, PageHead, PageState } from '@/components/ui'
-import { vnDate, vnTime } from '@/utils/format'
+import { displayCompanyName, vnDate, vnTime } from '@/utils/format'
 
 const fold = (s) =>
   (s || '')
@@ -74,8 +74,8 @@ function SystemView({ sp, setSp }) {
               {rows.map((c) => (
                 <tr key={c.key}>
                   <td>
-                    <Link to={`/sale/projects?${new URLSearchParams({ contractor: c.key, cname: c.name || c.phone })}`}>
-                      <strong>{c.name || '(không có tên)'}</strong>
+                    <Link to={`/sale/projects?${new URLSearchParams({ contractor: c.key, cname: displayCompanyName(c.name) || c.phone })}`}>
+                      <strong>{displayCompanyName(c.name) || '(không có tên)'}</strong>
                     </Link>
                   </td>
                   <td>
@@ -173,7 +173,7 @@ function DezonView({ sp, setSp }) {
                 {c.featured && <span className="dz-badge">Đề xuất</span>}
               </span>
               <span className="dz-body">
-                <strong>{c.name}</strong>
+                <strong>{displayCompanyName(c.name)}</strong>
                 <span className="muted">
                   {[c.province, c.projects ? `${c.projects} công trình` : '', c.years ? `${c.years} năm` : ''].filter(Boolean).join(' · ')}
                 </span>

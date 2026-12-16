@@ -1,6 +1,7 @@
 // Bản đồ cho sale (/sale/map), kiểu Airbnb: ô tìm có gợi ý, lưới thẻ công trình có ảnh bên trái, bản đồ gom cụm bên phải.
 // Bộ lọc dùng chung trang quản lý (components/explore/Explorer); sale mặc định chỉ thấy công trình đã xác minh (slide 89),
 // không có ô Trạng thái thanh toán, không sắp xếp theo CTV. Sale thấy tên CTV để lọc; không thấy SĐT, tiền.
+import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import saleApi from '@/api/saleApi'
@@ -16,6 +17,8 @@ export default function SaleMapPage() {
   const cur = { ctv: sp.get('ctv') || '' } // xem riêng 1 CTV (lọc ở máy chủ)
   const { data: d, err, busy, reload } = usePage(() => saleApi.map(cur), [cur.ctv])
   const dz = usePage(() => dezonApi.projects({}), []) // lỗi: bỏ qua, chỉ thiếu lớp Dezon
+  // điểm của sale không có mã CTV (máy chủ chỉ gửi tên): ô CTV lọc theo tên; bộ mẫu admin lưu mã CTV thì đổi mã -> tên
+  const ctvNames = useMemo(() => Object.fromEntries((d?.ctvs || []).filter((c) => c.name).map((c) => [String(c.id), c.name])), [d])
   if (!d) return <PageState err={err} retry={reload} />
   const points = d.points || []
   const provinces = d.provinces || []
@@ -36,6 +39,7 @@ export default function SaleMapPage() {
       scopes={scopes}
       fitKey={cur.ctv}
       role="sale"
+      ctvNames={ctvNames}
       pop={(p) =>
         siteTip(p, { staleDays: stale, prov: name[p.province] }) +
         `<div class="site-pop-actions"><a href="/sale/projects/${p.id}" data-to="/sale/projects/${p.id}">Xem dự án</a>` +

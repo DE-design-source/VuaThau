@@ -489,6 +489,7 @@ type NTExploreFilter struct {
 	Role     string   // "tong thau", "thau phu", "to doi" (không dấu) trong loại hình / vai trò; rỗng: mọi vai trò
 	Lat, Lng *float64 // nil: không lọc vị trí
 	Deg      float64  // nửa cạnh ô vuông quanh Lat, Lng (độ)
+	Q        string   // ô tìm: model.FoldName của chữ gõ (không dấu, chỉ chữ + số); rỗng: không lọc
 }
 
 // NTExploreRow: 1 nhật ký trên màn Khám phá (nhà thầu + dự án + loại hình / vai trò từ form đăng ký nếu có).
@@ -512,6 +513,18 @@ type NTExploreRow struct {
 	Photos    []int64
 }
 
+// exploreTextSQL: chữ để tìm của 1 nhật ký Khám phá (tên công ty, không có thì tên người; tên, địa chỉ dự án; mô tả) đã bỏ dấu,
+// viết thường, chỉ còn chữ + số: cùng cách với model.FoldName để lọc ngay trong SQL, trước LIMIT.
+var exploreTextSQL = `regexp_replace(` + foldSQL(`COALESCE(NULLIF(pf.company, ''), u.name) || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.address, '') || ' ' || COALESCE(l.note, '')`) + `, '[^a-z0-9]', '', 'g')`
+
+// explorePattern: mẫu LIKE "có chứa q" (q đã FoldName); "%", "_" là chữ thường. Rỗng: không lọc.
+func explorePattern(q string) string {
+	if q == "" {
+		return ""
+	}
+	return "%" + likeEsc(q) + "%"
+}
+
 func (r *ntRepository) Explore(ctx context.Context, f NTExploreFilter) ([]NTExploreRow, error) {
 	rows, err := r.db.Query(ctx, `SELECT l.id, u.id, p.name, p.address, COALESCE(l.lat, p.lat), COALESCE(l.lng, p.lng), l.note, l.taken_at,
 			COALESCE(pf.company, ''), u.name, u.username, COALESCE(pf.verified, false),
@@ -527,7 +540,8 @@ func (r *ntRepository) Explore(ctx context.Context, f NTExploreFilter) ([]NTExpl
 			AND ($4::float8 IS NULL OR (COALESCE(l.lat, p.lat) BETWEEN $4 - $6::float8 AND $4 + $6
 				AND COALESCE(l.lng, p.lng) BETWEEN $5::float8 - $6 AND $5 + $6))
 			AND ($7 = '' OR `+foldSQL(`COALESCE(c.kind, '') || ' ' || COALESCE(c.role, '')`)+` LIKE '%' || $7 || '%')
-		ORDER BY l.taken_at DESC LIMIT $2`, f.Since, f.Limit, f.Verified, f.Lat, f.Lng, f.Deg, f.Role)
+			AND ($8 = '' OR `+exploreTextSQL+` LIKE $8)
+		ORDER BY l.taken_at DESC LIMIT $2`, f.Since, f.Limit, f.Verified, f.Lat, f.Lng, f.Deg, f.Role, explorePattern(f.Q))
 	if err != nil {
 		return nil, err
 	}

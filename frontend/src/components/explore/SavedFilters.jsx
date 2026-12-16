@@ -22,6 +22,11 @@ export default function SavedFilters({ query, onApply, canShare = false, any }) 
   }, [])
   if (rows == null) return null
   const del = async (r) => {
+    // hỏi lại trước khi xoá (không hoàn tác được); bộ mẫu dùng chung: nói rõ mọi sale cùng mất
+    const ask = r.shared
+      ? `Xoá bộ lọc mẫu dùng chung “${r.name}”?\n\nĐây là bộ mẫu cho mọi tài khoản sale: xoá xong tất cả sale đều mất bộ lọc này, không hoàn tác được.`
+      : `Xoá bộ lọc “${r.name}”? Không hoàn tác được.`
+    if (!window.confirm(ask)) return
     try {
       await savedFilterApi.remove(r.id)
       setRows(rows.filter((x) => x.id !== r.id))
@@ -40,7 +45,7 @@ export default function SavedFilters({ query, onApply, canShare = false, any }) 
             {r.name}
           </button>
           {(r.mine || (r.shared && canShare)) && (
-            <button type="button" className="sf-x" aria-label={`Xoá bộ lọc ${r.name}`} onClick={() => del(r)}>
+            <button type="button" className="sf-x" aria-label={`Xoá bộ lọc ${r.name}`} title={r.shared ? 'Xoá bộ mẫu dùng chung (hỏi lại trước khi xoá)' : 'Xoá bộ lọc'} onClick={() => del(r)}>
               ✕
             </button>
           )}

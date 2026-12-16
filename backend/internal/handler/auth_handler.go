@@ -46,6 +46,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if !bodyOr400(w, r, &in) {
 		return
 	}
+	in.IP = middleware.ClientIP(r)
 	res, err := h.svc.Login(r.Context(), in)
 	if err != nil {
 		writeServiceError(w, err)

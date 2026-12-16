@@ -1,11 +1,10 @@
 package middleware
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"log"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"vuathau/backend/internal/pkg/response"
+	"vuathau/backend/internal/pkg/token"
 )
 
 type visitor struct {
@@ -21,10 +21,10 @@ type visitor struct {
 }
 
 // RateLimit: giới hạn tốc độ trong bộ nhớ, mỗi "khách" 1 xô token.
-// Khách = tài khoản đang đăng nhập (theo token), chưa đăng nhập thì theo IP thật của người dùng.
+// Khách = tài khoản đang đăng nhập (token kiểm được chữ ký bằng jwtSecret), còn lại theo IP thật của người dùng.
 // (Trước đây theo địa chỉ kết nối: mọi người dùng đi qua Caddy trùng 1 IP nên chung 1 xô 10 yêu cầu/giây.)
-func RateLimit(rps float64, burst int) func(http.Handler) http.Handler {
-	return limit(rps, burst, clientKey, "Gửi yêu cầu quá nhanh, chờ vài giây rồi thử lại.")
+func RateLimit(rps float64, burst int, jwtSecret string) func(http.Handler) http.Handler {
+	return limit(rps, burst, func(r *http.Request) string { return clientKey(r, jwtSecret) }, "Gửi yêu cầu quá nhanh, chờ vài giây rồi thử lại.")
 }
 
 // RateLimitIP: giới hạn theo IP thật, bỏ qua token (đăng nhập / đăng ký: token gửi kèm chưa được kiểm,
@@ -77,16 +77,18 @@ func limit(rps float64, burst int, key func(*http.Request) string, msg string) f
 	}
 }
 
-// clientKey: khoá xô giới hạn: token đăng nhập (băm) nếu có, không thì IP thật.
-// Đường không cần đăng nhập (đăng nhập, đăng ký, trang công khai): luôn theo IP, vì token gửi kèm không được kiểm
-// (trước đây gửi "Bearer <chuỗi bất kỳ>" mỗi lần là có xô mới, dò SĐT không bị chặn).
-func clientKey(r *http.Request) string {
+// clientKey: khoá xô giới hạn: tài khoản trong token nếu token kiểm được chữ ký (JWT_SECRET, còn hạn), không thì IP thật.
+// Token giả / hết hạn / ký bằng khoá khác: theo IP (trước đây mọi chuỗi "Bearer ..." đều thành khách mới, đổi chuỗi
+// mỗi lần là vượt được giới hạn ở tải APK, video, webhook...). Kiểm HS256 chỉ là 1 lần HMAC, không gọi CSDL.
+// Đường đăng nhập, đăng ký, trang công khai: luôn theo IP.
+func clientKey(r *http.Request, jwtSecret string) string {
 	if p := r.URL.Path; strings.HasPrefix(p, "/api/v1/auth/") || strings.HasPrefix(p, "/api/v1/public/") {
 		return "ip:" + ClientIP(r)
 	}
-	if a := r.Header.Get("Authorization"); strings.HasPrefix(a, "Bearer ") && len(a) > 20 {
-		h := sha256.Sum256([]byte(a))
-		return "t:" + hex.EncodeToString(h[:12])
+	if a := r.Header.Get("Authorization"); jwtSecret != "" && strings.HasPrefix(a, "Bearer ") && len(a) < 4096 {
+		if c, err := token.Parse(jwtSecret, strings.TrimSpace(strings.TrimPrefix(a, "Bearer "))); err == nil {
+			return "u:" + strconv.FormatInt(c.UserID, 10)
+		}
 	}
 	return "ip:" + ClientIP(r)
 }

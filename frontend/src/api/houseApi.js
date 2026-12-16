@@ -9,23 +9,17 @@ const houseApi = {
    *  order: desc (duyệt lần lượt theo hàng chờ mới nhất trước) | asc: thứ tự tính queue_next */
   get: (id, { order } = {}) => axiosClient.get(`/houses/${id}`, { params: cleanParams({ order }) }),
 
-  /** Admin: action duyet | tra_lai | tu_choi -> { message, next_id, left }; order như get (next_id theo thứ tự đang duyệt) */
-  review: (id, { action, reason = '', order }) => axiosClient.post(`/houses/${id}/review`, { action, reason, order }),
+  /** Admin: action duyet | tra_lai | tu_choi -> { message, next_id, left }; order như get (next_id theo thứ tự đang duyệt).
+   *  media_sig: dấu bộ ảnh / video đang xem (media_sig của get); CTV vừa đổi ảnh thì máy chủ trả 409, tải lại để xem. */
+  review: (id, { action, reason = '', order, media_sig }) => axiosClient.post(`/houses/${id}/review`, { action, reason, order, media_sig }),
 
   /** Admin: đưa về chờ duyệt -> { message } */
   undo: (id) => axiosClient.post(`/houses/${id}/undo`),
 
   /** Admin: sửa thông tin công trình; changes: CHỈ các ô đã đổi -> { message }.
-   *  Máy chủ ghi đủ 5 ô (ô không gửi thành trống), nên đọc giá trị thật đang lưu rồi ghép ô đã đổi vào: ô không sửa
-   *  không bao giờ bị ghi đè bằng chữ đã che ("Ẩn thông tin") hay giá trị cũ trên màn hình. */
-  updateInfo: async (id, changes) => {
-    const h = (await axiosClient.get(`/houses/${id}`, { raw: true }))?.data?.house
-    if (!h) throw new Error('Chưa đọc được hồ sơ, thử lại nhé.')
-    const { address, floors, stage, contractor_name, contractor_phone } = { ...h, ...changes }
-    // kind (loại công trình): chỉ gửi khi admin đổi; bỏ trống trường thì máy chủ giữ giá trị cũ
-    const kind = 'kind' in changes ? { kind: changes.kind } : {}
-    return axiosClient.put(`/houses/${id}/info`, { address, floors, stage, contractor_name, contractor_phone, ...kind })
-  },
+   *  Máy chủ giữ nguyên ô không gửi lên (ô gửi rỗng thì xoá), nên chỉ gửi ô đã đổi: ô không sửa không bao giờ bị ghi
+   *  đè bằng chữ đã che ("Ẩn thông tin") hay giá trị cũ trên màn hình (admin khác / AI vừa sửa). */
+  updateInfo: (id, changes) => axiosClient.put(`/houses/${id}/info`, changes),
 
   /** Admin + kế toán: sửa tiền hồ sơ đã duyệt -> { message } */
   setAmount: (id, { amount, reason }) => axiosClient.put(`/houses/${id}/amount`, { amount, reason }),

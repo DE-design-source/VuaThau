@@ -165,10 +165,12 @@ type HouseDetail struct {
 	// EditUntil: hồ sơ đã gửi, CTV còn thêm / xoá ảnh, video tới lúc này (nil: không có / đã hết hạn, model.EditAfterSubmit).
 	EditUntil *time.Time `json:"edit_until"`
 	// CanEditPhotos: CTV chủ hồ sơ thêm / xoá ảnh, video được lúc này (đang soạn, bị trả lại, hay còn hạn sửa sau khi gửi).
-	CanEditPhotos bool         `json:"can_edit_photos"`
-	QueueLeft     int          `json:"queue_left"` // hồ sơ chờ duyệt khác (không kể hồ sơ đang mở)
-	QueueNext     *int64       `json:"queue_next"` // hồ sơ chờ duyệt kế tiếp theo thứ tự admin đang duyệt
-	Journal       []JournalSet `json:"journal"`    // nhật ký ảnh công trình: bộ ảnh đã duyệt cùng công trình, theo giai đoạn
+	CanEditPhotos bool `json:"can_edit_photos"`
+	// MediaSig: dấu bộ ảnh / video đang hiện; web gửi lại khi duyệt / trả lại / từ chối (Review), lệch là CTV vừa đổi ảnh.
+	MediaSig  string       `json:"media_sig"`
+	QueueLeft int          `json:"queue_left"` // hồ sơ chờ duyệt khác (không kể hồ sơ đang mở)
+	QueueNext *int64       `json:"queue_next"` // hồ sơ chờ duyệt kế tiếp theo thứ tự admin đang duyệt
+	Journal   []JournalSet `json:"journal"`    // nhật ký ảnh công trình: bộ ảnh đã duyệt cùng công trình, theo giai đoạn
 }
 
 type ReviewResult struct {
@@ -234,7 +236,8 @@ type HouseService interface {
 	Queue(ctx context.Context, q QueueQuery) ([]model.House, int, error)
 	ApproveMany(ctx context.Context, by *model.User, ids []int64) (string, int, error)
 	// Review: desc = admin duyệt lần lượt theo hàng chờ mới nhất trước (next_id là hồ sơ cũ hơn kế tiếp).
-	Review(ctx context.Context, by *model.User, id int64, action, reason string, desc bool) (*ReviewResult, error)
+	// seen: dấu bộ ảnh / video admin đã xem (HouseDetail.MediaSig); "" = không so (app / web cũ).
+	Review(ctx context.Context, by *model.User, id int64, action, reason string, desc bool, seen string) (*ReviewResult, error)
 	Undo(ctx context.Context, by *model.User, id int64) (string, error)
 	EditInfo(ctx context.Context, by *model.User, id int64, f model.HouseFields) (string, error)
 	SetAmount(ctx context.Context, by *model.User, id int64, amount int64, reason string) (string, error)
@@ -244,7 +247,8 @@ type HouseService interface {
 	AdminAddPhotos(ctx context.Context, by *model.User, id int64, files []Upload, meta string) (*UploadResult, error)
 	AdminAddVideos(ctx context.Context, by *model.User, id int64, next func() (*VideoPart, error)) (*UploadResult, error)
 	Split(ctx context.Context, by *model.User, id int64, in SplitInput) (*SplitResult, error)
-	Overview(ctx context.Context, q OverviewQuery) (*Overview, error)
+	// Overview: u là người xem (thẩm định viên nhận bản rút gọn, appraiser_view.go)
+	Overview(ctx context.Context, u *model.User, q OverviewQuery) (*Overview, error)
 
 	// Bản đồ công trình + số công trình mỗi CTV đã chụp.
 	Map(ctx context.Context, q OverviewQuery) (*MapData, error)
@@ -1080,19 +1084,16 @@ func (s *houseService) DeletePhoto(ctx context.Context, u *model.User, id, pid i
 	}
 	var old int64
 	if sent {
-		// hồ sơ đã gửi vẫn phải đủ ảnh tối thiểu như lúc gửi (muốn thay ảnh thì thêm ảnh mới trước rồi xoá)
-		n, err := s.photos.Count(ctx, id)
-		if err != nil {
-			return "", err
-		}
-		if n <= SubmitMinPhotos {
-			return "", fail(ErrInvalidInput, "Hồ sơ đã gửi phải còn ít nhất %d ảnh. Thêm ảnh mới trước rồi xoá ảnh này.", SubmitMinPhotos)
-		}
 		if old, err = s.autoPrice(ctx, h); err != nil {
 			return "", err
 		}
 	}
-	p, err := s.photos.DeleteDraft(ctx, pid, id)
+	// hồ sơ đã gửi vẫn phải đủ ảnh tối thiểu như lúc gửi (muốn thay ảnh thì thêm ảnh mới trước rồi xoá): đếm sau khi khoá
+	// hồ sơ (DeleteDraft), 2 lệnh xoá cùng lúc không cùng lọt qua
+	p, err := s.photos.DeleteDraft(ctx, pid, id, SubmitMinPhotos)
+	if errors.Is(err, repository.ErrTooFew) {
+		return "", fail(ErrInvalidInput, "Hồ sơ đã gửi phải còn ít nhất %d ảnh. Thêm ảnh mới trước rồi xoá ảnh này.", SubmitMinPhotos)
+	}
 	if errors.Is(err, repository.ErrNotFound) {
 		return "", fail(ErrNotFound, "Không tìm thấy ảnh.")
 	}
@@ -1147,7 +1148,9 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	if err != nil {
 		return "", false, err
 	}
-	valid := FillProblems(ps, s.now())
+	// tuổi ảnh tính tới lúc gửi này; cũng là mốc lần gửi gần nhất lưu vào hồ sơ (last_sent_at), fillFor dùng lại khi xem
+	sentAt := s.now()
+	valid := fillProblemsAt(ps, sentAt, sentAt)
 	miss := []string{}
 	for _, it := range ChecklistFor(h, valid, SubmitMinPhotos, withKind) {
 		if !it.OK {
@@ -1188,7 +1191,7 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 		return "", false, err
 	}
 	// gửi duyệt chỉ khi ảnh / video không đổi từ lúc đọc ở trên (tiền tính theo đúng bộ này)
-	if err := s.houses.SubmitDraft(ctx, id, amount, lat, lng, dup, s.drive != nil, repository.SigOf(ps, vs)); err != nil {
+	if err := s.houses.SubmitDraft(ctx, id, amount, lat, lng, dup, s.drive != nil, repository.SigOf(ps, vs), &sentAt); err != nil {
 		switch {
 		case errors.Is(err, repository.ErrNotFound), errors.Is(err, repository.ErrNotEditable):
 			return "", false, fail(ErrConflict, "Hồ sơ vừa đổi trạng thái, tải lại trang nhé.")
@@ -1265,6 +1268,7 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 		Issues: []Issue{}, AIFields: []string{}, EditUntil: s.editUntil(h),
 		CanEditPhotos: u.Role == model.RoleCTV && model.MediaEditable(h.Status, h.SentAt, s.now())}
 	d.Videos = s.withSrc(vs)
+	d.MediaSig = repository.SigOf(ps, vs).String()
 	d.Steps = Steps(h, logs, m.Approved, st.PayMin)
 	if d.Journal, err = s.journal(ctx, u, h, st.DupRadiusM); err != nil {
 		return nil, err
@@ -1295,6 +1299,9 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 				}
 			}
 		}
+	}
+	if isAppraiser(u) {
+		appraiserDetail(d)
 	}
 	return d, nil
 }
@@ -1635,7 +1642,7 @@ func (s *houseService) ApproveMany(ctx context.Context, by *model.User, ids []in
 	return fmt.Sprintf("Đã duyệt %d hồ sơ.", len(ok)), len(ok), nil
 }
 
-func (s *houseService) Review(ctx context.Context, by *model.User, id int64, action, reason string, desc bool) (*ReviewResult, error) {
+func (s *houseService) Review(ctx context.Context, by *model.User, id int64, action, reason string, desc bool, seen string) (*ReviewResult, error) {
 	if _, err := s.load(ctx, by, id); err != nil {
 		return nil, err
 	}
@@ -1657,7 +1664,11 @@ func (s *houseService) Review(ctx context.Context, by *model.User, id int64, act
 	if to == model.StatusApproved {
 		reason = ""
 	}
-	changed, err := s.houses.SetStatus(ctx, id, []string{model.StatusPending}, to, reason)
+	// CTV còn trong 1 giờ sửa ảnh: bộ ảnh lúc bấm phải đúng bộ admin đã xem (so sau khi khoá hồ sơ)
+	changed, err := s.houses.Review(ctx, id, []string{model.StatusPending}, to, reason, strings.TrimSpace(seen))
+	if errors.Is(err, repository.ErrChanged) {
+		return nil, fail(ErrConflict, "Ảnh của hồ sơ vừa thay đổi, tải lại để xem trước khi duyệt.")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1738,7 +1749,8 @@ func (s *houseService) undoReturned(ctx context.Context, by *model.User, h *mode
 	if lat == nil {
 		lat, lng = h.Lat, h.Lng
 	}
-	if err := s.houses.SubmitDraft(ctx, h.ID, amount, lat, lng, h.Dup, false, repository.SigOf(ps, vs)); err != nil {
+	// sentAt nil: admin hoàn tác không mở lại 1 giờ sửa ảnh cho CTV, giữ mốc tuổi ảnh của lần CTV gửi trước
+	if err := s.houses.SubmitDraft(ctx, h.ID, amount, lat, lng, h.Dup, false, repository.SigOf(ps, vs), nil); err != nil {
 		switch {
 		case errors.Is(err, repository.ErrNotFound), errors.Is(err, repository.ErrNotEditable), errors.Is(err, repository.ErrChanged):
 			return "", fail(ErrConflict, "Hồ sơ vừa thay đổi, tải lại trang nhé.")
@@ -1778,9 +1790,23 @@ func (s *houseService) EditInfo(ctx context.Context, by *model.User, id int64, f
 	if nf.ContractorPhone != "" && nf.ContractorPhone != h.ContractorPhone && !ValidPhone(nf.ContractorPhone) {
 		return "", fail(ErrInvalidInput, "Chưa lưu: SĐT nhà thầu không hợp lệ (vd 0901234567).")
 	}
+	// ô không gửi lên giữ giá trị đang lưu (web chỉ gửi ô đã đổi, UpdateFields cũng giữ nguyên)
 	after := *h
-	after.Address, after.Floors, after.Stage, after.ContractorName, after.ContractorPhone =
-		nf.Address, nf.Floors, nf.Stage, nf.ContractorName, nf.ContractorPhone
+	if nf.Has("address") {
+		after.Address = nf.Address
+	}
+	if nf.Has("floors") {
+		after.Floors = nf.Floors
+	}
+	if nf.Has("stage") {
+		after.Stage = nf.Stage
+	}
+	if nf.Has("contractor_name") {
+		after.ContractorName = nf.ContractorName
+	}
+	if nf.Has("contractor_phone") {
+		after.ContractorPhone = nf.ContractorPhone
+	}
 	if nf.Kind != nil {
 		after.Kind = *nf.Kind
 	}
@@ -1798,7 +1824,7 @@ func (s *houseService) EditInfo(ctx context.Context, by *model.User, id int64, f
 	}
 	s.note(ctx, by, ActEdit, id, strings.Join(changed, ", "))
 	more := ""
-	if h.Source == "inbox" && nf.Address != "" && nf.Address != h.Address {
+	if h.Source == "inbox" && nf.Has("address") && nf.Address != "" && nf.Address != h.Address {
 		more = s.locateInbox(ctx, by, h, nf.Address)
 	}
 	s.assignProvince(ctx, id)
@@ -2128,7 +2154,7 @@ func DayRange(from, to string) (a, b *time.Time) {
 	return dayStart(from), b
 }
 
-func (s *houseService) Overview(ctx context.Context, q OverviewQuery) (*Overview, error) {
+func (s *houseService) Overview(ctx context.Context, u *model.User, q OverviewQuery) (*Overview, error) {
 	if _, ok := model.Statuses[q.Status]; !ok {
 		q.Status = ""
 	}
@@ -2183,9 +2209,12 @@ func (s *houseService) Overview(ctx context.Context, q OverviewQuery) (*Overview
 	}
 	res.ReadyCTVs = res.Owed.ReadyCTVs
 	if q.CTV > 0 {
-		if u, err := s.users.GetByID(ctx, q.CTV); err == nil {
-			res.CTVName = u.Name
+		if c, err := s.users.GetByID(ctx, q.CTV); err == nil {
+			res.CTVName = c.Name
 		}
+	}
+	if isAppraiser(u) {
+		appraiserOverview(res)
 	}
 	return res, nil
 }

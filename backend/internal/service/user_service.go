@@ -603,7 +603,11 @@ func (s *userService) SaveKinds(ctx context.Context, by *model.User, in []string
 
 func (s *userService) CTV(ctx context.Context, id int64, page int) (*CTVDetail, error) {
 	u, err := s.repo.GetByID(ctx, id)
-	if errors.Is(err, repository.ErrNotFound) || (err == nil && u.Role != model.RoleCTV) {
+	isCTV := err == nil && u.Role == model.RoleCTV
+	if err == nil && u.Role == model.RoleNhaThau { // đã chuyển sang nhà thầu: còn lịch sử CTV thì vẫn mở được (tra tiền đã chi)
+		isCTV, err = s.repo.SwitchedCTV(ctx, id)
+	}
+	if errors.Is(err, repository.ErrNotFound) || (err == nil && !isCTV) {
 		return nil, fail(ErrNotFound, "Không tìm thấy cộng tác viên.")
 	}
 	if err != nil {

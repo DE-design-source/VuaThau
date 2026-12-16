@@ -182,7 +182,7 @@ func TestDraftWritesBlockedAfterSubmit(t *testing.T) {
 	if err != nil || len(ps) == 0 {
 		t.Fatalf("ảnh: %v", err)
 	}
-	if _, err := photos.DeleteDraft(ctx, ps[0].ID, hid); err != repository.ErrNotEditable {
+	if _, err := photos.DeleteDraft(ctx, ps[0].ID, hid, 0); err != repository.ErrNotEditable {
 		t.Fatalf("xoá ảnh hồ sơ đã gửi: %v", err)
 	}
 }
@@ -203,14 +203,14 @@ func TestSubmitRejectsChangedMedia(t *testing.T) {
 	ctx := context.Background()
 	ps, _ := photos.ListByHouse(ctx, hid)
 	stale := repository.SigOf(ps, nil)
-	if _, err := photos.DeleteDraft(ctx, ps[0].ID, hid); err != nil {
+	if _, err := photos.DeleteDraft(ctx, ps[0].ID, hid, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := houses.SubmitDraft(ctx, hid, 1, nil, nil, "", false, stale); err != repository.ErrChanged {
+	if err := houses.SubmitDraft(ctx, hid, 1, nil, nil, "", false, stale, nil); err != repository.ErrChanged {
 		t.Fatalf("gửi với bộ ảnh cũ: %v", err)
 	}
 	ps, _ = photos.ListByHouse(ctx, hid)
-	if err := houses.SubmitDraft(ctx, hid, 1, nil, nil, "", false, repository.SigOf(ps, nil)); err != nil {
+	if err := houses.SubmitDraft(ctx, hid, 1, nil, nil, "", false, repository.SigOf(ps, nil), nil); err != nil {
 		t.Fatalf("gửi với bộ ảnh đúng: %v", err)
 	}
 }

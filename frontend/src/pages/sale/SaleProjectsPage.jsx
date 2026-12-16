@@ -6,7 +6,7 @@ import useDraft from '@/hooks/useDraft'
 import useCfg from '@/hooks/useCfg'
 import saleApi from '@/api/saleApi'
 import { Cover, Empty, Filters, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
-import { copyGmap, gmapUrl, hsId, vnDate } from '@/utils/format'
+import { copyGmap, displayCompanyName, gmapUrl, hsId, vnDate } from '@/utils/format'
 
 export default function SaleProjectsPage() {
   const [sp, setSp] = useSearchParams()
@@ -55,7 +55,7 @@ export default function SaleProjectsPage() {
       </Filters>
       {cur.contractor && (
         <div className="note tone-wait">
-          Đang xem dự án của nhà thầu <b>{cur.cname || cur.contractor}</b>.{' '}
+          Đang xem dự án của nhà thầu <b>{displayCompanyName(cur.cname) || (/^0\d{8,10}$/.test(cur.contractor) ? cur.contractor : 'đang chọn')}</b>.{' '}
           <a href="#tat-ca" onClick={(e) => (e.preventDefault(), go({ contractor: '', cname: '' }))}>
             Xem tất cả
           </a>
@@ -89,7 +89,7 @@ export default function SaleProjectsPage() {
                   </td>
                   <td>{r.province_name || '—'}</td>
                   <td>
-                    {r.contractor_name || <span className="muted">—</span>}
+                    {displayCompanyName(r.contractor_name) || <span className="muted">—</span>}
                     {r.contractor_phone && (
                       <a className="d-block mono" href={`tel:${r.contractor_phone}`}>
                         {r.contractor_phone}

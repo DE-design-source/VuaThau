@@ -123,7 +123,7 @@ app chuyển sang màn hình của `user.role` mới.
 | GET | `/geocode?lat=&lng=` | `{address}` (lỗi tra cứu: `""`) |
 | POST | `/photos/check` | multipart `file`, `meta`? → `{problems: [], ai: bool}` (AI kiểm 1 ảnh trước khi nộp) |
 | POST | `/houses` | multipart `files` (nhiều), `meta`? → `{message, messages: [], house_id: 12 \| null}` |
-| PUT | `/houses/{id}` | `{address, floors, stage, contractor_name, contractor_phone, submit: bool}` → `{message, submitted}` |
+| PUT | `/houses/{id}` | `{address, floors, stage, contractor_name, contractor_phone, submit: bool}` → `{message, submitted}`. Ô không gửi lên thì giữ nguyên, ô gửi rỗng (`""` / `null`) thì xoá |
 | POST | `/houses/{id}/photos` | multipart `files`, `meta`? → `{message, messages, added}` |
 | DELETE | `/houses/{id}/photos/{pid}` | → `{message}` |
 | GET | `/houses/{id}/state` | `{ai_state, status}` (hỏi định kỳ khi AI đang đọc) |
@@ -180,9 +180,9 @@ Lúc gửi lưu ở `houses.sent_at` (migration 046; khác `submitted_at` là l�
 |---|---|---|
 | GET | `/admin/queue` | `{rows: [HouseRow]}` hồ sơ chờ duyệt |
 | POST | `/admin/approve` | `{ids: [..]}` duyệt nhiều → `{message, approved}` |
-| POST | `/houses/{id}/review` | `{action: "duyet\|tra_lai\|tu_choi", reason}` → `{message, next_id \| null, left}` |
+| POST | `/houses/{id}/review` | `{action: "duyet\|tra_lai\|tu_choi", reason, media_sig?}` → `{message, next_id \| null, left}`. `media_sig`: lấy từ `GET /houses/{id}`; bộ ảnh / video vừa đổi thì 409 "Ảnh của hồ sơ vừa thay đổi..." (không gửi: không so) |
 | POST | `/houses/{id}/undo` | Đưa về chờ duyệt → `{message}` |
-| PUT | `/houses/{id}/info` | Sửa thông tin công trình (chưa thanh toán) → `{message}` |
+| PUT | `/houses/{id}/info` | Sửa thông tin công trình (chưa thanh toán) → `{message}`. Chỉ ghi ô có gửi lên |
 | GET | `/staff?role=` | `{rows: [User]}` admin, kế toán, sale; `role=thamdinh`: chỉ thẩm định viên |
 | POST | `/staff` | `{login, name, role: admin\|ketoan\|sale\|thamdinh, password}` → `{message, user}` |
 | POST | `/ctvs` | Tạo tài khoản CTV `{name, phone, password, bank_name?, bank_no?, bank_owner?}` → `{message, user}` (201; SĐT đã có: 409) |
@@ -198,7 +198,7 @@ Lúc gửi lưu ở `houses.sent_at` (migration 046; khác `submitted_at` là l�
 | PUT | `/houses/{id}/amount` | `{amount, reason}` (hồ sơ đã duyệt) → `{message}` |
 | GET | `/houses?status=&q=&ctv=&from=&to=&page=` | Tổng quan |
 | GET | `/ctvs?q=&region=&kind=&bank=&status=&from=&to=&page=` | Danh sách CTV, mới đăng ký lên trước. `from`, `to`: ngày đăng ký (YYYY-MM-DD, giờ Việt Nam) |
-| GET | `/ctvs/{id}` | 1 CTV |
+| GET | `/ctvs/{id}` | 1 CTV (gồm cả người đã chuyển sang nhà thầu nếu còn hồ sơ / thưởng trừ CTV) |
 | POST | `/ctvs/{id}/adjustments` | `{amount, reason}` → `{message}` |
 | DELETE | `/adjustments/{id}` | Xoá khoản chưa trả → `{message}` |
 | GET | `/batches` | `{rows: [Batch], total_paid}` (200 phiếu gần nhất) |
@@ -209,7 +209,7 @@ Lúc gửi lưu ở `houses.sent_at` (migration 046; khác `submitted_at` là l�
 `GET /houses`: `{ rows, found, page, pages, counts: {status: n}, amounts: {status: tiền}, chips: {status: n theo bộ lọc},
 ctv_total, ready_ctvs, ctv_name, filter: {status, q, ctv, from, to} }` (50 dòng/trang).
 
-`GET /ctvs`: `{ rows: [{id, username, name, email, locked, created_at, houses, waiting, approved, paid, owed, last_at}], found, page, pages }`.
+`GET /ctvs`: `{ rows: [{id, username, name, email, locked, created_at, houses, waiting, approved, paid, owed, last_at, switched}], found, page, pages }`.
 
 `GET /ctvs/{id}`: `{ user: User, bank: Bank, money: Money, rows: [HouseRow], counts: {status: n}, pays: [Payout], adjustments: [Adjustment] }`.
 
@@ -219,7 +219,8 @@ flow: {submitted, approved, returned, rejected}, new_ctvs, total, batches, house
 ## Thẩm định viên
 
 Tài khoản web do admin thêm (trang Thẩm định viên). Xem `GET /houses`, `GET /houses/{id}`, `GET /photos/{pid}`;
-không duyệt, không sửa hồ sơ. Mỗi thẩm định viên 1 phiếu thẩm định / hồ sơ, chỉ chính người đó xem và sửa.
+không duyệt, không sửa hồ sơ. Dữ liệu rút gọn: không có tài khoản ngân hàng, SĐT CTV, tiền (`amount`, `pay`, `pay_scope`,
+`amounts`, `owed`), bước Thanh toán, lịch sử phiếu chi; SĐT nhà thầu che. Mỗi thẩm định viên 1 phiếu thẩm định / hồ sơ, chỉ chính người đó xem và sửa.
 
 | Method | Path | Mô tả |
 |---|---|---|
@@ -239,7 +240,7 @@ không duyệt, không sửa hồ sơ. Mỗi thẩm định viên 1 phiếu th�
 | GET | `/accounting/export?format=xlsx\|csv&ids=1,2` | File chuyển khoản hàng loạt |
 | POST | `/accounting/pay` | `{ref, items: [{ctv_id, total}]}` → `{message, paid: [batch_id], skipped}` |
 | GET | `/payouts/{ctv_id}` | `{user, bank, rows: [HouseRow], adjustments, total, memo}` |
-| POST | `/payouts/{ctv_id}` | `{house_ids, adjustment_ids, ref, exception?, reason?}` → `{message, batch_id}`. Chưa đủ số hồ sơ tối thiểu: gửi `exception: true` + `reason` (bắt buộc, lưu vào lịch sử phiếu chi) |
+| POST | `/payouts/{ctv_id}` | `{house_ids, adjustment_ids, total?, ref, exception?, reason?}` → `{message, batch_id}`. Chưa đủ số hồ sơ tối thiểu: gửi `exception: true` + `reason` (bắt buộc, lưu vào lịch sử phiếu chi). `total`: tổng đang thấy, lệch thì 409 "Số liệu vừa đổi...". Phiếu chỉ gồm thưởng/trừ (không còn hồ sơ) cũng lập được |
 | PUT | `/batches/{id}` | `{ref}` sửa mã giao dịch → `{message}` |
 | POST | `/batches/{id}/cancel` | `{reason}` → `{message}` |
 | POST | `/batches/{id}/receipt` | multipart `file` → `{message}` |

@@ -29,7 +29,8 @@ type PayInput struct {
 	HouseIDs  []int64
 	AdjIDs    []int64
 	SeenTotal *int64
-	// Reason: lý do trả ngoại lệ khi CTV chưa đủ PayMin hồ sơ (vẫn cần ít nhất 1 hồ sơ). Rỗng = theo PayMin.
+	// Reason: lý do trả ngoại lệ khi CTV chưa đủ PayMin hồ sơ (phiếu vẫn cần ít nhất 1 hồ sơ hay 1 khoản thưởng/trừ).
+	// Rỗng = theo PayMin.
 	Reason string
 }
 
@@ -69,7 +70,7 @@ type PaidLine struct {
 }
 
 type PaymentRepository interface {
-	// Owed: CTV có hồ sơ đã duyệt chưa trả (ctvID = 0: mọi CTV), kèm thưởng/trừ chưa trả.
+	// Owed: CTV có hồ sơ đã duyệt chưa trả hoặc thưởng/trừ chưa trả (ctvID = 0: mọi CTV); tổng đã cộng thưởng/trừ.
 	// Đủ điều kiện trả ngay hay chưa: service.payQueue (1 quy tắc chung cho mọi trang).
 	Owed(ctx context.Context, ctvID int64) ([]model.PayRow, error)
 	// Pay lập 1 phiếu chi gồm mọi hồ sơ đã duyệt + thưởng/trừ chưa trả của CTV, trong 1 giao dịch.
@@ -109,10 +110,11 @@ func NewPaymentRepository(db *pgxpool.Pool) PaymentRepository {
 
 func (r *paymentRepository) Owed(ctx context.Context, ctvID int64) ([]model.PayRow, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT u.id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), u.bank, COUNT(*), SUM(h.amount) + `+adjPendSQL+`
-		FROM houses h JOIN users u ON u.id = h.ctv_id
-		WHERE h.status = 'da_duyet' AND u.locked < 2 AND ($1 = 0 OR u.id = $1)
-		GROUP BY u.id ORDER BY COUNT(*) DESC, 7 DESC`, ctvID)
+		SELECT u.id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), u.bank, COUNT(h.id), COALESCE(SUM(h.amount), 0) + `+adjPendSQL+`
+		FROM users u LEFT JOIN houses h ON h.ctv_id = u.id AND h.status = 'da_duyet'
+		WHERE u.locked < 2 AND ($1 = 0 OR u.id = $1)
+			AND (h.id IS NOT NULL OR EXISTS (SELECT 1 FROM adjustments a WHERE a.ctv_id = u.id AND a.batch_id IS NULL))
+		GROUP BY u.id ORDER BY COUNT(h.id) DESC, 7 DESC, u.id`, ctvID)
 	if err != nil {
 		return nil, err
 	}
@@ -174,8 +176,9 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 		(in.SeenTotal != nil && *in.SeenTotal != total) {
 		return 0, 0, ErrStale
 	}
+	// phiếu chỉ gồm thưởng/trừ (CTV đã được trả hết hồ sơ) cũng lập được; chưa đủ PayMin hồ sơ thì như mọi phiếu: trả ngoại lệ
 	early := len(houses) < in.PayMin
-	if len(houses) == 0 || (early && in.Reason == "") {
+	if len(houses)+len(adjs) == 0 || (early && in.Reason == "") {
 		return 0, 0, ErrNotEnough
 	}
 	if total <= 0 {

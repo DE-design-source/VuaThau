@@ -1,9 +1,11 @@
 package tests
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"vuathau/backend/internal/service"
@@ -62,6 +64,44 @@ func TestPublicMap(t *testing.T) {
 	for _, p := range []string{"/api/v1/sale/map", "/api/v1/map", "/api/v1/houses", fmt.Sprintf("/api/v1/photos/%d", 1)} {
 		if g := e.do(t, http.MethodGet, p, "", nil); g.Status != http.StatusUnauthorized {
 			t.Fatalf("%s không đăng nhập: %d", p, g.Status)
+		}
+	}
+}
+
+// Slide 26: ?province= rác không thành khoá bộ đệm mới (dùng chung bản "cả nước"); nhiều người cùng hỏi 1 tỉnh lúc
+// bộ đệm trống: chỉ 1 lượt tính, mọi người nhận chung 1 kết quả.
+func TestPublicMapCacheKey(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	ctx := context.Background()
+	all, err := e.house.PublicMap(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		d, err := e.house.PublicMap(ctx, fmt.Sprintf("rac-%d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d != all {
+			t.Fatalf("tỉnh rác %d tính lại bản đồ, không dùng bản cả nước đã nhớ", i)
+		}
+	}
+
+	const n = 16
+	got := make([]*service.SaleMapData, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got[i], _ = e.house.PublicMap(ctx, "VN79")
+		}()
+	}
+	wg.Wait()
+	for i := range got {
+		if got[i] == nil || got[i] != got[0] || got[i].Province != "VN79" {
+			t.Fatalf("lượt %d: không dùng chung 1 lượt tính (%p, %p)", i, got[i], got[0])
 		}
 	}
 }

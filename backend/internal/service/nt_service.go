@@ -45,7 +45,8 @@ type NTService struct {
 	sites    NTSites
 	mediaKey []byte
 	now      func() time.Time
-	views    viewSeen // lượt xem hồ sơ năng lực: mỗi người xem tính 1 lần / 6 giờ
+	views    viewSeen      // lượt xem hồ sơ năng lực: mỗi người xem tính 1 lần / 6 giờ
+	created  createRetries // dự án vừa tạo theo request_id (app gửi lại sau khi hết giờ chờ)
 }
 
 func NewNTService(repo repository.NTRepository, auth repository.AuthRepository, files *storage.Files, logs repository.LogRepository, mediaKey string) *NTService {
@@ -167,6 +168,9 @@ type NTProjectInput struct {
 	Progress     *int     `json:"progress"`
 	Lat          *float64 `json:"lat"`
 	Lng          *float64 `json:"lng"`
+	// RequestID: mã app tạo cho mỗi lần mở form Đăng dự án (tuỳ chọn, tối đa 64 ký tự). Gửi lại cùng mã (hết giờ chờ,
+	// bấm Lưu lần nữa) trong createRetryTTL thì trả dự án đã tạo, không tạo dự án thứ 2.
+	RequestID string `json:"request_id"`
 }
 
 // NTProjectPatch: sửa dự án. Trường không gửi (hoặc null) = giữ nguyên.
@@ -481,7 +485,7 @@ func (s *NTService) locate(ctx context.Context, p *repository.NTProject) {
 	streetKey := strings.TrimSpace(strings.TrimLeft(province.Key(p.Street), "0123456789 "))
 	for _, pl := range places {
 		lat, lng := pl.Lat, pl.Lng
-		if !validLatLng(&lat, &lng) || !province.InVietnam(lat, lng) { // tra ra ngoài Việt Nam (Campuchia...): bỏ
+		if !validLatLng(&lat, &lng) { // tra ra ngoài Việt Nam (Campuchia...): bỏ
 			continue
 		}
 		if p.Province != "" {
@@ -506,6 +510,25 @@ func (s *NTService) CreateProject(ctx context.Context, u *model.User, in NTProje
 	if err := s.address(p, in); err != nil {
 		return nil, err
 	}
+	// gửi lại form sau khi hết giờ chờ (cùng request_id): lượt đầu đang lưu thì chờ, đã lưu thì trả dự án đó
+	var finish func(int64)
+	for finish == nil {
+		old, f, err := s.created.claim(ctx, u.ID, in.RequestID, s.now)
+		if err != nil {
+			return nil, err
+		}
+		if old > 0 {
+			if op, err := s.repo.Project(ctx, old); err == nil && op.UserID == u.ID {
+				return op, nil
+			} else if err != nil && !errors.Is(err, repository.ErrNotFound) {
+				return nil, err
+			}
+			s.created.forget(u.ID, in.RequestID, old) // dự án đã xoá: tạo lại
+		}
+		finish = f
+	}
+	var made int64
+	defer func() { finish(made) }()
 	if validLatLng(in.Lat, in.Lng) {
 		p.Lat, p.Lng = in.Lat, in.Lng
 	}
@@ -513,6 +536,7 @@ func (s *NTService) CreateProject(ctx context.Context, u *model.User, in NTProje
 	if err := s.repo.CreateProject(ctx, p); err != nil {
 		return nil, err
 	}
+	made = p.ID
 	// form Đăng dự án: Tình trạng "Đã hoàn thành" + Năm hoàn thành (dự án cũ đưa vào hồ sơ năng lực)
 	if in.Status == NTStatusDone {
 		p.Status, p.Progress, p.FinishedOn = NTStatusDone, 100, s.finishedOn(in.FinishedYear)
@@ -544,8 +568,10 @@ func ntDays(p *repository.NTProject, now time.Time) int {
 	return max(1, int(day(end).Sub(day(p.StartedOn)).Hours()/24)+1)
 }
 
+// validLatLng: có đủ toạ độ và nằm trong Việt Nam (province.InVietnam: trong / sát 1 tỉnh). Khung vuông cũ (vĩ độ 7-24,
+// kinh độ 101-118) nhận cả Viêng Chăn, Phnom Penh: dự án ngoài Việt Nam hiện ở Khám phá, Gần tôi, hồ sơ năng lực.
 func validLatLng(lat, lng *float64) bool {
-	return lat != nil && lng != nil && *lat > 7 && *lat < 24 && *lng > 101 && *lng < 118
+	return lat != nil && lng != nil && province.InVietnam(*lat, *lng)
 }
 
 func (s *NTService) UpdateProject(ctx context.Context, u *model.User, id int64, in NTProjectPatch) (*repository.NTProject, error) {

@@ -13,7 +13,7 @@ const pad = (n) => String(n).padStart(2, '0')
  * Tách ngày giờ theo giờ Việt Nam. Nhận RFC 3339 ("2026-11-13T14:13:05+07:00", "...Z") hoặc
  * "YYYY-MM-DD HH:MM[:SS]" / "YYYY-MM-DD" (đã là giờ Việt Nam). Trả {y, mo, d, h, mi} (chuỗi 2 số) hoặc null.
  */
-function vnParts(s) {
+export function vnParts(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(String(s || '').trim())
   if (!m) return null
   const [, y, mo, d, h, mi, tz] = m
@@ -29,6 +29,13 @@ function vnParts(s) {
     h: pad(v.getUTCHours()),
     mi: pad(v.getUTCMinutes()),
   }
+}
+
+const WEEKDAYS = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
+/** Thứ trong tuần theo giờ Việt Nam ("Thứ Hai"...), không theo múi giờ máy người xem. '' nếu không đọc được. */
+export const vnWeekday = (s) => {
+  const p = vnParts(s)
+  return p ? WEEKDAYS[new Date(Date.UTC(+p.y, +p.mo - 1, +p.d)).getUTCDay()] : ''
 }
 
 /** "2026-11-13T14:13:05+07:00" hoặc "2026-11-06 12:54" -> "06/11/2026" */
@@ -103,6 +110,12 @@ export const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&am
 
 /** Mã hồ sơ dạng HS-00081 (giống app). */
 export const hsId =(id) => `HS-${String(id).padStart(5, '0')}`
+
+/** Số hồ sơ trong chữ người dùng gõ: "02229", "HS02229", "HS 2229", "hs-2229", "HS-02229" -> "2229". Không phải mã: null. */
+export function hsNumber(q) {
+  const m = /^\s*(?:hs)?[\s#:_-]*0*(\d+)\s*$/i.exec(String(q ?? ''))
+  return m ? String(Number(m[1])) : null
+}
 
 /** Ô thông tin AI đọc trên ảnh (khoá ai_diff của hồ sơ) → nhãn. */
 export const AI_LABEL = {

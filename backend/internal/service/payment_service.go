@@ -56,6 +56,9 @@ type PayInput struct {
 	// Trả ngoại lệ khi CTV chưa đủ số hồ sơ tối thiểu: bắt buộc ghi lý do (vào lịch sử phiếu chi)
 	Exception bool   `json:"exception"`
 	Reason    string `json:"reason"`
+	// Total: tổng tiền kế toán đang thấy (số đã chuyển khoản). Có gửi thì máy chủ so với tổng lúc lập phiếu, lệch là báo
+	// (admin vừa sửa tiền / xoá ảnh hồ sơ). nil: app / web cũ không gửi, không so.
+	Total *int64 `json:"total"`
 }
 
 type BatchList struct {
@@ -429,8 +432,11 @@ func (s *paymentService) Pay(ctx context.Context, by *model.User, ctvID int64, i
 		in.AdjustmentIDs = []int64{}
 	}
 	bid, total, err := s.payments.Pay(ctx, repository.PayInput{CTVID: ctvID, By: by.ID, Ref: truncate(in.Ref, 100),
-		PayMin: st.PayMin, HouseIDs: in.HouseIDs, AdjIDs: in.AdjustmentIDs, Reason: reason})
+		PayMin: st.PayMin, HouseIDs: in.HouseIDs, AdjIDs: in.AdjustmentIDs, Reason: reason, SeenTotal: in.Total})
 	if err != nil {
+		if errors.Is(err, repository.ErrStale) && in.Total != nil {
+			return "", 0, fail(ErrConflict, "Số liệu vừa đổi, tải lại trang rồi kiểm lại.")
+		}
 		return "", 0, payError(err)
 	}
 	return fmt.Sprintf("Đã ghi nhận thanh toán %s.", Money(total)), bid, nil

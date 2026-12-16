@@ -159,12 +159,13 @@ func FillProblems(ps []model.Photo, now time.Time) int { return fillProblemsAt(p
 // FillFor: fillFor cho lệnh ntctl.
 func FillFor(h *model.House, ps []model.Photo, now time.Time) int { return fillFor(h, ps, now) }
 
-// fillFor: như FillProblems cho ảnh của hồ sơ h. Hồ sơ đã gửi (không còn sửa được) tính tuổi ảnh tới lúc gửi:
-// ảnh đạt lúc gửi thì vẫn đạt, không thành "quá cũ" (0 ảnh đạt, 0đ) chỉ vì hôm nay đã qua MaxAgeDays.
+// fillFor: như FillProblems cho ảnh của hồ sơ h. Hồ sơ đã gửi (không còn sửa được) tính tuổi ảnh tới lần CTV gửi gần
+// nhất (House.AgeRef, cùng mốc Save đã dùng tính tiền lúc gửi): ảnh đạt lúc gửi thì vẫn đạt, không thành "quá cũ" (0 ảnh
+// đạt, 0đ) chỉ vì hôm nay đã qua MaxAgeDays; hồ sơ gửi lại thì không tính theo lần gửi đầu (tiền khác tiền đã lưu).
 func fillFor(h *model.House, ps []model.Photo, now time.Time) int {
 	ageAt := now
-	if !model.Editable(h.Status) && h.SubmittedAt != nil {
-		ageAt = *h.SubmittedAt
+	if at := h.AgeRef(); !model.Editable(h.Status) && at != nil {
+		ageAt = *at
 	}
 	return fillProblemsAt(ps, now, ageAt)
 }
@@ -355,6 +356,7 @@ func CleanFields(f model.HouseFields) model.HouseFields {
 		Address:         truncate(f.Address, MaxAddressLen),
 		ContractorName:  truncate(f.ContractorName, 200),
 		ContractorPhone: normPhone(f.ContractorPhone), // +84... lưu thành 0...
+		Sent:            f.Sent,
 	}
 	if f.Floors != nil && *f.Floors > 0 && *f.Floors < 200 {
 		v := *f.Floors

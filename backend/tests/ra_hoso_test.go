@@ -208,7 +208,9 @@ func TestRAInboxEditAddressKeepsMoney(t *testing.T) {
 			"address": addr, "floors": 3, "stage": model.Stages[1], "contractor_name": "Xây dựng ABC", "contractor_phone": "0901234567"}), http.StatusOK)
 	}
 	id := e.newHouse(t, ctv, 6, 63000, 10.80)
-	e.roExec(t, `UPDATE houses SET source = 'inbox', scope = 'trong_ngoai', submitted_at = NOW() - interval '40 days' WHERE id = $1`, id)
+	// hồ sơ Messenger thật không có last_sent_at (chỉ CTV gửi từ app mới ghi, migration 047): mốc tuổi ảnh là submitted_at
+	e.roExec(t, `UPDATE houses SET source = 'inbox', scope = 'trong_ngoai', submitted_at = NOW() - interval '40 days', last_sent_at = NULL
+		WHERE id = $1`, id)
 	e.roExec(t, `UPDATE photos SET exif_time = $2 WHERE house_id = $1`, id, roTime(-41*24*time.Hour))
 	edit(id, "15 Nguyễn Huệ, Đà Nẵng")
 	if d := e.roDetail(t, id, admin.AccessToken); d.Valid != 6 || d.House.Amount != 50000 {
