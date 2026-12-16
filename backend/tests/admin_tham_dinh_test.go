@@ -76,6 +76,20 @@ func TestAdminThamDinh(t *testing.T) {
 
 	// đường dẫn chỉ cho admin (sửa thông tin công trình) vẫn chạy với quyền admin
 	expectStatus(t, adminTD(t, e, http.MethodPut, path+"/info", admin.AccessToken, `{"contractor_name":"Công ty Xây Dựng An"}`, "application/json"), http.StatusOK)
+	// duyệt ở tab Thẩm định (đường dẫn chỉ admin, người kiểm duyệt): chạy với quyền admin, dấu bộ ảnh lấy từ bản không tiền
+	var sig struct {
+		MediaSig string      `json:"media_sig"`
+		House    model.House `json:"house"`
+	}
+	decodeData(t, adminTD(t, e, http.MethodGet, path, admin.AccessToken, "", ""), &sig)
+	if sig.MediaSig == "" || sig.House.Status != model.StatusPending {
+		t.Fatalf("tab Thẩm định cần dấu bộ ảnh để duyệt: %+v", sig)
+	}
+	expectStatus(t, adminTD(t, e, http.MethodPost, path+"/review", admin.AccessToken, `{"action":"duyet","media_sig":"`+sig.MediaSig+`"}`, "application/json"), http.StatusOK)
+	decodeData(t, e.do(t, http.MethodGet, path, admin.AccessToken, nil), &full)
+	if full.House.Status != model.StatusApproved {
+		t.Fatalf("duyệt ở tab Thẩm định: trạng thái %q", full.House.Status)
+	}
 	// /me không đổi vai trò
 	var me struct {
 		User model.User `json:"user"`

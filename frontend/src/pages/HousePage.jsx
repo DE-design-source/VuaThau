@@ -62,10 +62,12 @@ function House({ id, d, reload, order }) {
   const h = d.house
   const ps = d.photos || []
   // thẩm định viên, tab Thẩm định của admin (/tham-dinh): máy chủ không gửi tiền, tài khoản, SĐT CTV (appraiser_view.go),
-  // không hiện các ô này; chấm phiếu thẩm định. tab: admin ở tab Thẩm định chỉ sửa thông tin công trình, không duyệt.
+  // không hiện các ô này; chấm phiếu thẩm định. tab: admin ở tab Thẩm định sửa thông tin công trình, duyệt / trả lại / từ chối
+  // (không có tiền, loại chụp, sửa ảnh).
   const { td, tab, base } = useTdView()
   // duyệt, sửa hồ sơ, sửa giá: admin + người kiểm duyệt (phân quyền v0.5)
   const admin = (role === 'admin' && !tab) || role === 'kiemduyet'
+  const reviewer = admin || tab
   const issues = d.issues || []
   const fieldsTodo = (d.checklist || []).filter((c) => !c.ok && c.key !== 'anh')
   const bank = bankParts(h.ctv_bank)
@@ -148,7 +150,7 @@ function House({ id, d, reload, order }) {
                 <>
                   {' '}
                   <Link to={`${base}/${h.dup_of}`}>Xem hồ sơ {hsId(h.dup_of)} đã chụp trước</Link>
-                  {admin && '. AI nhầm thì bấm Hoàn tác để đưa về chờ duyệt.'}
+                  {reviewer && '. AI nhầm thì bấm Hoàn tác để đưa về chờ duyệt.'}
                 </>
               )}
             </div>
@@ -288,14 +290,16 @@ function House({ id, d, reload, order }) {
         {/* ---------------- cột phải ---------------- */}
         <div className="hp-right">
           <div className="hp-actions">
-            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} />}
-            {admin && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
+            {reviewer && h.status === 'cho_duyet' && (
+              <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} base={base} list={tab ? `${base}?status=cho_duyet` : '/queue'} />
+            )}
+            {reviewer && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
               <div className="hp-done">
                 <div>
                   <b>{{ da_duyet: 'Đã duyệt hồ sơ', tra_lai: 'Đã trả lại cho CTV', tu_choi: 'Đã từ chối hồ sơ' }[h.status]}</b>
                   <small>
                     {{
-                      da_duyet: `Chuyển kế toán thanh toán ${money(h.amount)} cho ${h.ctv_name}.`,
+                      da_duyet: tab ? `Chuyển kế toán thanh toán cho ${h.ctv_name}.` : `Chuyển kế toán thanh toán ${money(h.amount)} cho ${h.ctv_name}.`,
                       tra_lai: `${h.ctv_name} sẽ thấy lý do trên app.`,
                       tu_choi: 'Hồ sơ không được tính tiền.',
                     }[h.status]}
@@ -312,7 +316,7 @@ function House({ id, d, reload, order }) {
                 </a>
               </div>
             )}
-            {!admin && <StatusBadge status={h.status} />}
+            {!reviewer && <StatusBadge status={h.status} />}
             {(role === 'ketoan' || role === 'kiemduyet') && h.status === 'da_duyet' && (
               <Link
                 className="btn btn-primary"
@@ -728,15 +732,16 @@ function AIRead({ v, use }) {
   )
 }
 
-function Review({ id, act, busy, left, next, order, reasons, mediaSig }) {
+// base: đường dẫn hồ sơ (/houses, tab Thẩm định /tham-dinh); list: hết hồ sơ chờ duyệt thì về đây
+function Review({ id, act, busy, left, next, order, reasons, mediaSig, base, list }) {
   const [mode, setMode] = useState('') // '' | tra_lai | tu_choi
   const [reason, setReason] = useState('')
   // Duyệt xong sang hồ sơ chờ duyệt kế tiếp theo đúng thứ tự đang duyệt ở hàng chờ (next_id), hết thì về hàng chờ
-  const to = (nid) => `/houses/${nid}${order === 'asc' ? '?order=asc' : ''}`
+  const to = (nid) => `${base}/${nid}${order === 'asc' ? '?order=asc' : ''}`
   // media_sig: bộ ảnh / video đang xem; CTV (còn 1 giờ sửa) vừa thêm / xoá ảnh thì máy chủ báo tải lại, không duyệt bộ chưa xem
   const send = (action) =>
     act(action, () => houseApi.review(id, { action, reason: action === 'duyet' ? '' : reason, order, media_sig: mediaSig }), {
-      go: (data) => (data.next_id ? to(data.next_id) : '/queue'),
+      go: (data) => (data.next_id ? to(data.next_id) : list),
     })
   return (
     <div className="hp-review">
@@ -752,7 +757,7 @@ function Review({ id, act, busy, left, next, order, reasons, mediaSig }) {
         </Button>
         <div className="hp-next">
           <small>{left > 0 ? `Còn ${left} hồ sơ chờ duyệt khác` : 'Hồ sơ chờ duyệt cuối cùng'}</small>
-          <Link to={next ? to(next) : '/queue'}>
+          <Link to={next ? to(next) : list}>
             {next ? 'Hồ sơ kế tiếp' : 'Về hàng chờ'}
             <svg width="12" height="12" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true">
               <path d="M12 4l12 12-12 12" />
