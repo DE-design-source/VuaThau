@@ -28,7 +28,10 @@ export default function Header() {
   const [open, setOpen] = useState(false)
 
   const links = guest ? guestLinks : navLinks.filter((l) => role && l.roles.includes(role))
-  const groups = [...new Set(links.map((l) => l.group))]
+  // hidden: trang không có mục riêng trên menu (vẫn dùng cho tên trang); also: đường dẫn khác cũng làm sáng mục này
+  const shown = links.filter((l) => !l.hidden)
+  const groups = [...new Set(shown.map((l) => l.group))]
+  const lit = (l, isActive) => isActive || Boolean(l.also?.some((p) => pathname === p || pathname.startsWith(`${p}/`)))
   // Tên trang trên thanh trên: so theo đoạn đường dẫn (/houses khớp /houses/12, không khớp /housesx). Trang có route
   // nhưng không nằm trong menu vai trò này: lấy tên trong menu chung; đường dẫn lạ (trang 404): "Không tìm thấy trang".
   const crumb = pageLabel(pathname, links)
@@ -51,7 +54,7 @@ export default function Header() {
           {groups.map((g) => (
             <div key={g} className="side-group">
               <span className="side-label">{g}</span>
-              {links
+              {shown
                 .filter((l) => l.group === g)
                 .map((l) =>
                   l.locked ? (
@@ -62,7 +65,7 @@ export default function Header() {
                       <Icon name="lock" size={14} className="side-lock" />
                     </Link>
                   ) : (
-                    <NavLink key={l.to} to={l.to} className="side-link">
+                    <NavLink key={l.to} to={l.to} className={({ isActive }) => (lit(l, isActive) ? 'side-link active' : 'side-link')}>
                       <Icon name={l.icon} />
                       <span>{l.label}</span>
                       {(l.badge === true || l.badge?.includes?.(role)) && todo > 0 && <em className="side-count">{todo}</em>}

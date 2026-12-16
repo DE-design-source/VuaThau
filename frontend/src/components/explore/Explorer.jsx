@@ -63,11 +63,12 @@ const km = (m) => (m >= 1000 ? `${m / 1000} km` : `${m} m`)
  *   trừ công trình đã có CTV chụp); ctvPins, customers: có thì thêm tab Cộng tác viên, Khách hàng (trang quản lý).
  * role: 'admin' | 'kiemduyet' | 'ketoan' | 'sale' | '' (khách); statuses: { mã: { label } } (ô Trạng thái, admin / người kiểm duyệt / kế toán);
  * fitKey: đổi khi đổi dữ liệu của máy chủ (bản đồ canh lại); pop(p): HTML thẻ khi bấm ghim; card(p): props SiteCard;
- * fresh: Set id mới (thời gian thực); head: phần cạnh tab (nút thời gian thực); footer({ sites, dezon, total });
+ * fresh: Set id mới (thời gian thực); head: phần cạnh tab (nút thời gian thực); footer({ sites, dezon, total }): cuối danh sách;
+ * top({ sites, dezon, total }): đầu cột, trên tab (ô số liệu tổng quan, góp ý 16/12/2026);
  * busy: đang tải; scopes: [{ key, id, label, name, onClear }] đang xem riêng 1 nhà thầu / 1 CTV; ageColors, hint: trang khách.
  * ctvNames: { mã CTV: tên } khi điểm không có mã CTV (bản đồ sale): ô CTV lọc theo tên, bộ mẫu có mã CTV vẫn dùng được.
  */
-export default function Explorer({ points: allPoints, noPos = NONE, scopes = NONE, provinces = NONE, staleDays = 30, fitKey, pop, card, fresh, head, footer, busy, dezon = NONE, ctvPins, customers, ageColors = false, hint, role = '', statuses, ctvNames = null }) {
+export default function Explorer({ points: allPoints, noPos = NONE, scopes = NONE, provinces = NONE, staleDays = 30, fitKey, pop, card, fresh, head, footer, busy, dezon = NONE, ctvPins, customers, ageColors = false, hint, role = '', statuses, ctvNames = null, top }) {
   const [sp, setSp] = useSearchParams()
   const sale = role === 'sale'
   const staff = role === 'admin' || role === 'kiemduyet' || role === 'ketoan'
@@ -339,6 +340,8 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   // canh lại bản đồ khi đổi bộ lọc (không tính ô tìm chữ, sắp xếp, khung bản đồ; đang lọc theo khung: giữ nguyên chỗ xem)
   const mapFit = f.bb ? `bb|${fitKey}` : `${fitKey}|${[f.q, f.prov, f.ward, f.stage, f.kind, f.floors, f.scale, f.nt, f.ctv, f.status, f.src, f.shot, f.age, f.from, f.to, f.ver].join('|')}`
   const selectedProv = f.prov.length === 1 ? f.prov[0] : ''
+  // số liệu (top, footer) nhận đúng danh sách tab Công trình đang hiện: cùng 1 nguồn với tab
+  const listArgs = { sites: rows.filter((it) => !it.d).map((it) => it.p), dezon: rows.filter((it) => it.d).length, total: rows.length }
 
   return (
     <div className="ex">
@@ -359,6 +362,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
 
       <div className="ex-body">
         <section className="ex-list">
+          {typeof top === 'function' ? top(listArgs) : top}
           {(layered || head) && (
             <div className="ex-tabs-row">
               {layered && (
@@ -395,74 +399,77 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
             </>
           ) : (
             <>
-              <div className="ex-filters">
-                <FilterPill
-                  label="Tỉnh thành"
-                  values={f.prov}
-                  options={provOpts}
-                  pinned={usedProvinces()}
-                  onChange={(v) => {
-                    noteProvinces(v)
-                    setF({ prov: v, ward: [] })
-                  }}
-                />
-                <FilterPill label="Phường, xã" values={f.ward} options={wardOpts} onChange={(v) => setF({ ward: v })} title={f.prov.length ? undefined : 'Chọn tỉnh trước để danh sách phường gọn hơn'} />
-                <FilterPill label="Giai đoạn" values={f.stage} options={stageOpts} quick={[{ label: 'Giai đoạn đầu (móng + phần thô)', values: EARLY_STAGES }]} onChange={(v) => setF({ stage: v })} />
-                <FilterPill label="Loại công trình" width={170} values={f.kind} options={kindOpts} onChange={(v) => setF({ kind: v })} />
-                <FilterPill label="Nhà thầu" values={f.nt} options={ntOpts} onChange={(v) => setF({ nt: v })} />
-                <FilterPill
-                  label="Ngày chụp"
-                  single
-                  value={f.age}
-                  options={ageOpts}
-                  hideZero={false}
-                  keepOpen={(v) => v === 'custom'}
-                  onChange={(v) => setF({ age: v, ...(v === 'custom' ? {} : { from: '', to: '' }) })}
-                  footer={
-                    f.age === 'custom' ? (
-                      <div className="fp-dates">
-                        <DateRange label="Khoảng ngày chụp" from={f.from} to={f.to} onChange={(v) => setF({ from: v.from ?? f.from, to: v.to ?? f.to })} />
+              {/* khung bộ lọc: ô lọc, Bộ lọc khác, Đang lọc chung 1 khung (góp ý 16/12/2026) */}
+              <div className="ex-fbox">
+                <div className="ex-filters">
+                  <FilterPill
+                    label="Tỉnh thành"
+                    values={f.prov}
+                    options={provOpts}
+                    pinned={usedProvinces()}
+                    onChange={(v) => {
+                      noteProvinces(v)
+                      setF({ prov: v, ward: [] })
+                    }}
+                  />
+                  <FilterPill label="Phường, xã" values={f.ward} options={wardOpts} onChange={(v) => setF({ ward: v })} title={f.prov.length ? undefined : 'Chọn tỉnh trước để danh sách phường gọn hơn'} />
+                  <FilterPill label="Giai đoạn" values={f.stage} options={stageOpts} quick={[{ label: 'Giai đoạn đầu (móng + phần thô)', values: EARLY_STAGES }]} onChange={(v) => setF({ stage: v })} />
+                  <FilterPill label="Loại công trình" width={170} values={f.kind} options={kindOpts} onChange={(v) => setF({ kind: v })} />
+                  <FilterPill label="Nhà thầu" values={f.nt} options={ntOpts} onChange={(v) => setF({ nt: v })} />
+                  <FilterPill
+                    label="Ngày chụp"
+                    single
+                    value={f.age}
+                    options={ageOpts}
+                    hideZero={false}
+                    keepOpen={(v) => v === 'custom'}
+                    onChange={(v) => setF({ age: v, ...(v === 'custom' ? {} : { from: '', to: '' }) })}
+                    footer={
+                      f.age === 'custom' ? (
+                        <div className="fp-dates">
+                          <DateRange label="Khoảng ngày chụp" from={f.from} to={f.to} onChange={(v) => setF({ from: v.from ?? f.from, to: v.to ?? f.to })} />
+                        </div>
+                      ) : null
+                    }
+                  />
+                  <FilterPill
+                    label="Bán kính"
+                    single
+                    value={f.near ? String(f.r || 1000) : ''}
+                    text={f.near ? km(f.r || 1000) : ''}
+                    options={RADII.map((r) => ({ value: String(r), label: km(r) }))}
+                    hideZero={false}
+                    onChange={setRadius}
+                    footer={
+                      <div className="fp-near">
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => nearMe()}>
+                          ⌖ Gần tôi (GPS)
+                        </button>
+                        <small className="muted">{f.near ? `Quanh: ${f.near.name}` : 'Chọn địa điểm ở ô tìm, chuột phải lên bản đồ, hoặc bấm Gần tôi.'}</small>
                       </div>
-                    ) : null
-                  }
-                />
-                <FilterPill
-                  label="Bán kính"
-                  single
-                  value={f.near ? String(f.r || 1000) : ''}
-                  text={f.near ? km(f.r || 1000) : ''}
-                  options={RADII.map((r) => ({ value: String(r), label: km(r) }))}
-                  hideZero={false}
-                  onChange={setRadius}
-                  footer={
-                    <div className="fp-near">
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => nearMe()}>
-                        ⌖ Gần tôi (GPS)
-                      </button>
-                      <small className="muted">{f.near ? `Quanh: ${f.near.name}` : 'Chọn địa điểm ở ô tìm, chuột phải lên bản đồ, hoặc bấm Gần tôi.'}</small>
-                    </div>
-                  }
-                />
-                <FilterPill label="Sắp xếp" single width={170} value={f.sort} text={f.sort ? lbl(SORTS, f.sort) : ''} options={SORTS.filter((s) => s.value && !(sale && s.noSale))} hideZero={false} onChange={(v) => setF({ sort: v })} />
-                <button type="button" className={`ex-filter-btn ${extraOn ? 'on' : ''}`} aria-expanded={extra || extraOn > 0} onClick={() => setExtra(!extra)}>
-                  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-                    <path d="M3 6h18v2H3zm4 5h10v2H7zm3 5h4v2h-4z" fill="currentColor" />
-                  </svg>
-                  Bộ lọc khác{extraOn ? <b>{extraOn}</b> : null}
-                </button>
-              </div>
-              {(extra || extraOn > 0) && (
-                <div className="ex-filters ex-filters-more">
-                  <FilterPill label="Nguồn" values={f.src} options={srcOpts} hideZero={false} onChange={(v) => setF({ src: v })} />
-                  <FilterPill label="Số tầng" values={f.floors} options={floorOpts} onChange={(v) => setF({ floors: v })} />
-                  <FilterPill label="Quy mô" values={f.scale} options={scaleOpts} onChange={(v) => setF({ scale: v })} />
-                  <FilterPill label="Lần chụp" single value={f.shot} options={shotOpts} hideZero={false} onChange={(v) => setF({ shot: v })} />
-                  {showCtvFilter && <FilterPill label="CTV" values={f.ctv} options={ctvOpts} onChange={(v) => setF({ ctv: v })} />}
-                  {staff && <FilterPill label="Trạng thái" values={f.status} options={statusOpts} onChange={(v) => setF({ status: v })} />}
-                  {(sale || staff) && <FilterPill label="Xác minh" single value={f.ver} options={verOpts} hideZero={false} onChange={(v) => setF({ ver: v })} />}
+                    }
+                  />
+                  <FilterPill label="Sắp xếp" single width={170} value={f.sort} text={f.sort ? lbl(SORTS, f.sort) : ''} options={SORTS.filter((s) => s.value && !(sale && s.noSale))} hideZero={false} onChange={(v) => setF({ sort: v })} />
+                  <button type="button" className={`ex-filter-btn ${extraOn ? 'on' : ''}`} aria-expanded={extra || extraOn > 0} onClick={() => setExtra(!extra)}>
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                      <path d="M3 6h18v2H3zm4 5h10v2H7zm3 5h4v2h-4z" fill="currentColor" />
+                    </svg>
+                    Bộ lọc khác{extraOn ? <b>{extraOn}</b> : null}
+                  </button>
                 </div>
-              )}
-              <ActiveFilters chips={chips} onClear={clearAll} />
+                {(extra || extraOn > 0) && (
+                  <div className="ex-filters ex-filters-more">
+                    <FilterPill label="Nguồn" values={f.src} options={srcOpts} hideZero={false} onChange={(v) => setF({ src: v })} />
+                    <FilterPill label="Số tầng" values={f.floors} options={floorOpts} onChange={(v) => setF({ floors: v })} />
+                    <FilterPill label="Quy mô" values={f.scale} options={scaleOpts} onChange={(v) => setF({ scale: v })} />
+                    <FilterPill label="Lần chụp" single value={f.shot} options={shotOpts} hideZero={false} onChange={(v) => setF({ shot: v })} />
+                    {showCtvFilter && <FilterPill label="CTV" values={f.ctv} options={ctvOpts} onChange={(v) => setF({ ctv: v })} />}
+                    {staff && <FilterPill label="Trạng thái" values={f.status} options={statusOpts} onChange={(v) => setF({ status: v })} />}
+                    {(sale || staff) && <FilterPill label="Xác minh" single value={f.ver} options={verOpts} hideZero={false} onChange={(v) => setF({ ver: v })} />}
+                  </div>
+                )}
+                <ActiveFilters chips={chips} onClear={clearAll} />
+              </div>
               {scopes.length > 0 && (
                 <div className="ex-scopes">
                   {scopes.map((s) => (
@@ -530,8 +537,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
                   </button>
                 </div>
               )}
-              {/* footer nhận đúng danh sách đang hiện: số liệu cùng 1 nguồn với tab */}
-              {typeof footer === 'function' ? footer({ sites: rows.filter((it) => !it.d).map((it) => it.p), dezon: rows.filter((it) => it.d).length, total: rows.length }) : footer}
+              {typeof footer === 'function' ? footer(listArgs) : footer}
             </>
           )}
         </section>

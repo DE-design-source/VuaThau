@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import reportApi from '@/api/reportApi'
 import { toast } from '@/services/toast'
-import { Button, DateRange, Empty, Kpi, PageHead, PageState } from '@/components/ui'
+import { BarChart, Button, DateRange, Empty, Kpi, PageHead, PageState, PieChart } from '@/components/ui'
 import { money } from '@/utils/format'
 import { saveBlob } from '@/utils/download'
 
@@ -89,6 +89,109 @@ function periodLabel(key = '') {
   return key
 }
 
+const TONE_COLOR = { wait: 'var(--tone-wait)', ok: 'var(--tone-ok)', warn: 'var(--tone-warn)', bad: 'var(--tone-bad)' }
+const MAX_FILL_DAYS = 92
+const TOP_CTV = 10
+
+/** Nhãn ngắn trên trục biểu đồ: "2026-12-11" → "11/12", "2026-W50" → "Tuần 50", "2026-12" → "12/2026". */
+function shortLabel(key = '') {
+  let m = /^\d{4}-(\d{2})-(\d{2})$/.exec(key)
+  if (m) return `${m[2]}/${m[1]}`
+  m = /^\d{4}-W(\d{2})$/.exec(key)
+  if (m) return `Tuần ${+m[1]}`
+  m = /^(\d{4})-(\d{2})$/.exec(key)
+  if (m) return `${m[2]}/${m[1]}`
+  return key
+}
+
+/** Các mốc trên trục: theo ngày thì đủ mọi ngày from..to (ngày không có số = 0), còn lại là các khoá có số liệu; cũ trước. */
+function axisKeys(group, from, to, keys) {
+  const all = [...new Set(keys)].sort()
+  if (group !== 'day' || !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return all
+  const a = Date.parse(`${from}T00:00:00Z`)
+  const b = Date.parse(`${to}T00:00:00Z`)
+  if (!(b >= a) || (b - a) / 864e5 > MAX_FILL_DAYS) return all
+  const out = []
+  for (let t = a; t <= b; t += 864e5) out.push(new Date(t).toISOString().slice(0, 10))
+  return out
+}
+
+/** Biểu đồ từ chính số liệu trang: tiền / hồ sơ theo kỳ, top CTV, tỷ lệ luồng duyệt. */
+function ReportCharts({ d, group, groupWord }) {
+  const periods = d.periods || []
+  const flowPeriods = d.flow_periods || []
+  const keys = axisKeys(group, d.from, d.to, [...periods, ...flowPeriods].map((p) => p.key))
+  const byKey = (rows) => Object.fromEntries(rows.map((r) => [r.key, r]))
+  const pk = byKey(periods)
+  const fk = byKey(flowPeriods)
+  const labels = keys.map(shortLabel)
+  const tips = keys.map(periodLabel)
+  const flowSum = FLOW.reduce((a, [k]) => a + (d.flow?.[k] || 0), 0)
+
+  const paidCTVs = (d.per_ctv || []).slice(0, TOP_CTV)
+  const flowCTVs = paidCTVs.length ? [] : (d.flow_per_ctv || []).slice(0, TOP_CTV)
+  const topRows = paidCTVs.length ? paidCTVs : flowCTVs
+  const ctvName = (c) => c.name || 'Không rõ CTV'
+
+  const cards = []
+  if (periods.length)
+    cards.push(
+      <div key="money" className="card stack">
+        <h2>Tiền đã chi theo {groupWord}</h2>
+        <BarChart
+          label={`Tiền đã chi theo ${groupWord}`}
+          labels={labels}
+          tips={tips}
+          format={money}
+          series={[{ name: 'Đã chi', color: 'var(--tone-done)', values: keys.map((k) => pk[k]?.total || 0) }]}
+        />
+      </div>,
+    )
+  if (flowPeriods.length)
+    cards.push(
+      <div key="flow" className="card stack">
+        <h2>Hồ sơ theo {groupWord}</h2>
+        <BarChart
+          label={`Hồ sơ theo ${groupWord}`}
+          labels={labels}
+          tips={tips}
+          integer
+          series={FLOW.map(([k, , tone, , short]) => ({ name: short, color: TONE_COLOR[tone], values: keys.map((x) => fk[x]?.[k] || 0) }))}
+        />
+      </div>,
+    )
+  if (topRows.length)
+    cards.push(
+      <div key="ctv" className="card stack">
+        <h2>Top CTV</h2>
+        {paidCTVs.length ? (
+          <BarChart
+            horizontal
+            label="Top CTV"
+            labels={paidCTVs.map(ctvName)}
+            format={money}
+            series={[{ name: 'Đã chi', color: 'var(--tone-done)', values: paidCTVs.map((c) => c.total || 0) }]}
+          />
+        ) : (
+          <BarChart
+            horizontal
+            label="Top CTV"
+            labels={flowCTVs.map(ctvName)}
+            series={FLOW.slice(0, 2).map(([k, , tone, , short]) => ({ name: short, color: TONE_COLOR[tone], values: flowCTVs.map((c) => c[k] || 0) }))}
+          />
+        )}
+      </div>,
+    )
+  if (flowSum)
+    cards.push(
+      <div key="pie" className="card stack">
+        <h2>Luồng duyệt hồ sơ</h2>
+        <PieChart label="Luồng duyệt hồ sơ" data={FLOW.map(([k, label, tone]) => ({ label, value: d.flow?.[k] || 0, color: TONE_COLOR[tone] }))} />
+      </div>,
+    )
+  return cards.length ? <div className="grid-2">{cards}</div> : null
+}
+
 export default function ReportPage() {
   const [sp, setSp] = useSearchParams()
   const cur = { from: sp.get('from') || '', to: sp.get('to') || '', group: sp.get('group') || '' }
@@ -149,6 +252,8 @@ export default function ReportPage() {
         duyệt trong khoảng này vẫn được đếm ở ô Admin duyệt. Hồ sơ gửi qua Messenger tính vào ô CTV gửi duyệt, hồ sơ hệ thống tự từ chối
         vì trùng tính vào ô Từ chối.
       </p>
+
+      <ReportCharts d={d} group={group} groupWord={groupWord} />
 
       <div className="grid-2">
         <div className="card stack">

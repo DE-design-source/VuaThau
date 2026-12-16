@@ -211,7 +211,7 @@ func run() error {
 			AuthHandler:    handler.NewAuthHandler(authSvc).WithNTPending(ntSvc.Pending),
 			UserHandler:    handler.NewUserHandler(userSvc, authSvc),
 			HouseHandler:   handler.NewHouseHandler(houseSvc),
-			PaymentHandler: handler.NewPaymentHandler(paySvc, gVerifier.ClientID()).WithNTForm(cfg.LarkNTForm),
+			PaymentHandler: handler.NewPaymentHandler(paySvc, gVerifier.ClientID()).WithNTForm(cfg.LarkNTForm).WithAIWait(houseSvc.AIWait),
 			NT:             handler.NewNTHandler(ntApp),
 			Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
 			Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db))),

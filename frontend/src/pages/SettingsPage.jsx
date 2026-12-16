@@ -6,6 +6,7 @@ import useAct from '@/hooks/useAct'
 import useCfg, { reloadCfg } from '@/hooks/useCfg'
 import configApi from '@/api/configApi'
 import mapApi from '@/api/mapApi'
+import AiOptionsForm from '@/pages/parts/AiOptionsForm'
 import { Button, PageHead, PageState, Pill } from '@/components/ui'
 import { parseMoney, vnTime } from '@/utils/format'
 
@@ -156,46 +157,49 @@ function AiRulesBox() {
   const text = v ?? d.rules ?? ''
   const max = d.max || 8000
   return (
-    <form
-      className="card stack"
-      onSubmit={(e) => {
-        e.preventDefault()
-        act('ai', () => configApi.saveAiRules(text)).then((j) => j && setV(null))
-      }}
-    >
+    <div className="card stack">
       <h2>Quy tắc duyệt ảnh cho AI</h2>
-      <p className="muted">
-        Viết thêm quy tắc để AI đọc và đánh giá ảnh (ảnh có phải công trình không, chụp trong hay ngoài, giai đoạn, nhà thầu...). AI làm theo quy tắc này
-        từ lượt đọc ảnh tiếp theo; nếu mâu thuẫn với lời dặn mặc định thì ưu tiên quy tắc ở đây. Để trống: AI dùng lời dặn mặc định.
-      </p>
-      <textarea
-        className="input mono-ish"
-        rows={10}
-        maxLength={max}
-        value={text}
-        placeholder={'Ví dụ:\n- Ảnh chụp bảng giấy phép xây dựng cũng tính là ảnh công trình.\n- Ảnh chụp từ trên cao (flycam) vẫn tính là chụp ngoài.'}
-        onChange={(e) => setV(e.target.value)}
-      />
-      <div className="row-between">
-        <small className="muted">
-          {text.length}/{max} ký tự{d.at ? ` · sửa lần cuối ${vnTime(d.at)}` : ''}
-        </small>
-        <div className="row-wrap">
-          {v !== null && (
-            <Button variant="ghost" type="button" onClick={() => setV(null)}>
-              Huỷ sửa
+      <AiOptionsForm />
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          act('ai', () => configApi.saveAiRules(text)).then((j) => j && setV(null))
+        }}
+      >
+        <p className="muted">
+          Viết thêm quy tắc để AI đọc và đánh giá ảnh (ảnh có phải công trình không, chụp trong hay ngoài, giai đoạn, nhà thầu...). AI làm theo quy tắc này
+          từ lượt đọc ảnh tiếp theo; nếu mâu thuẫn với lời dặn mặc định thì ưu tiên quy tắc ở đây. Để trống: AI dùng lời dặn mặc định.
+        </p>
+        <textarea
+          className="input mono-ish"
+          rows={10}
+          maxLength={max}
+          value={text}
+          placeholder={'Ví dụ:\n- Ảnh chụp bảng giấy phép xây dựng cũng tính là ảnh công trình.\n- Ảnh chụp từ trên cao (flycam) vẫn tính là chụp ngoài.'}
+          onChange={(e) => setV(e.target.value)}
+        />
+        <div className="row-between">
+          <small className="muted">
+            {text.length}/{max} ký tự{d.at ? ` · sửa lần cuối ${vnTime(d.at)}` : ''}
+          </small>
+          <div className="row-wrap">
+            {v !== null && (
+              <Button variant="ghost" type="button" onClick={() => setV(null)}>
+                Huỷ sửa
+              </Button>
+            )}
+            <Button type="submit" loading={busy === 'ai'} disabled={v === null || v.trim() === (d.rules || '')}>
+              Lưu quy tắc
             </Button>
-          )}
-          <Button type="submit" loading={busy === 'ai'} disabled={v === null || v.trim() === (d.rules || '')}>
-            Lưu quy tắc
-          </Button>
+          </div>
         </div>
-      </div>
+      </form>
       <details>
         <summary className="muted">Xem lời dặn mặc định AI đang dùng</summary>
         <pre className="ai-prompt">{d.default_prompt}</pre>
       </details>
-    </form>
+    </div>
   )
 }
 

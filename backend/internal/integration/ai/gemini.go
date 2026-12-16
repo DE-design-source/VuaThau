@@ -35,7 +35,7 @@ func NewGemini(key, modelID, base string) Reader {
 		key:   strings.TrimSpace(key),
 		model: strings.TrimPrefix(modelID, "models/"),
 		base:  strings.TrimRight(base, "/"),
-		http:  &http.Client{Timeout: 5 * time.Minute},
+		http:  &http.Client{}, // thời gian chờ theo Options.Timeout (mỗi lần gọi)
 	}
 }
 
@@ -116,35 +116,9 @@ func (g *geminiReader) ReadPhotos(ctx context.Context, images [][]byte) (*Read, 
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.base+"/models/"+g.model+":generateContent", bytes.NewReader(body))
+	out, err := g.generate(ctx, body)
 	if err != nil {
 		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", g.key)
-
-	res, err := g.http.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("AI mất kết nối: %w", err)
-	}
-	defer res.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
-	if err != nil {
-		return nil, fmt.Errorf("AI mất kết nối: %w", err)
-	}
-	var out geminiResponse
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("AI lỗi %d: phản hồi không đọc được", res.StatusCode)
-	}
-	if res.StatusCode != http.StatusOK || out.Error != nil {
-		msg := ""
-		if out.Error != nil {
-			msg = out.Error.Message
-		}
-		if res.StatusCode == http.StatusTooManyRequests {
-			return nil, fmt.Errorf("AI bị giới hạn tốc độ: %s", msg)
-		}
-		return nil, fmt.Errorf("AI lỗi %d: %s", res.StatusCode, msg)
 	}
 	if out.PromptFeedback.BlockReason != "" {
 		return nil, fmt.Errorf("AI từ chối: %s", out.PromptFeedback.BlockReason)
@@ -167,4 +141,74 @@ func (g *geminiReader) ReadPhotos(ctx context.Context, images [][]byte) (*Read, 
 		return nil, fmt.Errorf("AI trả dữ liệu không đọc được: %w", err)
 	}
 	return &read, nil
+}
+
+// errRetry: lỗi đáng thử lại (mất kết nối, quá thời gian, quá tải 429 / 5xx).
+type errRetry struct{ error }
+
+func (e errRetry) Unwrap() error { return e.error }
+
+// generate: gọi Gemini, mỗi lần chờ tối đa Options.Timeout, lỗi tạm thời thì thử lại tối đa Options.Retries lần.
+func (g *geminiReader) generate(ctx context.Context, body []byte) (*geminiResponse, error) {
+	o := OptionsFrom(ctx)
+	retries := 0 // chưa lưu cấu hình AI: như trước, Gemini không thử lại
+	if _, set := ctx.Value(optionsKey{}).(Options); set {
+		retries = o.retries()
+	}
+	for try := 0; ; try++ {
+		out, err := g.once(ctx, body, o.timeout())
+		var re errRetry
+		if err == nil || try >= retries || !errors.As(err, &re) || ctx.Err() != nil {
+			return out, err
+		}
+		select {
+		case <-time.After(time.Duration(1<<try) * time.Second):
+		case <-ctx.Done():
+			return nil, err
+		}
+	}
+}
+
+func (g *geminiReader) once(ctx context.Context, body []byte, limit time.Duration) (*geminiResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.base+"/models/"+g.model+":generateContent", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", g.key)
+
+	res, err := g.http.Do(req)
+	if err != nil {
+		return nil, errRetry{fmt.Errorf("AI mất kết nối: %w", err)}
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	if err != nil {
+		return nil, errRetry{fmt.Errorf("AI mất kết nối: %w", err)}
+	}
+	var out geminiResponse
+	if err := json.Unmarshal(raw, &out); err != nil {
+		err = fmt.Errorf("AI lỗi %d: phản hồi không đọc được", res.StatusCode)
+		if res.StatusCode >= 500 {
+			return nil, errRetry{err}
+		}
+		return nil, err
+	}
+	if res.StatusCode != http.StatusOK || out.Error != nil {
+		msg := ""
+		if out.Error != nil {
+			msg = out.Error.Message
+		}
+		if res.StatusCode == http.StatusTooManyRequests {
+			return nil, errRetry{fmt.Errorf("AI bị giới hạn tốc độ: %s", msg)}
+		}
+		err := fmt.Errorf("AI lỗi %d: %s", res.StatusCode, msg)
+		if res.StatusCode >= 500 {
+			return nil, errRetry{err}
+		}
+		return nil, err
+	}
+	return &out, nil
 }

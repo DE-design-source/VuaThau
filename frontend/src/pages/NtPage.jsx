@@ -7,6 +7,7 @@ import useAuth from '@/hooks/useAuth'
 import ntApi from '@/api/ntApi'
 import { Button, PageHead, PageState, Pill } from '@/components/ui'
 import { displayCompanyName, vnDate, vnTime } from '@/utils/format'
+import NtTabs from '@/components/ui/NtTabs'
 
 const EMPTY = { phone: '', name: '', company: '' }
 // SĐT di động như máy chủ nhận (ValidMobile): đúng 10 số, bắt đầu bằng 0; "+84" / "84" đổi về 0
@@ -42,7 +43,8 @@ export default function NtPage() {
   const rows = d.rows || []
   return (
     <section className="stack">
-      <PageHead title="Nhà thầu dùng app" sub={`${rows.length} nhà thầu · tự đăng dự án và chụp nhật ký thi công trên app Vua Thầu Map`} />
+      <NtTabs />
+      <PageHead title="Nhà thầu" sub={`${rows.length} nhà thầu · tự đăng dự án và chụp nhật ký thi công trên app Vua Thầu Map`} />
       <form
         className="card stack narrow"
         noValidate

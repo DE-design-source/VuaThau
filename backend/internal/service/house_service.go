@@ -265,6 +265,10 @@ type HouseService interface {
 	AIRules(ctx context.Context) (*AIRules, error)
 	SaveAIRules(ctx context.Context, by *model.User, rules string) (string, *AIRules, error)
 	SavePhotoOrder(ctx context.Context, by *model.User, order string) (string, error)
+	// Cấu hình AI (mô hình, thời gian chờ, thử lại, AI kiểm ảnh trên app); AIWait: giây app chờ AI đọc hồ sơ
+	AIOptions(ctx context.Context) *AIOptionsInfo
+	SaveAIOptions(ctx context.Context, by *model.User, in AIOptions) (string, *AIOptionsInfo, error)
+	AIWait(ctx context.Context) int
 	// Bản đồ công khai (chưa đăng nhập): như sale, không tên CTV; ảnh đại diện qua link có chữ ký.
 	PublicMap(ctx context.Context, province string) (*SaleMapData, error)
 	PublicProject(ctx context.Context, id int64) (*PublicProject, error)
@@ -330,6 +334,7 @@ type houseService struct {
 	ctvGeo    ctvGeoCache               // toạ độ địa chỉ CTV (lớp Cộng tác viên trên bản đồ)
 	sync      repository.SyncRepository // quy tắc duyệt ảnh của admin (khoá ai_rules)
 	rules     aiRulesCache
+	aiOpts    aiOptionsCache                              // cấu hình AI (khoá ai_options)
 	customers repository.CustomerRepository               // khách hàng của CTV kinh doanh (nil: tắt)
 	dezon     repository.DezonRepository                  // công trình dezon.vn trên bản đồ (nil: tắt)
 	ntAlias   func(ctx context.Context) map[string]string // nhóm ảnh CTV đã gộp vào nhà thầu khác (nil: không gộp)
@@ -632,7 +637,8 @@ func (s *houseService) CheckPhoto(ctx context.Context, u *model.User, f Upload, 
 	// ảnh nhỏ gửi AI làm luôn ở đây: việc AI chạy nền (tới 2 phút) chỉ giữ vài trăm KB, không giữ ảnh đã giải nén
 	// (~50MB / ảnh 12MP) như trước
 	var small []byte
-	if s.ai.Enabled() {
+	aiOpt, _ := s.aiOptions(ctx) // trang Cấu hình: tắt AI kiểm ảnh lúc chụp thì chỉ kiểm trùng, giờ, vị trí
+	if s.ai.Enabled() && aiOpt.Check {
 		small, _ = imaging.SmallJPEG(img, SmallSide)
 	}
 	img = nil
@@ -646,8 +652,8 @@ func (s *houseService) CheckPhoto(ctx context.Context, u *model.User, f Upload, 
 	}
 	var read *ai.Read
 	aiOK := false
-	if dup == nil { // ảnh trùng: không gửi AI (đỡ tốn tiền), chỉ báo trùng
-		read, aiOK = s.checkAI(ctx, sha, small)
+	if dup == nil && aiOpt.Check { // ảnh trùng: không gửi AI (đỡ tốn tiền), chỉ báo trùng
+		read, aiOK = s.checkAI(ctx, sha, small, aiOpt)
 	}
 	var it ai.PhotoRead
 	hasIt := read != nil && len(read.Photos) > 0
@@ -709,7 +715,7 @@ func (s *houseService) priceSettings(ctx context.Context, h *model.House) (model
 // AI vẫn đọc tiếp ở nền và lưu kết quả theo sha256, lúc nộp hồ sơ dùng lại không đọc lần nữa.
 const CheckAIWait = 10 * time.Second
 
-func (s *houseService) checkAI(ctx context.Context, sha string, small []byte) (*ai.Read, bool) {
+func (s *houseService) checkAI(ctx context.Context, sha string, small []byte, o AIOptions) (*ai.Read, bool) {
 	type res struct {
 		r  *ai.Read
 		ok bool
@@ -719,13 +725,13 @@ func (s *houseService) checkAI(ctx context.Context, sha string, small []byte) (*
 	go func() {
 		defer s.bg.Done()
 		safe.Run("AI kiểm ảnh", func() {
-			bctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			bctx, cancel := context.WithTimeout(context.Background(), o.budget(2*time.Minute))
 			defer cancel()
 			r, ok := s.cachedOrRead(bctx, sha, small)
 			ch <- res{r, ok}
 		})
 	}()
-	t := time.NewTimer(CheckAIWait)
+	t := time.NewTimer(time.Duration(o.CheckWait) * time.Second) // mặc định CheckAIWait
 	defer t.Stop()
 	select {
 	case x := <-ch:
@@ -816,9 +822,10 @@ func (s *houseService) cachedOrRead(ctx context.Context, sha string, small []byt
 	if !s.ai.Enabled() || len(small) == 0 {
 		return nil, false
 	}
-	actx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	o, _ := s.aiOptions(ctx)
+	actx, cancel := context.WithTimeout(ctx, o.budget(2*time.Minute))
 	defer cancel()
-	r, err := s.ai.ReadPhotos(ai.WithRules(actx, s.aiRules(actx)), [][]byte{small})
+	r, err := s.ai.ReadPhotos(s.withAI(actx), [][]byte{small})
 	if err != nil {
 		log.Printf("AI kiểm 1 ảnh: %v", err)
 		return nil, false
@@ -1404,7 +1411,8 @@ func (s *houseService) startAI(hid int64, only []int64) {
 		defer s.bg.Done()
 		s.aiSem <- struct{}{}
 		defer func() { <-s.aiSem }()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		o, _ := s.aiOptions(context.Background())
+		ctx, cancel := context.WithTimeout(context.Background(), o.budget(10*time.Minute))
 		defer cancel()
 		var err error
 		if !safe.Run(fmt.Sprintf("AI hồ sơ #%d", hid), func() { err = s.runAI(ctx, hid, only) }) {
@@ -1466,7 +1474,7 @@ func (s *houseService) runAI(ctx context.Context, hid int64, only []int64) error
 	var r *ai.Read
 	ok := len(todo) == 0
 	if len(images) > 0 {
-		if r, err = s.ai.ReadPhotos(ai.WithRules(ctx, s.aiRules(ctx)), images); err != nil {
+		if r, err = s.ai.ReadPhotos(s.withAI(ctx), images); err != nil {
 			log.Printf("AI hồ sơ #%d: %v", hid, err)
 		} else {
 			ok = true

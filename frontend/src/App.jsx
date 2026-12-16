@@ -27,7 +27,6 @@ import SaleProjectsPage from '@/pages/sale/SaleProjectsPage'
 import SaleProjectPage from '@/pages/sale/SaleProjectPage'
 import ContractorsPage from '@/pages/sale/ContractorsPage'
 // Bản đồ (Leaflet) tải riêng khi mở trang, không làm nặng các trang khác
-const MessengerPaidPage = lazy(() => import('@/pages/MessengerPaidPage'))
 const MapPage = lazy(() => import('@/pages/MapPage'))
 const PlanPage = lazy(() => import('@/pages/PlanPage'))
 const PublicMapPage = lazy(() => import('@/pages/PublicMapPage'))
@@ -159,7 +158,8 @@ export default function App() {
           <Route path="accounting" element={g(<AccountingPage />, PAY)} />
           <Route path="payouts/:ctvId" element={g(<PayPage />, PAY)} />
           <Route path="batches" element={g(<PaymentsPage />, MONEY)} />
-          <Route path="doi-chieu-messenger" element={g(<Suspense fallback={<PageState err="" />}><MessengerPaidPage /></Suspense>, MONEY)} />
+          {/* Slide (Mai): bỏ Đối chiếu Messenger (ảnh tải qua app, không đọc Messenger nữa); link cũ về Phiếu chi */}
+          <Route path="doi-chieu-messenger" element={<Navigate to="/batches" replace />} />
           <Route path="batches/:id" element={g(<BatchPage />, MONEY)} />
           <Route path="reports" element={g(<ReportPage />, ['admin', 'ketoan'])} />
           <Route path="me" element={g(<AccountPage />, [...HOUSES, 'sale'])} />

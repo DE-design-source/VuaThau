@@ -103,7 +103,7 @@ func (r *logRepository) ForHouse(ctx context.Context, houseID int64, batchID *in
 }
 
 func (r *logRepository) Activity(ctx context.Context, roles []string, userID int64, from, to time.Time, limit int) ([]model.Log, error) {
-	rows, err := r.db.Query(ctx, `SELECT l.id, l.house_id, l.batch_id, l.user_id, COALESCE(u.name, ''), l.action, l.note, l.at
+	rows, err := r.db.Query(ctx, `SELECT l.id, l.house_id, l.batch_id, l.user_id, COALESCE(u.name, ''), u.role, l.action, l.note, l.at
 		FROM house_logs l JOIN users u ON u.id = l.user_id
 		WHERE u.role = ANY($1) AND ($2 = 0 OR l.user_id = $2) AND l.at >= $3 AND l.at < $4
 		ORDER BY l.at DESC, l.id DESC LIMIT $5`, roles, userID, from, to, limit)
@@ -114,7 +114,7 @@ func (r *logRepository) Activity(ctx context.Context, roles []string, userID int
 	out := []model.Log{}
 	for rows.Next() {
 		var l model.Log
-		if err := rows.Scan(&l.ID, &l.HouseID, &l.BatchID, &l.UserID, &l.UserName, &l.Action, &l.Note, &l.At); err != nil {
+		if err := rows.Scan(&l.ID, &l.HouseID, &l.BatchID, &l.UserID, &l.UserName, &l.UserRole, &l.Action, &l.Note, &l.At); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

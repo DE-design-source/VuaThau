@@ -1,7 +1,7 @@
 // Bản đồ công trình (/map, admin + người kiểm duyệt), kiểu Airbnb: ô tìm có gợi ý, tab Công trình | Cộng tác viên | Khách hàng,
 // lưới thẻ công trình có ảnh bên trái, bản đồ gom cụm ghim bên phải. Bộ lọc (tỉnh, phường, giai đoạn, loại, nhà thầu, ngày,
 // trạng thái...) lọc ngay trên máy, nằm trên URL (components/explore/Explorer). Máy chủ chỉ lọc khi xem riêng 1 CTV /
-// 1 nhà thầu (?ctv=, ?contractor=). Cuối danh sách: số liệu.
+// 1 nhà thầu (?ctv=, ?contractor=). Ô số liệu tổng quan ở đầu cột, trên tab (góp ý 16/12/2026); cuối danh sách: Thống kê theo cộng tác viên.
 // Bỏ nút "Cập nhật theo thời gian thực" (góp ý 16/12/2026: không cần thiết).
 import { useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -50,6 +50,27 @@ export default function MapPage() {
       onClear: () => set({ ctv: '' }),
     },
   ].filter(Boolean)
+  // Mọi số dưới đây đếm từ đúng danh sách đang hiện (tab Công trình, sau ô tìm + ô lọc), góp ý 01/12/2026:
+  // trước đây ô số liệu lấy số toàn hệ thống / số hồ sơ nên lệch với tab và không đổi khi tìm.
+  const stats = (sites) => {
+    const stale = sites.filter((p) => isStale(p.last_at || p.at, days)).length
+    const byCtv = new Map()
+    for (const p of sites) {
+      if (!p.ctv_id) continue
+      const r = byCtv.get(p.ctv_id) || { id: p.ctv_id, name: p.ctv_name, total: 0, recent: 0 }
+      r.total++
+      if (!isStale(p.last_at || p.at, days)) r.recent++
+      byCtv.set(p.ctv_id, r)
+    }
+    const info = new Map(ctvs.map((c) => [c.id, c]))
+    const rowsCtv = [...byCtv.values()]
+      .map((r) => ({ ...info.get(r.id), ...r, name: info.get(r.id)?.name || r.name }))
+      .sort((a, b) => b.total - a.total || (a.name || '').localeCompare(b.name || '', 'vi'))
+    const dups = rowsCtv.reduce((n, c) => n + (c.dups || 0), 0)
+    const provN = new Set(sites.map((p) => p.province).filter(Boolean)).size
+    const noPosN = sites.filter((p) => p.lat == null).length
+    return { stale, rowsCtv, dups, provN, noPosN }
+  }
 
   return (
     <Explorer
@@ -71,27 +92,9 @@ export default function MapPage() {
         `${gmapBtn(siteGmap(p))}</div>`
       }
       card={(p) => cardProps(p, { to: `/houses/${p.id}`, prov: name[p.province], staleDays: days })}
-      footer={({ sites, dezon, total }) => {
-        // Mọi số dưới đây đếm từ đúng danh sách đang hiện (tab Công trình, sau ô tìm + ô lọc), góp ý 01/12/2026:
-        // trước đây ô số liệu lấy số toàn hệ thống / số hồ sơ nên lệch với tab và không đổi khi tìm.
-        const stale = sites.filter((p) => isStale(p.last_at || p.at, days)).length
-        const byCtv = new Map()
-        for (const p of sites) {
-          if (!p.ctv_id) continue
-          const r = byCtv.get(p.ctv_id) || { id: p.ctv_id, name: p.ctv_name, total: 0, recent: 0 }
-          r.total++
-          if (!isStale(p.last_at || p.at, days)) r.recent++
-          byCtv.set(p.ctv_id, r)
-        }
-        const info = new Map(ctvs.map((c) => [c.id, c]))
-        const rowsCtv = [...byCtv.values()]
-          .map((r) => ({ ...info.get(r.id), ...r, name: info.get(r.id)?.name || r.name }))
-          .sort((a, b) => b.total - a.total || (a.name || '').localeCompare(b.name || '', 'vi'))
-        const dups = rowsCtv.reduce((n, c) => n + (c.dups || 0), 0)
-        const provN = new Set(sites.map((p) => p.province).filter(Boolean)).size
-        const noPosN = sites.filter((p) => p.lat == null).length
+      top={({ sites, dezon, total }) => {
+        const { stale, rowsCtv, dups, provN, noPosN } = stats(sites)
         return (
-        <>
           <div className="kpis ex-kpis">
             <Kpi
               label="Công trình"
@@ -111,47 +114,50 @@ export default function MapPage() {
               hint="Tổng hồ sơ bị từ chối vì trùng công trình đã có, của các CTV đang hiện (tính mọi thời gian)."
             />
           </div>
-          {rowsCtv.length > 0 && (
-            <details className="card ex-stats">
-              <summary>Thống kê theo cộng tác viên ({rowsCtv.length})</summary>
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>CTV</th>
-                      <th className="num">Công trình</th>
-                      <th className="num">{days} ngày</th>
-                      <th className="num">Trùng</th>
+        )
+      }}
+      footer={({ sites }) => {
+        const { rowsCtv } = stats(sites)
+        if (!rowsCtv.length) return null
+        return (
+          <details className="card ex-stats">
+            <summary>Thống kê theo cộng tác viên ({rowsCtv.length})</summary>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>CTV</th>
+                    <th className="num">Công trình</th>
+                    <th className="num">{days} ngày</th>
+                    <th className="num">Trùng</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rowsCtv.map((c) => (
+                    <tr
+                      key={c.id}
+                      className={String(c.id) === cur.ctv ? 'row-active' : ''}
+                      onClick={() => set({ ctv: String(c.id) === cur.ctv ? '' : String(c.id) })}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <td>
+                        <strong className="ctv-name">{c.name}</strong> {c.inbox > 0 && <Pill tone="wait">Messenger {c.inbox}</Pill>}
+                        <small className="muted d-block mono">
+                          {c.phone}
+                          {c.last ? ` · ${vnDate(c.last)}` : ''}
+                        </small>
+                      </td>
+                      <td className="num">
+                        <strong>{c.total}</strong>
+                      </td>
+                      <td className="num">{c.recent}</td>
+                      <td className="num">{c.dups ? <span className="text-bad">{c.dups}</span> : '—'}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {rowsCtv.map((c) => (
-                      <tr
-                        key={c.id}
-                        className={String(c.id) === cur.ctv ? 'row-active' : ''}
-                        onClick={() => set({ ctv: String(c.id) === cur.ctv ? '' : String(c.id) })}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        <td>
-                          <strong className="ctv-name">{c.name}</strong> {c.inbox > 0 && <Pill tone="wait">Messenger {c.inbox}</Pill>}
-                          <small className="muted d-block mono">
-                            {c.phone}
-                            {c.last ? ` · ${vnDate(c.last)}` : ''}
-                          </small>
-                        </td>
-                        <td className="num">
-                          <strong>{c.total}</strong>
-                        </td>
-                        <td className="num">{c.recent}</td>
-                        <td className="num">{c.dups ? <span className="text-bad">{c.dups}</span> : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          )}
-        </>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
         )
       }}
     />

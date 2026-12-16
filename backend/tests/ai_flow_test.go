@@ -20,18 +20,24 @@ import (
 type fakeAI struct {
 	mu    sync.Mutex
 	calls int
-	sizes []int  // cạnh dài từng ảnh nhận
-	bad   int    // ảnh không đọc được
-	rules string // quy tắc admin gửi kèm lượt gần nhất
+	sizes []int      // cạnh dài từng ảnh nhận
+	bad   int        // ảnh không đọc được
+	rules string     // quy tắc admin gửi kèm lượt gần nhất
+	opts  ai.Options // cấu hình AI gửi kèm lượt gần nhất
 }
 
 func (f *fakeAI) Enabled() bool { return true }
+
+// Models: AI giả hỗ trợ 2 mô hình như claudeReader (trang Cấu hình chọn được).
+func (f *fakeAI) Models() []string     { return []string{"claude-opus-5-5", "claude-haiku-5-5"} }
+func (f *fakeAI) DefaultModel() string { return "claude-opus-5-5" }
 
 func (f *fakeAI) ReadPhotos(ctx context.Context, images [][]byte) (*ai.Read, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	f.rules = ai.RulesFrom(ctx)
+	f.opts = ai.OptionsFrom(ctx)
 	r := &ai.Read{ContractorName: "CÔNG TY XÂY DỰNG AI ĐỌC", ContractorPhone: "0909123456", Floors: 3, Stage: model.Stages[3]}
 	for i, b := range images {
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(b))

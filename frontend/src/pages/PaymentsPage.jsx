@@ -6,7 +6,7 @@ import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import useAuth from '@/hooks/useAuth'
 import accountingApi from '@/api/accountingApi'
-import { DateRange, Empty, Filters, PageHead, PageState, Pill, Select } from '@/components/ui'
+import { BarChart, DateRange, Empty, Filters, Kpi, PageHead, PageState, Pill, Select } from '@/components/ui'
 import { money, vnTime } from '@/utils/format'
 import { fold } from '@/utils/mapLayers'
 
@@ -17,6 +17,49 @@ const STATUS = [
 ]
 const vnDay = (s) => new Date(s).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
+/** Đủ các tháng từ tháng đầu tới tháng cuối có số liệu ("2026-10", "2026-11", ...), tháng không chi = 0. */
+function monthKeys(rows) {
+  const keys = rows.map((m) => m.key).sort()
+  if (!keys.length) return []
+  const [y0, m0] = keys[0].split('-').map(Number)
+  const [y1, m1] = keys[keys.length - 1].split('-').map(Number)
+  const out = []
+  for (let y = y0, m = m0; y < y1 || (y === y1 && m <= m1); m === 12 ? ((m = 1), y++) : m++) out.push(`${y}-${String(m).padStart(2, '0')}`)
+  return out
+}
+
+/** Tổng quan đầu trang: số liệu GET /batches/summary theo khoảng ngày đang lọc (không theo ô tìm / trạng thái). */
+function Overview({ s, err, retry }) {
+  if (!s) return err ? <PageState err={err} retry={retry} /> : null
+  const keys = monthKeys(s.months || [])
+  const byKey = Object.fromEntries((s.months || []).map((m) => [m.key, m]))
+  return (
+    <>
+      <div className="kpis kpis-4">
+        <Kpi label="Đã chi" value={money(s.paid_total)} tone="done" sub={`${s.paid || 0} phiếu`} />
+        <Kpi label="CTV đã nhận" value={s.ctvs || 0} />
+        <Kpi label="Hồ sơ đã trả" value={s.houses || 0} />
+        <Kpi label="Đã huỷ" value={money(s.canceled_total)} tone="bad" sub={`${s.canceled || 0} phiếu`} />
+      </div>
+      {keys.length > 0 && (
+        <div className="card stack">
+          <h2>Theo tháng</h2>
+          <BarChart
+            label="Theo tháng"
+            labels={keys.map((k) => `${k.slice(5)}/${k.slice(0, 4)}`)}
+            tips={keys.map((k) => `Tháng ${k.slice(5)}/${k.slice(0, 4)}`)}
+            format={money}
+            height={180}
+            series={[
+              { name: 'Đã chi', color: 'var(--tone-done)', values: keys.map((k) => byKey[k]?.total || 0) },
+            ]}
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
 export default function PaymentsPage() {
   const { data: d, err, reload } = usePage(() => accountingApi.batches())
   const { role } = useAuth()
@@ -24,6 +67,7 @@ export default function PaymentsPage() {
   const [sp, setSp] = useSearchParams()
   const cur = { q: sp.get('q') || '', status: sp.get('status') || '', from: sp.get('from') || '', to: sp.get('to') || '' }
   const [dr, setDr, dirty] = useDraft(cur)
+  const sum = usePage(() => accountingApi.batchSummary(cur), [cur.from, cur.to])
   if (!d) return <PageState err={err} retry={reload} />
   const rows = d.rows || []
   const k = fold(cur.q.trim())
@@ -40,14 +84,13 @@ export default function PaymentsPage() {
   const owed = d.owed || {}
   const canPay = role === 'ketoan' || role === 'kiemduyet' // máy chủ chỉ cho kế toán, người kiểm duyệt lập phiếu chi
   const waitingLink = '/houses?status=da_duyet'
-  const sub = `Tổng đã chi: ${money(d.total_paid)}` + (d.truncated ? ` · hiện ${d.limit || rows.length} phiếu gần nhất` : '')
   const owedText = owed.houses
     ? `Chờ thanh toán ${money(owed.amount)}: ${owed.houses} hồ sơ đã duyệt của ${owed.ctvs} CTV, đã cộng thưởng/trừ. Đủ điều kiện trả ngay: ${owed.ready_ctvs || 0} CTV, ${money(owed.ready_amount)}.`
     : ''
 
   return (
     <section className="stack">
-      <PageHead title="Phiếu chi" sub={sub}>
+      <PageHead title="Phiếu chi">
         <Link className="btn btn-secondary" to={waitingLink}>
           Hồ sơ chờ thanh toán{owed.houses ? ` (${owed.houses})` : ''}
         </Link>
@@ -57,6 +100,7 @@ export default function PaymentsPage() {
           </Link>
         )}
       </PageHead>
+      {rows.length > 0 && <Overview s={sum.data} err={sum.err} retry={sum.reload} />}
       {owedText && rows.length > 0 && (
         <div className="card">
           <p>

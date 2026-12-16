@@ -1,0 +1,275 @@
+/* Biểu đồ cột (BarChart) và tròn (PieChart): SVG / CSS thuần, màu theo biến nền sáng / tối (16/12/2026) */
+
+.chart {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* ---------- chú thích màu ---------- */
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--color-muted);
+}
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-sw {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* ---------- khung nổi khi rê chuột ---------- */
+.chart-tip {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  gap: 3px;
+  min-width: 120px;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-card);
+  font-size: 12.5px;
+  line-height: 1.35;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.chart-tip strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chart-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-tip-row b {
+  margin-left: auto;
+  padding-left: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- cột đứng ---------- */
+.bc {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 6px;
+}
+.bc-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: var(--bc-h, 200px);
+  font-size: 11px;
+  color: var(--color-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bc-y span {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 0;
+  white-space: nowrap;
+}
+.bc-plot {
+  position: relative;
+  height: var(--bc-h, 200px);
+  border-bottom: 1px solid var(--color-field);
+}
+.bc-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--color-border-strong);
+}
+.bc-cols {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+}
+.bc-col {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 0 2px;
+  cursor: default;
+}
+.bc-col.on {
+  background: var(--row-hover);
+}
+.bc-bar {
+  flex: 1 1 0;
+  max-width: 36px;
+  min-width: 1px;
+  border-radius: 3px 3px 0 0;
+  transition: opacity 0.12s;
+}
+.bc-x {
+  grid-column: 2;
+  display: flex;
+  font-size: 11px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.bc-x span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: visible;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ---------- cột ngang ---------- */
+.hb {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hb-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(72px, 32%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.hb-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hb-track {
+  display: grid;
+  gap: 2px;
+  padding: 3px 0;
+  border-radius: 4px;
+}
+.hb-row.on .hb-track {
+  background: var(--row-hover);
+}
+.hb-bar {
+  height: 12px;
+  min-width: 2px;
+  border-radius: 0 3px 3px 0;
+}
+.hb-val {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- tròn ---------- */
+.pc {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px 24px;
+}
+.pc-svg {
+  position: relative;
+  flex: none;
+}
+.pc-svg svg {
+  display: block;
+}
+.pc-svg circle {
+  transition: opacity 0.12s;
+}
+.pc-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+.pc-center strong {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pc-center small {
+  max-width: 110px;
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-legend {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 4px;
+  max-width: 320px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.pc-legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.pc-legend li.on {
+  background: var(--row-hover);
+}
+.pc-legend .pc-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-legend b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pc-legend .pc-pct {
+  min-width: 44px;
+  color: var(--color-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.chart-dim {
+  opacity: 0.3;
+}
+
+/* máy nhỏ: tên CTV 1 dòng riêng trên thanh ngang, không bị cắt */
+@media (max-width: 480px) {
+  .hb-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .hb-name {
+    grid-column: 1 / -1;
+  }
+}

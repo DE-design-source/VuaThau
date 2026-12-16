@@ -120,6 +120,9 @@ func TestPhanQuyenRoutes(t *testing.T) {
 		if l.UserName != "Kiểm Duyệt Bình" {
 			t.Fatalf("nhật ký lọc theo người lẫn người khác: %+v", l)
 		}
+		if l.UserRole != model.RoleKiemDuyet { // slide (Mai): nhật ký hiện vai trò người làm
+			t.Fatalf("nhật ký thiếu vai trò người làm: %+v", l)
+		}
 		got[l.Action] = true
 	}
 	for _, a := range []string{service.ActApprove, service.ActAmount, service.ActAdjust, service.ActLock} {

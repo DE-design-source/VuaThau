@@ -71,6 +71,17 @@ type BatchList struct {
 	Owed OwedSummary `json:"owed"`
 }
 
+// BatchSummary: khối tổng quan trang Phiếu chi theo khoảng ngày lọc (from / to rỗng: không giới hạn phía đó).
+type BatchSummary struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	repository.BatchStats
+	// Months: tiền đã chi theo tháng trong khoảng, tối đa summaryMonths tháng gần nhất, tháng cũ trước.
+	Months []repository.Period `json:"months"`
+}
+
+const summaryMonths = 12
+
 type BatchDetail struct {
 	Batch       *model.Batch       `json:"batch"`
 	Rows        []model.House      `json:"rows"`
@@ -151,6 +162,7 @@ type PaymentService interface {
 	Pay(ctx context.Context, by *model.User, ctvID int64, in PayInput) (string, int64, error)
 
 	Batches(ctx context.Context) (*BatchList, error)
+	BatchSummary(ctx context.Context, from, to string) (*BatchSummary, error)
 	Batch(ctx context.Context, u *model.User, id int64) (*BatchDetail, error)
 	SetRef(ctx context.Context, by *model.User, id int64, ref string) (string, error)
 	Cancel(ctx context.Context, by *model.User, id int64, reason string) (string, error)
@@ -461,6 +473,42 @@ func (s *paymentService) Batches(ctx context.Context) (*BatchList, error) {
 		return nil, err
 	}
 	return res, nil
+}
+
+func (s *paymentService) BatchSummary(ctx context.Context, from, to string) (*BatchSummary, error) {
+	if !ValidDay(from) {
+		from = ""
+	}
+	if !ValidDay(to) {
+		to = ""
+	}
+	if from != "" && to != "" && from > to {
+		from, to = to, from
+	}
+	f := time.Date(2000, 1, 1, 0, 0, 0, 0, VN)
+	t := time.Date(3000, 1, 1, 0, 0, 0, 0, VN)
+	if from != "" {
+		f, _ = time.ParseInLocation("2006-01-02", from, VN)
+	}
+	if to != "" {
+		t, _ = time.ParseInLocation("2006-01-02", to, VN)
+		t = t.AddDate(0, 0, 1)
+	}
+	st, err := s.payments.BatchStats(ctx, f, t)
+	if err != nil {
+		return nil, err
+	}
+	months, err := s.payments.Periods(ctx, groupSQL["month"], f, t) // tháng mới trước
+	if err != nil {
+		return nil, err
+	}
+	if len(months) > summaryMonths {
+		months = months[:summaryMonths]
+	}
+	for i, j := 0, len(months)-1; i < j; i, j = i+1, j-1 {
+		months[i], months[j] = months[j], months[i]
+	}
+	return &BatchSummary{From: from, To: to, BatchStats: st, Months: months}, nil
 }
 
 // batchOf: phiếu chi + quyền xem. Nhân viên xem cả phiếu đã huỷ, CTV chỉ phiếu chưa huỷ có hồ sơ của mình.

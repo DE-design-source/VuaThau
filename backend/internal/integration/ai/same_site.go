@@ -61,8 +61,9 @@ func (c *claudeReader) SameSite(ctx context.Context, a, b [][]byte) (*SameSite, 
 	}
 	content := append(imageBlocks("Nhóm A:", a), imageBlocks("Nhóm B:", b)...)
 	content = append(content, anthropic.NewBetaTextBlock("A và B có phải cùng một công trình không?"))
+	modelID, opts := c.call(ctx)
 	params := anthropic.BetaMessageNewParams{
-		Model:     c.model,
+		Model:     modelID,
 		MaxTokens: 4000,
 		System: []anthropic.BetaTextBlockParam{{
 			Text:         samePrompt,
@@ -75,7 +76,7 @@ func (c *claudeReader) SameSite(ctx context.Context, a, b [][]byte) (*SameSite, 
 		},
 		Messages: []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(content...)},
 	}
-	msg, err := c.client.Beta.Messages.New(ctx, params)
+	msg, err := c.client.Beta.Messages.New(ctx, params, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("AI so ảnh: %w", err)
 	}

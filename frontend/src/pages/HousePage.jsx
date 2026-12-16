@@ -6,7 +6,7 @@
 // ra hồ sơ mới, sửa tiền hồ sơ đã duyệt. Kế toán + người kiểm duyệt: sang trang thanh toán CTV. Admin: xem kết quả thẩm định.
 // Kế toán: máy chủ bỏ tên / SĐT nhà thầu, AI đọc khác, lỗi ảnh (ô trống hiện "—").
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
@@ -79,6 +79,7 @@ function House({ id, d, reload, order }) {
       <div className="hp-cols">
         {/* ---------------- cột trái ---------------- */}
         <div className="hp-left">
+          <HouseBack admin={admin} />
           <div className="hp-head">
             <div className="hp-head-main">
               <div className="hp-meta">
@@ -945,5 +946,17 @@ function AmountForm({ id, act, busy, amount }) {
         Lưu số tiền
       </Button>
     </form>
+  )
+}
+
+/** Slide (Mai) "Cần có nút quay lại": về trang vừa mở (giữ bộ lọc, vị trí); mở thẳng bằng link thì về danh sách. */
+function HouseBack({ admin }) {
+  const navigate = useNavigate()
+  const { key } = useLocation()
+  const list = admin ? '/queue' : '/houses'
+  return (
+    <button type="button" className="btn btn-secondary hp-back" onClick={() => (key !== 'default' ? navigate(-1) : navigate(list))}>
+      <Icon name="left" size={16} /> Quay lại
+    </button>
   )
 }

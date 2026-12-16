@@ -16,6 +16,12 @@ const configApi = {
   /** Admin: lưu quy tắc ('' = bỏ, dùng lời dặn mặc định) -> { message, rules } */
   saveAiRules: (rules) => axiosClient.put('/settings/ai-rules', { rules }),
 
+  /** Admin: cấu hình AI -> { model, timeout, retries, check, check_wait, models, default_model, min_timeout, max_timeout, max_retries, max_check_wait } */
+  getAiOptions: () => axiosClient.get('/settings/ai-options'),
+
+  /** Admin: lưu cấu hình AI { model, timeout, retries, check, check_wait } -> { message, options } */
+  saveAiOptions: (o) => axiosClient.put('/settings/ai-options', o),
+
   /** Quy tắc xếp thứ tự ảnh công trình: sign_first | time | sent */
   savePhotoOrder: (order) => axiosClient.put('/settings/photo-order', { order }),
 

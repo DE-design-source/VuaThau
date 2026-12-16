@@ -26,6 +26,10 @@ const accountingApi = {
   /** { rows: [Batch], total_paid } */
   batches: () => axiosClient.get('/batches'),
 
+  /** Tổng quan phiếu chi theo ngày lập (from / to: YYYY-MM-DD, rỗng = không giới hạn) ->
+   *  { from, to, paid, paid_total, houses, ctvs, canceled, canceled_total, months: [{key: 'YYYY-MM', batches, ctvs, houses, total}] } */
+  batchSummary: ({ from, to } = {}) => axiosClient.get('/batches/summary', { params: { from: from || undefined, to: to || undefined } }),
+
   /** { batch, rows, adjustments, logs, total } */
   batch: (id) => axiosClient.get(`/batches/${id}`),
 

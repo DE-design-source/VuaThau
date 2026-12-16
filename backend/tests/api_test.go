@@ -160,7 +160,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		AuthHandler:    handler.NewAuthHandler(authSvc).WithNTPending(ntSvc.Pending),
 		UserHandler:    handler.NewUserHandler(userSvc, authSvc),
 		HouseHandler:   handler.NewHouseHandler(houseSvc),
-		PaymentHandler: handler.NewPaymentHandler(paySvc, ""),
+		PaymentHandler: handler.NewPaymentHandler(paySvc, "").WithAIWait(houseSvc.AIWait),
 		NT:             handler.NewNTHandler(ntApp),
 		Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
 		Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db))),

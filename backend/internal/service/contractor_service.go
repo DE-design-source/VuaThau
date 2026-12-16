@@ -416,6 +416,9 @@ func mergeLinked(regs []repository.RegContractor, photo []repository.Contractor,
 			r.Merged = addMerged(r.Merged, MergedFrom{Key: pk, Name: collapseRepeat(p.Name), Phone: p.Phone, Total: p.Total, By: by})
 		}
 		r.Photo = true
+		if p.Appraised { // slide 16/12/2026: thẩm định viên đã tới thẩm định công trình -> Đã xác minh
+			r.Status = NTVerified
+		}
 		r.Total += p.Total
 		r.Stages = addUniq(r.Stages, p.Stages...)
 		r.Kinds = addUniq(r.Kinds, p.Kinds...)

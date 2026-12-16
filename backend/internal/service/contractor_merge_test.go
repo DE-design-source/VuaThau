@@ -84,3 +84,26 @@ func TestMergeLinkedByName(t *testing.T) {
 		t.Fatal("link tới nhà thầu không còn làm mất dòng")
 	}
 }
+
+// Slide 16/12/2026: nhà thầu có công trình đã được thẩm định viên chấm thì là Đã xác minh (cả dòng từ ảnh CTV
+// lẫn dòng đăng ký chưa xác minh có gộp ảnh đó); chưa ai thẩm định thì giữ như cũ.
+func TestMergeLinkedAppraisedVerified(t *testing.T) {
+	now := time.Now()
+	regs := []repository.RegContractor{{ID: 1, Name: "Hải Mộc", Phone: "0901000001", UpdatedAt: now}}
+	photo := []repository.Contractor{
+		{Key: "0901000001", Name: "HẢI MỘC", Phone: "0901000001", Total: 1, Last: now, Appraised: true},
+		{Key: "0909000002", Name: "Minh Phát", Phone: "0909000002", Total: 1, Last: now, Appraised: true},
+		{Key: "0909000003", Name: "An Khang", Phone: "0909000003", Total: 1, Last: now},
+	}
+	out, _, _ := mergeLinked(regs, photo, nil)
+	by := map[string]string{}
+	for _, r := range out {
+		by[r.Key] = r.Status
+	}
+	if by["0901000001"] != NTVerified || by["0909000002"] != NTVerified {
+		t.Fatalf("nhà thầu đã thẩm định phải Đã xác minh: %v", by)
+	}
+	if by["0909000003"] != NTFromPhoto {
+		t.Fatalf("chưa thẩm định giữ nguyên: %v", by)
+	}
+}

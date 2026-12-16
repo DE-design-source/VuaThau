@@ -221,6 +221,9 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/settings/ai-rules", role(h.AIRules, admin, kd))
 	mux.Handle("PUT /api/v1/settings/ai-rules", role(h.SaveAIRules, admin, kd))
 	mux.Handle("PUT /api/v1/settings/photo-order", role(h.SavePhotoOrder, admin, kd))
+	// Cấu hình AI: mô hình, thời gian chờ, thử lại, AI kiểm ảnh lúc chụp trên app
+	mux.Handle("GET /api/v1/settings/ai-options", role(h.AIOptions, admin, kd))
+	mux.Handle("PUT /api/v1/settings/ai-options", role(h.SaveAIOptions, admin, kd))
 
 	// Admin + kế toán
 	// Sửa giá, thưởng / trừ: admin, người kiểm duyệt (phân quyền v0.5: kế toán không)
@@ -245,6 +248,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/v1/ctvs/{id}/adjustments", role(p.AddAdjustment, admin, kd))
 	mux.Handle("DELETE /api/v1/adjustments/{id}", role(p.DeleteAdjustment, admin, kd))
 	mux.Handle("GET /api/v1/batches", role(p.Batches, admin, ketoan, kd))
+	mux.Handle("GET /api/v1/batches/summary", role(p.BatchSummary, admin, ketoan, kd))
 	mux.Handle("GET /api/v1/reports", role(p.Report, admin, ketoan))
 	mux.Handle("GET /api/v1/reports/export", role(p.ReportExport, admin, ketoan))
 

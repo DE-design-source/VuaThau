@@ -12,6 +12,7 @@ import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import contractorApi from '@/api/contractorApi'
 import { Button, Filters, PageHead, PageState, Select } from '@/components/ui'
+import NtTabs from '@/components/ui/NtTabs'
 import { facet } from '@/utils/mapLayers'
 import { KINDS, stageSort } from '@/utils/mapFilter'
 import { realStage } from '@/utils/siteTip'
@@ -161,6 +162,7 @@ export default function ContractorListPage() {
 
   return (
     <section className="stack">
+      <NtTabs />
       <PageHead
         title="Nhà thầu"
         sub={`${all.length} nhà thầu · ${reg} đăng ký qua form Vua Thầu, ${all.length - reg} trích từ ảnh CTV chụp công trình.${noName ? ` Ẩn ${noName} dòng chưa có tên công ty / cá nhân (lọc Tên nhà thầu để xem).` : ''}`}

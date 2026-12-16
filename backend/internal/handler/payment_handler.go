@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -13,6 +14,14 @@ type PaymentHandler struct {
 	svc            service.PaymentService
 	googleClientID string
 	ntForm         string // form đăng ký nhà thầu (Lark): màn đăng nhập chọn "Nhà thầu" mà SĐT chưa có tài khoản
+	// giây app chờ AI đọc hồ sơ (cấu hình AI, trang Cấu hình); nil: không gửi
+	aiWait func(ctx context.Context) int
+}
+
+// WithAIWait: số giây app CTV hỏi lại kết quả AI đọc hồ sơ, trả trong /config (ai_wait).
+func (h *PaymentHandler) WithAIWait(f func(ctx context.Context) int) *PaymentHandler {
+	h.aiWait = f
+	return h
 }
 
 // WithNTForm: link form đăng ký nhà thầu trả trong /config (nt_form).
@@ -38,10 +47,15 @@ func (h *PaymentHandler) Config(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
+	wait := 0
+	if h.aiWait != nil {
+		wait = h.aiWait(r.Context())
+	}
 	ok(w, struct {
 		*service.Config
 		NTForm string `json:"nt_form"`
-	}{c, h.ntForm})
+		AIWait int    `json:"ai_wait,omitempty"`
+	}{c, h.ntForm, wait})
 }
 
 // Settings handles GET /api/v1/settings
@@ -140,6 +154,17 @@ func (h *PaymentHandler) Pay(w http.ResponseWriter, r *http.Request) {
 // Batches handles GET /api/v1/batches
 func (h *PaymentHandler) Batches(w http.ResponseWriter, r *http.Request) {
 	res, err := h.svc.Batches(r.Context())
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, res)
+}
+
+// BatchSummary handles GET /api/v1/batches/summary?from=&to= (khối tổng quan trang Phiếu chi)
+func (h *PaymentHandler) BatchSummary(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	res, err := h.svc.BatchSummary(r.Context(), q.Get("from"), q.Get("to"))
 	if err != nil {
 		writeServiceError(w, err)
 		return

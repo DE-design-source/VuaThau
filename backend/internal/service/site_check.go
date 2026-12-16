@@ -192,7 +192,7 @@ func (s *houseService) sameSite(ctx context.Context, cmp ai.Comparer, mine []mod
 	}
 	actx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	r, err := cmp.SameSite(actx, mineImgs, imgs)
+	r, err := cmp.SameSite(s.withAI(actx), mineImgs, imgs)
 	if err != nil {
 		log.Printf("AI so ảnh với hồ sơ #%d: %v", other, err)
 		return nil

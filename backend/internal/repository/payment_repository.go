@@ -43,6 +43,16 @@ type Period struct {
 	Total   int64  `json:"total"`
 }
 
+// BatchStats: tổng quan phiếu chi trong 1 khoảng (trang Phiếu chi). Tiền = cộng batches.total như TotalPaid / Periods.
+type BatchStats struct {
+	Paid          int   `json:"paid"`           // số phiếu đã chi
+	PaidTotal     int64 `json:"paid_total"`     // tổng tiền phiếu đã chi
+	Houses        int   `json:"houses"`         // hồ sơ trong phiếu đã chi (như Periods)
+	CTVs          int   `json:"ctvs"`           // số CTV đã nhận tiền
+	Canceled      int   `json:"canceled"`       // số phiếu đã huỷ
+	CanceledTotal int64 `json:"canceled_total"` // tiền các phiếu đã huỷ (không tính vào đã chi)
+}
+
 // PerCTV: 1 dòng báo cáo theo CTV.
 type PerCTV struct {
 	CTVID    *int64 `json:"ctv_id"`
@@ -78,6 +88,8 @@ type PaymentRepository interface {
 
 	Batches(ctx context.Context, limit int) ([]model.Batch, error)
 	TotalPaid(ctx context.Context) (int64, error)
+	// BatchStats: số phiếu / tiền / hồ sơ / CTV của phiếu chi lập trong [from, to).
+	BatchStats(ctx context.Context, from, to time.Time) (BatchStats, error)
 	Batch(ctx context.Context, id int64) (*model.Batch, error)
 	SetRef(ctx context.Context, id int64, ref string) error
 	SetReceipt(ctx context.Context, id int64, name string) error
@@ -273,6 +285,18 @@ func (r *paymentRepository) TotalPaid(ctx context.Context) (int64, error) {
 	var n int64
 	err := r.db.QueryRow(ctx, `SELECT COALESCE(SUM(total), 0) FROM batches WHERE status = 'da_chi'`).Scan(&n)
 	return n, err
+}
+
+func (r *paymentRepository) BatchStats(ctx context.Context, from, to time.Time) (BatchStats, error) {
+	var s BatchStats
+	err := r.db.QueryRow(ctx, `
+		SELECT COUNT(*) FILTER (WHERE b.status = 'da_chi'), COALESCE(SUM(b.total) FILTER (WHERE b.status = 'da_chi'), 0),
+			COALESCE(SUM((SELECT COUNT(*) FROM houses WHERE batch_id = b.id)) FILTER (WHERE b.status = 'da_chi'), 0),
+			COUNT(DISTINCT b.ctv_id) FILTER (WHERE b.status = 'da_chi'),
+			COUNT(*) FILTER (WHERE b.status = 'huy'), COALESCE(SUM(b.total) FILTER (WHERE b.status = 'huy'), 0)
+		FROM batches b WHERE b.created_at >= $1 AND b.created_at < $2`, from, to).
+		Scan(&s.Paid, &s.PaidTotal, &s.Houses, &s.CTVs, &s.Canceled, &s.CanceledTotal)
+	return s, err
 }
 
 func (r *paymentRepository) Batch(ctx context.Context, id int64) (*model.Batch, error) {

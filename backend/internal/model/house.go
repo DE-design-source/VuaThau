@@ -294,11 +294,13 @@ type Photo struct {
 
 // Log: 1 dòng lịch sử thao tác trên hồ sơ / phiếu chi.
 type Log struct {
-	ID       int64     `json:"id"`
-	HouseID  *int64    `json:"house_id"`
-	BatchID  *int64    `json:"batch_id"`
-	UserID   *int64    `json:"-"`
-	UserName string    `json:"user_name"`
+	ID       int64  `json:"id"`
+	HouseID  *int64 `json:"house_id"`
+	BatchID  *int64 `json:"batch_id"`
+	UserID   *int64 `json:"-"`
+	UserName string `json:"user_name"`
+	// UserRole: vai trò người làm, chỉ có ở Nhật ký thao tác (admin)
+	UserRole string    `json:"user_role,omitempty"`
 	Action   string    `json:"action"`
 	Note     string    `json:"note"`
 	At       time.Time `json:"at"`

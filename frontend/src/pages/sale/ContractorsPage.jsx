@@ -7,6 +7,7 @@ import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import saleApi from '@/api/saleApi'
 import { Empty, Filters, PageHead, PageState } from '@/components/ui'
+import NtTabs from '@/components/ui/NtTabs'
 import { displayCompanyName, vnDate, vnTime } from '@/utils/format'
 
 const fold = (s) =>
@@ -26,6 +27,7 @@ export default function ContractorsPage() {
   )
   return (
     <section className="stack">
+      <NtTabs />
       <div className="chips">
         {tab('system')}
         {tab('dezon')}

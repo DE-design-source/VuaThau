@@ -88,6 +88,8 @@ type Contractor struct {
 	Last      time.Time `json:"last"`
 	Stages    []string  `json:"stages"` // giai đoạn các công trình (bộ lọc công trình ở trang Nhà thầu)
 	Kinds     []string  `json:"kinds"`  // loại công trình (mã houses.kind)
+	// Appraised: có công trình đã được thẩm định viên chấm (slide 16/12/2026: nhà thầu đó tính là Đã xác minh)
+	Appraised bool `json:"appraised"`
 }
 
 func (f SaleFilter) where() (string, []any) {
@@ -275,7 +277,8 @@ func (r *houseRepository) Contractors(ctx context.Context, q string, approved bo
 			(array_agg(h.contractor_name ORDER BY (h.contractor_name <> '') DESC, h.id DESC))[1],
 			(array_agg(h.contractor_phone ORDER BY (h.contractor_phone <> '') DESC, h.id DESC))[1],
 			COUNT(*), array_remove(array_agg(DISTINCT h.province), NULL), MAX(COALESCE(h.submitted_at, h.created_at)),
-			array_remove(array_agg(DISTINCT btrim(h.stage)), ''), array_remove(array_agg(DISTINCT h.kind), '')
+			array_remove(array_agg(DISTINCT btrim(h.stage)), ''), array_remove(array_agg(DISTINCT h.kind), ''),
+			bool_or(EXISTS (SELECT 1 FROM house_appraisals a WHERE a.house_id = h.id))
 		FROM houses h WHERE `+where+` AND (btrim(h.contractor_name) <> '' OR btrim(h.contractor_phone) <> '')
 		GROUP BY k ORDER BY 4 DESC, 6 DESC LIMIT 2000`, args...)
 	if err != nil {
@@ -285,7 +288,7 @@ func (r *houseRepository) Contractors(ctx context.Context, q string, approved bo
 	out := []Contractor{}
 	for rows.Next() {
 		var c Contractor
-		if err := rows.Scan(&c.Key, &c.Name, &c.Phone, &c.Total, &c.Provinces, &c.Last, &c.Stages, &c.Kinds); err != nil {
+		if err := rows.Scan(&c.Key, &c.Name, &c.Phone, &c.Total, &c.Provinces, &c.Last, &c.Stages, &c.Kinds, &c.Appraised); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

@@ -11,7 +11,6 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
@@ -58,7 +57,7 @@ func New(enabled bool, modelID, workspace string) Reader {
 	if !enabled {
 		return disabled{}
 	}
-	opts := []option.RequestOption{option.WithRequestTimeout(5 * time.Minute), option.WithMaxRetries(2)}
+	opts := []option.RequestOption{option.WithRequestTimeout(DefaultTimeout), option.WithMaxRetries(DefaultRetries)}
 	if workspace != "" {
 		opts = append(opts, option.WithHeader("anthropic-workspace-id", workspace))
 	}
@@ -179,8 +178,9 @@ func (c *claudeReader) ReadPhotos(ctx context.Context, images [][]byte) (*Read, 
 	}
 	content = append(content, anthropic.NewBetaTextBlock("Đọc các ảnh trên theo hướng dẫn."))
 
+	modelID, opts := c.call(ctx)
 	params := anthropic.BetaMessageNewParams{
-		Model:     c.model,
+		Model:     modelID,
 		MaxTokens: 16000,
 		// Lời dặn giống hệt mọi lượt (kèm quy tắc admin): đánh dấu lưu đệm để chỉ tính đủ tiền lần đầu
 		System:   system(RulesFrom(ctx)),
@@ -192,12 +192,12 @@ func (c *claudeReader) ReadPhotos(ctx context.Context, images [][]byte) (*Read, 
 		Messages: []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(content...)},
 	}
 	// Bị từ chối (refusal): máy chủ tự chuyển sang model dự phòng (Haiku không có dự phòng)
-	if !strings.Contains(c.model, "haiku") {
+	if !strings.Contains(modelID, "haiku") {
 		params.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01}
 		params.Fallbacks = anthropic.BetaFallbacksParamOfDefault()
 	}
 
-	msg, err := c.client.Beta.Messages.New(ctx, params)
+	msg, err := c.client.Beta.Messages.New(ctx, params, opts...)
 	if err != nil {
 		var apierr *anthropic.Error
 		if errors.As(err, &apierr) {
