@@ -69,6 +69,7 @@ type envSettings struct {
 	lark         service.LarkCTVSource // form tuyển CTV trên Lark (nil: tắt)
 	ntLark       service.LarkCTVSource // form đăng ký nhà thầu trên Lark (nil: tắt)
 	appHook      string                // webhook Lark báo lượt tải app (trống: tắt)
+	noteAI       ai.Transcriber        // chép lời ghi chú thẩm định (nil: tắt)
 	cfg          *config.Config
 	healthChecks map[string]router.HealthCheck
 }
@@ -163,7 +164,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		PaymentHandler: handler.NewPaymentHandler(paySvc, "").WithAIWait(houseSvc.AIWait),
 		NT:             handler.NewNTHandler(ntApp),
 		Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
-		Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db))),
+		Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db)).WithTranscriber(settings.noteAI)),
 		SavedFilters:   handler.NewSavedFilterHandler(service.NewSavedFilterService(repository.NewSavedFilterRepository(db))),
 		UserLookup:     userRepo.GetByID,
 		HealthChecks:   settings.healthChecks,

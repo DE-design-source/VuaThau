@@ -124,3 +124,36 @@ func TestGeminiKhongAnhKhongGoi(t *testing.T) {
 		t.Fatalf("got %v, %v", got, err)
 	}
 }
+
+func TestGeminiTranscribe(t *testing.T) {
+	reply := `{"candidates":[{"content":{"parts":[{"text":" Tường xây thẳng, "},{"text":"bê tông còn rỗ ở cột tầng 2. "}]},"finishReason":"STOP"}]}`
+	base := geminiServer(t, http.StatusOK, reply, func(r *http.Request, body map[string]any) {
+		parts := body["contents"].([]any)[0].(map[string]any)["parts"].([]any)
+		in, _ := parts[0].(map[string]any)["inlineData"].(map[string]any)
+		if in == nil || in["mimeType"] != "audio/webm" || in["data"] != "YWJj" {
+			t.Errorf("phải gửi đoạn ghi âm đúng loại: %v", parts[0])
+		}
+		if body["generationConfig"] != nil {
+			t.Error("chép lời trả chữ thường, không dùng schema JSON")
+		}
+	})
+	tr, ok := NewGemini("khoa-thu", "gemini-3.8-flash", base).(Transcriber)
+	if !ok {
+		t.Fatal("Gemini phải chép lời được")
+	}
+	got, err := tr.Transcribe(context.Background(), []byte("abc"), "audio/webm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "Tường xây thẳng, bê tông còn rỗ ở cột tầng 2." {
+		t.Errorf("chữ chép lời %q", got)
+	}
+}
+
+func TestGeminiTranscribeLoi(t *testing.T) {
+	base := geminiServer(t, http.StatusBadRequest, `{"error":{"code":400,"message":"bad audio"}}`, nil)
+	tr := NewGemini("khoa-thu", "gemini-3.8-flash", base).(Transcriber)
+	if _, err := tr.Transcribe(context.Background(), []byte("abc"), "audio/webm"); err == nil || !strings.Contains(err.Error(), "bad audio") {
+		t.Errorf("phải báo lỗi AI, nhận %v", err)
+	}
+}

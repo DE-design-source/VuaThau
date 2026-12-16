@@ -1,9 +1,11 @@
-// Thẩm định công trình (chỉ thẩm định viên): chấm 1-4 sao từng tiêu chí + ghi chú, lưu phiếu của riêng mình.
+// Thẩm định công trình (thẩm định viên, admin ở tab Thẩm định): chấm 1-4 sao từng tiêu chí + ghi chú (gõ hoặc đọc bằng
+// giọng, VoiceNote), lưu phiếu của riêng mình.
 import { useState } from 'react'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import houseApi from '@/api/houseApi'
 import { Button, PageState } from '@/components/ui'
+import VoiceNote from './VoiceNote'
 
 const STAR = 'M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'
 
@@ -53,7 +55,11 @@ function Form({ id, d, reload }) {
         ))}
       </ul>
       <div className="td-foot">
-        <label htmlFor="td-note">Ghi chú thẩm định</label>
+        <div className="td-note-head">
+          <label htmlFor="td-note">Ghi chú thẩm định</label>
+          {/* chữ chép từ ghi âm nối vào cuối ghi chú đang có */}
+          <VoiceNote onOk={(t) => setNote((n) => (n.trim() ? `${n.trimEnd()}\n${t}` : t).slice(0, 2000))} />
+        </div>
         <textarea
           id="td-note"
           rows={4}

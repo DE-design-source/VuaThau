@@ -133,7 +133,9 @@ func run() error {
 	ntSvc := service.NewContractorService(repository.NewContractorRepository(db), houseRepo, ntSrc).WithAccounts(ntApp.EnsureFromLark, ntApp.RevokeFromLark).WithUsers(authRepo)
 	dezonRepo := repository.NewDezonRepository(db)
 	photoAI, photoAIModel := ai.New(cfg.AIEnabled, cfg.AIModel, cfg.AIWorkspace), cfg.AIModel
+	var noteAI ai.Transcriber // chép lời ghi chú thẩm định đọc bằng giọng (chỉ Gemini nghe được ghi âm)
 	if cfg.GeminiKey != "" {
+		noteAI, _ = ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, "").(ai.Transcriber)
 		// so công trình trùng (chặn chụp trùng) vẫn dùng Claude nếu có khoá
 		cmp, _ := photoAI.(ai.Comparer)
 		photoAI, photoAIModel = ai.WithComparer(ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, ""), cmp), cfg.GeminiModel
@@ -214,7 +216,7 @@ func run() error {
 			PaymentHandler: handler.NewPaymentHandler(paySvc, gVerifier.ClientID()).WithNTForm(cfg.LarkNTForm).WithAIWait(houseSvc.AIWait),
 			NT:             handler.NewNTHandler(ntApp),
 			Feedback:       handler.NewFeedbackHandler(service.NewFeedbackService(repository.NewFeedbackRepository(db))),
-			Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db))),
+			Appraisal:      handler.NewAppraisalHandler(service.NewAppraisalService(repository.NewAppraisalRepository(db)).WithTranscriber(noteAI)),
 			SavedFilters:   handler.NewSavedFilterHandler(service.NewSavedFilterService(repository.NewSavedFilterRepository(db))),
 			InboxNotify:    handler.NewInboxNotifyHandler(cfg.InboxNotifySecret, houseSvc.NotifyInbox),
 			Dezon:          handler.NewDezonHandler(dezon.ListURL, dezonRepo),

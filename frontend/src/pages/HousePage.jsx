@@ -11,11 +11,12 @@ import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
+import useTdView from '@/hooks/useTdView'
 import houseApi from '@/api/houseApi'
 import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId } from '@/components/ui'
 import AppraisalBox from './parts/AppraisalBox'
 import AppraisalsView from './parts/AppraisalsView'
-import { privacyOn } from '@/utils/privacy'
+import { isMasked, privacyOn } from '@/utils/privacy'
 import { REASONS, aiDiffText, bankParts, copyGmap, gmapUrl, money, parseMoney, vnDate, vnTime } from '@/utils/format'
 import { KINDS, KIND_LABEL } from '@/utils/mapFilter'
 
@@ -60,10 +61,11 @@ function House({ id, d, reload, order }) {
   const [made, setMade] = useState(null) // mã hồ sơ vừa tách (giữ ở đây: khối Tách hồ sơ dựng lại khi số ảnh đổi)
   const h = d.house
   const ps = d.photos || []
+  // thẩm định viên, tab Thẩm định của admin (/tham-dinh): máy chủ không gửi tiền, tài khoản, SĐT CTV (appraiser_view.go),
+  // không hiện các ô này; chấm phiếu thẩm định. tab: admin ở tab Thẩm định chỉ sửa thông tin công trình, không duyệt.
+  const { td, tab, base } = useTdView()
   // duyệt, sửa hồ sơ, sửa giá: admin + người kiểm duyệt (phân quyền v0.5)
-  const admin = role === 'admin' || role === 'kiemduyet'
-  // thẩm định viên: máy chủ không gửi tiền, tài khoản, SĐT CTV (appraiser_view.go), không hiện các ô này
-  const td = role === 'thamdinh'
+  const admin = (role === 'admin' && !tab) || role === 'kiemduyet'
   const issues = d.issues || []
   const fieldsTodo = (d.checklist || []).filter((c) => !c.ok && c.key !== 'anh')
   const bank = bankParts(h.ctv_bank)
@@ -79,7 +81,7 @@ function House({ id, d, reload, order }) {
       <div className="hp-cols">
         {/* ---------------- cột trái ---------------- */}
         <div className="hp-left">
-          <HouseBack admin={admin} />
+          <HouseBack list={tab ? base : admin ? '/queue' : '/houses'} />
           <div className="hp-head">
             <div className="hp-head-main">
               <div className="hp-meta">
@@ -145,7 +147,7 @@ function House({ id, d, reload, order }) {
               {h.dup_of && (
                 <>
                   {' '}
-                  <Link to={`/houses/${h.dup_of}`}>Xem hồ sơ {hsId(h.dup_of)} đã chụp trước</Link>
+                  <Link to={`${base}/${h.dup_of}`}>Xem hồ sơ {hsId(h.dup_of)} đã chụp trước</Link>
                   {admin && '. AI nhầm thì bấm Hoàn tác để đưa về chờ duyệt.'}
                 </>
               )}
@@ -169,7 +171,7 @@ function House({ id, d, reload, order }) {
           {admin && h.status === 'cho_duyet' && ps.length > 1 && <Split key={ps.length} id={id} ps={ps} videos={d.videos || []} act={act} busy={busy} onMade={setMade} />}
           {made && (
             <div className="note tone-ok">
-              Đã tách ra hồ sơ mới. <Link to={`/houses/${made}`}>Mở hồ sơ vừa tách {hsId(made)}</Link>
+              Đã tách ra hồ sơ mới. <Link to={`${base}/${made}`}>Mở hồ sơ vừa tách {hsId(made)}</Link>
             </div>
           )}
           {(issues.length > 0 || fieldsTodo.length > 0) && (
@@ -186,7 +188,7 @@ function House({ id, d, reload, order }) {
           )}
 
           {/* nhật ký công trình: 8 giai đoạn */}
-          {stages.length > 0 && <Milestones stages={stages} current={stages.indexOf(h.stage)} journal={d.journal || []} />}
+          {stages.length > 0 && <Milestones stages={stages} current={stages.indexOf(h.stage)} journal={d.journal || []} base={base} />}
 
           {/* tiền + chuyển khoản + tiến trình */}
           <div className="hp-card">
@@ -322,9 +324,9 @@ function House({ id, d, reload, order }) {
             )}
           </div>
 
-          <InfoForm id={id} h={h} act={act} busy={busy} stages={stages} aiTag={d.ai_fields || []} editable={admin && h.status !== 'da_chi'} />
-          {role === 'thamdinh' && <AppraisalBox id={id} />}
-          {role === 'admin' && <AppraisalsView id={id} />}
+          <InfoForm id={id} h={h} act={act} busy={busy} stages={stages} aiTag={d.ai_fields || []} editable={(admin || tab) && h.status !== 'da_chi'} />
+          {td && <AppraisalBox id={id} />}
+          {role === 'admin' && !tab && <AppraisalsView id={id} />}
         </div>
       </div>
     </section>
@@ -647,7 +649,7 @@ function Mosaic({ ps, videos, masked, onRemove }) {
 
 /** Nhật ký công trình: 8 giai đoạn, đã qua (đặc), đang thi công (viền xanh), chưa tới (xám).
  *  Bước có bộ ảnh đã duyệt (cùng công trình) bấm được: hiện các bộ ảnh của bước đó bên dưới. */
-function Milestones({ stages, current, journal }) {
+function Milestones({ stages, current, journal, base }) {
   const [pick, setPick] = useState(null)
   const byStage = (s) => journal.filter((j) => j.stage === s)
   const sets = pick === null ? [] : byStage(stages[pick])
@@ -700,7 +702,7 @@ function Milestones({ stages, current, journal }) {
                   {j.ctv ? ` · ${j.ctv}` : ''}
                 </span>
                 <span className="spacer" />
-                {j.self ? <span className="hp-src">Hồ sơ đang xem</span> : <Link to={`/houses/${j.house_id}`}>{hsId(j.house_id)}</Link>}
+                {j.self ? <span className="hp-src">Hồ sơ đang xem</span> : <Link to={`${base}/${j.house_id}`}>{hsId(j.house_id)}</Link>}
               </div>
               {j.photos.length ? <PhotoGrid ps={j.photos.map((id) => ({ id }))} checks={false} info={false} /> : <p className="muted">Chưa có ảnh.</p>}
             </div>
@@ -833,7 +835,8 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
         <div className="hp-cell-row">
           <label className="hp-cell">
             <span className="cap">SĐT nhà thầu {ai('contractor_phone')}</span>
-            <input value={f.contractor_phone} onChange={set('contractor_phone')} readOnly={!editable || hidden} inputMode="tel" placeholder="—" />
+            {/* tab Thẩm định: máy chủ gửi SĐT đã che, không sửa được */}
+            <input value={f.contractor_phone} onChange={set('contractor_phone')} readOnly={!editable || hidden || isMasked(init.contractor_phone)} inputMode="tel" placeholder="—" />
             {diff('contractor_phone')}
           </label>
           <button type="button" className="hp-more" aria-expanded={more} onClick={() => setMore(!more)}>
@@ -950,10 +953,9 @@ function AmountForm({ id, act, busy, amount }) {
 }
 
 /** Slide (Mai) "Cần có nút quay lại": về trang vừa mở (giữ bộ lọc, vị trí); mở thẳng bằng link thì về danh sách. */
-function HouseBack({ admin }) {
+function HouseBack({ list }) {
   const navigate = useNavigate()
   const { key } = useLocation()
-  const list = admin ? '/queue' : '/houses'
   return (
     <button type="button" className="btn btn-secondary hp-back" onClick={() => (key !== 'default' ? navigate(-1) : navigate(list))}>
       <Icon name="left" size={16} /> Quay lại

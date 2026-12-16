@@ -5,6 +5,7 @@ import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
+import useTdView from '@/hooks/useTdView'
 import houseApi from '@/api/houseApi'
 import { cleanParams } from '@/api/axiosClient'
 import { DateRange, Filters, HouseTable, Kpi, LoadErr, PageHead, PageState, Pager, Select } from '@/components/ui'
@@ -18,6 +19,8 @@ export default function OverviewPage() {
   const { data: d, err, busy, stale, reload } = usePage(() => houseApi.list(params), [sp.toString()])
   const cfg = useCfg()
   const { role } = useAuth()
+  // thẩm định viên, tab Thẩm định của admin: máy chủ không gửi tiền, không hiện các số tiền
+  const { td, tab, base } = useTdView()
   const [dr, setDr, dirty] = useDraft({ q: params.q, province: params.province, from: params.from, to: params.to })
 
   if (!d) return <PageState err={err} retry={reload} />
@@ -36,8 +39,12 @@ export default function OverviewPage() {
   return (
     <section className="stack">
       <PageHead
-        title="Công trình"
-        sub={`${d.ctv_total ?? 0} cộng tác viên · Chờ thanh toán ${money(d.owed?.amount)} · ${d.owed?.ready_ctvs ?? d.ready_ctvs ?? 0} CTV đủ điều kiện trả ngay`}
+        title={tab ? 'Thẩm định' : 'Công trình'}
+        sub={
+          td
+            ? `${d.ctv_total ?? 0} cộng tác viên`
+            : `${d.ctv_total ?? 0} cộng tác viên · Chờ thanh toán ${money(d.owed?.amount)} · ${d.owed?.ready_ctvs ?? d.ready_ctvs ?? 0} CTV đủ điều kiện trả ngay`
+        }
       />
 
       <div className="kpis">
@@ -46,10 +53,12 @@ export default function OverviewPage() {
             key={s}
             label={label(s)}
             value={d.counts?.[s] ?? 0}
-            sub={s === 'tu_choi' ? 'không trả tiền' : money(d.amounts?.[s])}
+            sub={td ? undefined : s === 'tu_choi' ? 'không trả tiền' : money(d.amounts?.[s])}
             tone={cfg?.statuses?.[s]?.tone}
             hint={
-              s === 'tu_choi'
+              td
+                ? undefined
+                : s === 'tu_choi'
                 ? 'Hồ sơ bị từ chối không được trả tiền cho CTV.'
                 : s === 'da_duyet'
                   ? `Tiền các hồ sơ này (theo bộ lọc), chưa cộng thưởng/trừ. Tổng chờ thanh toán (mọi CTV còn tài khoản, đã cộng thưởng/trừ, giống trang Thanh toán và Phiếu chi): ${money(d.owed?.amount)}.`
@@ -99,7 +108,7 @@ export default function OverviewPage() {
       <div className="card">
         <LoadErr err={err} busy={busy} retry={reload} />
         <p className="muted">{d.found} hồ sơ</p>
-        <HouseTable rows={d.rows || []} pay={role === 'ketoan' || role === 'kiemduyet'} />
+        <HouseTable rows={d.rows || []} pay={role === 'ketoan' || role === 'kiemduyet'} base={base} noMoney={td} />
         <Pager page={d.page} pages={d.pages} onGo={(p) => go({ page: p })} />
       </div>
     </section>

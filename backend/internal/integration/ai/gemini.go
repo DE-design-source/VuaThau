@@ -212,3 +212,42 @@ func (g *geminiReader) once(ctx context.Context, body []byte, limit time.Duratio
 	}
 	return &out, nil
 }
+
+// Transcriber: chép lời nói trong đoạn ghi âm thành chữ (ghi chú thẩm định đọc bằng giọng, góp ý 16/12/2026).
+type Transcriber interface {
+	Transcribe(ctx context.Context, audio []byte, mime string) (string, error)
+}
+
+const transcribePrompt = "Chép lại nguyên văn lời nói tiếng Việt trong đoạn ghi âm, có dấu và dấu câu đầy đủ. " +
+	"Không thêm lời bình, không tóm tắt. Không nghe thấy lời nói thì trả về chuỗi rỗng."
+
+// TranscribeTimeout: thời gian chờ 1 lượt chép lời (người dùng đang đứng chờ).
+const TranscribeTimeout = 90 * time.Second
+
+func (g *geminiReader) Transcribe(ctx context.Context, audio []byte, mime string) (string, error) {
+	body, err := json.Marshal(map[string]any{
+		"systemInstruction": geminiContent{Parts: []geminiPart{{Text: transcribePrompt}}},
+		"contents": []geminiContent{{Role: "user", Parts: []geminiPart{
+			{InlineData: &geminiInlineData{MimeType: mime, Data: base64.StdEncoding.EncodeToString(audio)}},
+			{Text: "Chép lời đoạn ghi âm trên."},
+		}}},
+	})
+	if err != nil {
+		return "", err
+	}
+	out, err := g.once(ctx, body, TranscribeTimeout)
+	if err != nil {
+		return "", err
+	}
+	if out.PromptFeedback.BlockReason != "" {
+		return "", fmt.Errorf("AI từ chối: %s", out.PromptFeedback.BlockReason)
+	}
+	if len(out.Candidates) == 0 {
+		return "", errors.New("AI không trả nội dung")
+	}
+	var text strings.Builder
+	for _, p := range out.Candidates[0].Content.Parts {
+		text.WriteString(p.Text)
+	}
+	return strings.TrimSpace(text.String()), nil
+}

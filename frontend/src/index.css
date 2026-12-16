@@ -2851,7 +2851,8 @@ a {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0; /* tên CTV dài (4-5 chữ): xuống dòng thay vì tràn ngang trên điện thoại */
   color: var(--color-text);
   text-decoration: none;
 }
@@ -2885,6 +2886,8 @@ a {
 }
 .hp-ctv > span:last-child {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   line-height: 1.2;
 }
 .hp-ctv small {
@@ -3510,6 +3513,77 @@ a {
 .td-foot label {
   font-size: 12px;
   font-weight: 600;
+}
+/* ghi chú đọc bằng giọng (VoiceNote): nút Ghi âm cạnh nhãn, chữ AI chép hiện bên dưới để xem trước khi bấm OK */
+.td-note-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.td .vn-btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  gap: 6px;
+}
+.vn-rec i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  animation: vn-blink 1s ease-in-out infinite;
+}
+.vn-rec span {
+  font-size: 12px;
+}
+@keyframes vn-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vn-rec i {
+    animation: none;
+  }
+}
+.vn-review {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed var(--color-field);
+  border-radius: 8px;
+}
+.vn-review p {
+  margin: 0;
+  font-size: 13px;
+}
+.vn-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.vn-review textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--color-field);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text);
+  background: var(--color-surface);
 }
 .td-foot textarea {
   width: 100%;

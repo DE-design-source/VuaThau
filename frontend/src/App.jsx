@@ -138,6 +138,9 @@ export default function App() {
           <Route path="queue" element={g(<QueuePage />, REVIEW)} />
           <Route path="houses/:id" element={g(<HousePage />, HOUSES)} />
           <Route path="houses" element={g(<OverviewPage />, HOUSES)} />
+          {/* tab Thẩm định của admin: cùng trang Công trình, kiểu thẩm định viên (hooks/useTdView) */}
+          <Route path="tham-dinh/:id" element={g(<HousePage />, ADMIN)} />
+          <Route path="tham-dinh" element={g(<OverviewPage />, ADMIN)} />
           <Route path="ctvs" element={g(<CtvListPage />, CTVS)} />
           <Route path="ctvs/:id" element={g(<CtvPage />, CTVS)} />
           <Route path="contractors" element={g(<Suspense fallback={<PageState err="" />}><ContractorListPage /></Suspense>, CONTRACTORS)} />

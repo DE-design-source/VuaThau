@@ -48,6 +48,9 @@ const houseApi = {
   saveAppraisal: (id, { scores, note }) => axiosClient.put(`/houses/${id}/appraisal`, { scores, note }),
   /** Admin, sale xem mọi phiếu thẩm định (chỉ đọc) -> { criteria: [{ key, label }], max_stars, rows: [{ house_id, scores, note,
    *  updated_at, by }], total (tổng sao trung bình, 0 nếu chưa có), max_total } */
+  /** Ghi chú thẩm định đọc bằng giọng: gửi đoạn ghi âm (Blob), AI chép lời -> { text }. quiet: báo lỗi ngay trong khung ghi âm */
+  transcribe: (audio) =>
+    axiosClient.post('/appraisal/transcribe', audio, { headers: { 'Content-Type': audio.type || 'audio/webm' }, timeout: 120_000, quiet: true }),
   appraisals: (id) => axiosClient.get(`/houses/${id}/appraisals`),
 
   /** Ảnh JPEG (Blob); original: ảnh gốc. */

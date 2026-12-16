@@ -3,10 +3,12 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"math"
 	"slices"
 	"strings"
 
+	"vuathau/backend/internal/integration/ai"
 	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/repository"
 )
@@ -17,6 +19,7 @@ const maxAppraisalNote = 2000
 
 type AppraisalService struct {
 	repo repository.AppraisalRepository
+	tr   ai.Transcriber
 }
 
 func NewAppraisalService(repo repository.AppraisalRepository) *AppraisalService {
@@ -120,4 +123,42 @@ func (s *AppraisalService) Summary(ctx context.Context, u *model.User, hid int64
 		res.Total = math.Round(res.Total/float64(n)*10) / 10
 	}
 	return res, nil
+}
+
+// Ghi chú thẩm định đọc bằng giọng (góp ý 16/12/2026): web ghi âm, máy chủ gửi AI chép lời, người dùng xem rồi bấm OK
+// mới điền vào ô ghi chú. Không lưu đoạn ghi âm.
+
+// MaxNoteAudio: đoạn ghi âm tối đa (khoảng vài phút giọng nói nén opus).
+const MaxNoteAudio = 8 << 20
+
+// WithTranscriber: bật chép lời ghi âm; nil: tắt (chưa có khoá Gemini).
+func (s *AppraisalService) WithTranscriber(t ai.Transcriber) *AppraisalService {
+	s.tr = t
+	return s
+}
+
+// Transcribe: chép lời 1 đoạn ghi âm ghi chú thẩm định. mime: loại tệp trình duyệt ghi (audio/webm, audio/ogg, audio/mp4...).
+func (s *AppraisalService) Transcribe(ctx context.Context, u *model.User, audio []byte, mime string) (string, error) {
+	if !u.Appraises() {
+		return "", ErrForbidden
+	}
+	if s.tr == nil {
+		return "", fail(ErrUnavailable, "Chưa bật AI chép lời ghi âm.")
+	}
+	mime = strings.ToLower(strings.TrimSpace(strings.SplitN(mime, ";", 2)[0]))
+	if !strings.HasPrefix(mime, "audio/") {
+		return "", fail(ErrInvalidInput, "Tệp gửi lên không phải ghi âm.")
+	}
+	if len(audio) == 0 {
+		return "", fail(ErrInvalidInput, "Chưa có ghi âm.")
+	}
+	if len(audio) > MaxNoteAudio {
+		return "", fail(ErrInvalidInput, "Ghi âm quá dài, ghi ngắn hơn rồi thử lại.")
+	}
+	text, err := s.tr.Transcribe(ctx, audio, mime)
+	if err != nil {
+		log.Printf("chép lời ghi âm: %v", err)
+		return "", fail(ErrUnavailable, "AI chưa chép lời được, thử lại sau ít giây.")
+	}
+	return truncate(strings.ToValidUTF8(text, ""), maxAppraisalNote), nil
 }

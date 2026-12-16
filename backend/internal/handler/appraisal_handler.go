@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"io"
 	"net/http"
 
 	"vuathau/backend/internal/service"
@@ -57,4 +58,19 @@ func (h *AppraisalHandler) Summary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, res)
+}
+
+// Transcribe handles POST /api/v1/appraisal/transcribe: thân là đoạn ghi âm (Content-Type: audio/...), trả {text}.
+func (h *AppraisalHandler) Transcribe(w http.ResponseWriter, r *http.Request) {
+	audio, err := io.ReadAll(http.MaxBytesReader(w, r.Body, service.MaxNoteAudio+1))
+	if err != nil && len(audio) <= service.MaxNoteAudio {
+		writeServiceError(w, err)
+		return
+	}
+	text, err := h.svc.Transcribe(r.Context(), me(r), audio, r.Header.Get("Content-Type"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, map[string]string{"text": text})
 }

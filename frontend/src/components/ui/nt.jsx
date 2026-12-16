@@ -333,7 +333,8 @@ const PRICED = new Set(['cho_duyet', 'da_duyet', 'da_chi'])
 
 /** Bảng hồ sơ dùng ở nhiều trang. */
 /** pay: hiện link Thanh toán ở hồ sơ chờ thanh toán (kế toán). */
-export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle, pay }) {
+// base: đường dẫn chi tiết hồ sơ (/houses, tab Thẩm định /tham-dinh). noMoney: bỏ cột Tiền (thẩm định).
+export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle, pay, base = '/houses', noMoney }) {
   if (!rows.length) return <Empty title="Không có hồ sơ nào" />
   return (
     <div className="table-wrap">
@@ -345,7 +346,7 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
             {showCtv && <th>CTV</th>}
             <th>Ảnh đạt</th>
             <th>Trạng thái</th>
-            <th className="num">Tiền</th>
+            {!noMoney && <th className="num">Tiền</th>}
             <th>Ngày tạo</th>
           </tr>
         </thead>
@@ -359,7 +360,7 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                   </td>
                 )}
                 <td>
-                  <Link to={`/houses/${r.id}`} className="row-link">
+                  <Link to={`${base}/${r.id}`} className="row-link">
                     <Cover id={r.cover_id} />
                     <span>
                       <span className="id">{hsId(r.id)}</span>
@@ -395,27 +396,7 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                     </Link>
                   )}
                 </td>
-                <td className="num mono">
-                  {r.status === 'tu_choi' ? (
-                    // Từ chối: không trả tiền. Giữ số gốc gạch ngang để tra cứu, tiền thực trả 0đ.
-                    <span title="Hồ sơ bị từ chối: không trả tiền cho CTV">
-                      0đ
-                      {r.amount ? (
-                        <s className="muted d-block">
-                          <small>{`${r.amount.toLocaleString('vi-VN')}đ`}</small>
-                        </s>
-                      ) : null}
-                    </span>
-                  ) : r.amount ? (
-                    `${r.amount.toLocaleString('vi-VN')}đ`
-                  ) : PRICED.has(r.status) ? (
-                    // đã gửi duyệt: tiền đã tính, 0 là thật sự 0đ (không phải chưa biết)
-                    '0đ'
-                  ) : (
-                    // nháp / bị trả lại: chưa gửi duyệt, chưa tính tiền
-                    '—'
-                  )}
-                </td>
+                {!noMoney && <MoneyCell r={r} />}
                 <td className="muted mono">{vnDate(r.created_at)}</td>
               </tr>
             )
@@ -423,5 +404,32 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
         </tbody>
       </table>
     </div>
+  )
+}
+
+// Tiền 1 hồ sơ trong bảng hồ sơ
+function MoneyCell({ r }) {
+  return (
+    <td className="num mono">
+      {r.status === 'tu_choi' ? (
+        // Từ chối: không trả tiền. Giữ số gốc gạch ngang để tra cứu, tiền thực trả 0đ.
+        <span title="Hồ sơ bị từ chối: không trả tiền cho CTV">
+          0đ
+          {r.amount ? (
+            <s className="muted d-block">
+              <small>{`${r.amount.toLocaleString('vi-VN')}đ`}</small>
+            </s>
+          ) : null}
+        </span>
+      ) : r.amount ? (
+        `${r.amount.toLocaleString('vi-VN')}đ`
+      ) : PRICED.has(r.status) ? (
+        // đã gửi duyệt: tiền đã tính, 0 là thật sự 0đ (không phải chưa biết)
+        '0đ'
+      ) : (
+        // nháp / bị trả lại: chưa gửi duyệt, chưa tính tiền
+        '—'
+      )}
+    </td>
   )
 }
