@@ -37,6 +37,11 @@ const (
 	// syncLookback: mỗi lượt đọc lùi lại chừng này trước con trỏ (10/12/2026): UniInbox có hồ sơ / ảnh tới trễ (ảnh tải
 	// lại sau, tin lưu chậm hơn giờ gửi); ảnh đã nhập (bảng inbox_media) bỏ qua. Hồ sơ lỗi được thử lại trong khoảng này.
 	syncLookback = 24 * time.Hour
+	// fullSyncKey, fullEvery (16/12/2026): đối chiếu toàn bộ nhật ký công trình + tin có ảnh bên UniInbox mỗi 20 giờ
+	// (không theo con trỏ). Trước 10/12 bot ghi nhật ký vài giây trước khi ảnh lưu xong, lượt đọc lúc đó thấy "chưa có ảnh"
+	// rồi con trỏ chạy qua: 19 hồ sơ (17/11-4/12) không bao giờ được nhập. Hồ sơ / ảnh đã nhập bị bỏ qua như lượt thường.
+	fullSyncKey = "inbox_full_at"
+	fullEvery   = 20 * time.Hour
 )
 
 // imageKeys: khoá file của các ảnh.
@@ -581,10 +586,13 @@ func (s *houseService) SyncInbox(ctx context.Context) (*SyncStatus, error) {
 		err = s.resyncOnce(ctx)
 	}
 	if err == nil {
-		err = s.syncAll(ctx, &res)
+		err = s.syncAll(ctx, &res, false)
 	}
 	if err == nil {
-		err = s.syncLoose(ctx, &res)
+		err = s.syncLoose(ctx, &res, false)
+	}
+	if err == nil {
+		err = s.fullSync(ctx, &res)
 	}
 	if err == nil && x.prune {
 		x.prune = false
@@ -609,9 +617,38 @@ func (s *houseService) SyncInbox(ctx context.Context) (*SyncStatus, error) {
 	return out, nil
 }
 
-func (s *houseService) syncAll(ctx context.Context, res *SyncStatus) error {
+// fullSync: đối chiếu toàn bộ (fullEvery 1 lần, lần đầu ngay khi chạy bản mới): đọc lại mọi nhật ký công trình và tin
+// có ảnh từ đầu, nhập cái còn thiếu. Không đổi con trỏ lượt thường. Lỗi giữa chừng: lượt sau làm lại.
+func (s *houseService) fullSync(ctx context.Context, res *SyncStatus) error {
+	x := s.inbox
+	last, _, err := x.state.Get(ctx, fullSyncKey)
+	if err != nil {
+		return err
+	}
+	if t, e := time.Parse(time.RFC3339, last); e == nil && s.now().Sub(t) < fullEvery {
+		return nil
+	}
+	if x.prune { // lượt đọc lại 1 lần (resyncOnce) đang gỡ ảnh lẻ: đã đọc từ đầu, đối chiếu ở lượt sau
+		return nil
+	}
+	before := res.Added
+	if err := s.syncAll(ctx, res, true); err != nil {
+		return err
+	}
+	if err := s.syncLoose(ctx, res, true); err != nil {
+		return err
+	}
+	log.Printf("Messenger: đối chiếu toàn bộ xong, %d hồ sơ còn thiếu đã nhập", res.Added-before)
+	return x.state.Set(ctx, fullSyncKey, s.now().Format(time.RFC3339))
+}
+
+// syncAll: đọc nhật ký công trình. full: từ đầu, không đọc / đổi con trỏ (fullSync).
+func (s *houseService) syncAll(ctx context.Context, res *SyncStatus, full bool) error {
 	x := s.inbox
 	cur, _, err := x.state.Get(ctx, syncCursorKey)
+	if err != nil || full {
+		cur = ""
+	}
 	if err != nil {
 		return err
 	}
@@ -647,7 +684,7 @@ func (s *houseService) syncAll(ctx context.Context, res *SyncStatus) error {
 				res.Rejected++
 			}
 			pa, pid = l.UpdatedAt, l.ID
-			if l.UpdatedAt.After(top) || (l.UpdatedAt.Equal(top) && l.ID > topID) {
+			if !full && l.UpdatedAt.After(top) || (l.UpdatedAt.Equal(top) && l.ID > topID) {
 				top, topID = l.UpdatedAt, l.ID
 				if err := x.state.Set(ctx, syncCursorKey, top.Format(time.RFC3339Nano)+"|"+topID); err != nil {
 					return err

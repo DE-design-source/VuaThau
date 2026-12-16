@@ -85,21 +85,26 @@ func (s *houseService) resplitLoose(ctx context.Context) error {
 // syncLoose: kéo tin có ảnh bị sót (từ con trỏ tới cách đây looseSettle), tạo hồ sơ cho các đợt đã khép (người gửi
 // im quá looseGap). Con trỏ dừng trước đợt chưa khép; chạy lại cùng đợt không tạo trùng (ext_id "msg:<tin đầu>"
 // [#n], ảnh trùng file bị bỏ qua).
-func (s *houseService) syncLoose(ctx context.Context, res *SyncStatus) error {
+// full (fullSync): đọc từ looseSince, không đọc / đổi con trỏ.
+func (s *houseService) syncLoose(ctx context.Context, res *SyncStatus, full bool) error {
 	x := s.inbox
 	src, ok := x.src.(inbox.PhotoSource)
 	if !ok {
 		return nil
 	}
-	if err := s.resplitLoose(ctx); err != nil {
-		return err
-	}
-	if err := s.resumeLoose(ctx, res); err != nil {
-		return err
-	}
-	cur, _, err := x.state.Get(ctx, looseCursorKey)
-	if err != nil {
-		return err
+	cur := ""
+	if !full {
+		if err := s.resplitLoose(ctx); err != nil {
+			return err
+		}
+		if err := s.resumeLoose(ctx, res); err != nil {
+			return err
+		}
+		c, _, err := x.state.Get(ctx, looseCursorKey)
+		if err != nil {
+			return err
+		}
+		cur = c
 	}
 	at, id := time.Time{}, ""
 	if t, rest, ok := strings.Cut(cur, "|"); ok {
@@ -131,7 +136,8 @@ func (s *houseService) syncLoose(ctx context.Context, res *SyncStatus) error {
 		}
 		pa, pid = batch[len(batch)-1].SentAt, batch[len(batch)-1].ID
 	}
-	if msgs, err = s.dropSeen(ctx, msgs); err != nil {
+	msgs, err := s.dropSeen(ctx, msgs)
+	if err != nil {
 		return err
 	}
 	if len(msgs) == 0 {
@@ -156,7 +162,7 @@ func (s *houseService) syncLoose(ctx context.Context, res *SyncStatus) error {
 	if failed > 0 && res.Error == "" {
 		res.Error = fmt.Sprintf("%d đợt ảnh Messenger chưa nhập được, thử lại lượt sau", failed)
 	}
-	if stopAt == 0 {
+	if stopAt == 0 || full {
 		return nil
 	}
 	last := msgs[stopAt-1]
