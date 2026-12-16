@@ -9,6 +9,7 @@ import usePage from '@/hooks/usePage'
 import contractorApi from '@/api/contractorApi'
 import { BackLink, Icon, PageState } from '@/components/ui'
 import SiteCard from '@/components/explore/SiteCard'
+import ContractorMerge from '@/components/explore/ContractorMerge'
 import { cardProps } from '@/utils/siteTip'
 import { displayCompanyName, gmapUrl, initials, vnDate } from '@/utils/format'
 
@@ -58,7 +59,8 @@ export default function ContractorPage() {
           <div className="nt-hero-info">
             <h1>{displayCompanyName(d.name) || d.phone || 'Nhà thầu'}</h1>
             <p className="nt-meta">
-              <span className={`badge tone-${d.status === 'Đã xác minh' ? 'ok' : d.registered ? 'draft' : 'wait'}`}>{d.status}</span>
+              <span className={`badge tone-${d.status === 'Đã xác minh' ? 'ok' : 'draft'}`}>{d.status === 'Đã xác minh' ? d.status : 'Chưa xác minh'}</span>
+              <span className="muted">Nguồn: {[d.registered && !d.from_app && 'Form', d.photo && 'Ảnh CTV', d.from_app && 'App'].filter(Boolean).join(', ')}</span>
               {d.kind && <span>{d.kind}</span>}
               <span className="muted">{d.registered ? `Tham gia ${vnDate(d.joined).slice(3)}` : `CTV chụp từ ${vnDate(d.joined)}`}</span>
             </p>
@@ -152,6 +154,7 @@ export default function ContractorPage() {
         )}
         {!d.registered && <p className="muted nt-note">Nhà thầu này chưa đăng ký qua form Vua Thầu: thông tin lấy từ bảng hiệu CTV chụp tại công trình.</p>}
         {pf.note && <p className="muted nt-note">Ghi chú: {pf.note}</p>}
+        <ContractorMerge key={d.key} d={d} canEdit={['admin', 'kiemduyet'].includes(user?.role)} reload={reload} />
       </div>
 
       <div className="nt-proj-head">

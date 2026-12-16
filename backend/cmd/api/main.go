@@ -143,6 +143,7 @@ func run() error {
 		Files: files, AI: photoAI, Geo: geocoder, OCR: ocr.New(),
 		Drive: drive, Public: cfg.PublicURL, MediaKey: cfg.JWTSecret,
 		Inbox: inboxSrc, Auth: authRepo, Sync: repository.NewSyncRepository(db), Customers: repository.NewCustomerRepository(db), Leads: leads, Dezon: dezonRepo,
+		ContractorAliases: ntSvc.Aliases,
 	})
 	dlSvc := service.NewAppDownloadService(repository.NewAppDownloadRepository(db), lark.NewWebhook(cfg.LarkDownloadHook))
 	log.Printf("Báo lượt tải app vào Lark: %v", cfg.LarkDownloadHook != "")

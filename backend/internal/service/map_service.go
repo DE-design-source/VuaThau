@@ -72,6 +72,18 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 	res.Points, res.NoPos = []repository.MapPoint{}, []MapNoPos{}
 	// nhà thầu: cùng cách đếm với trang Nhà thầu (hồ sơ bị từ chối đã bỏ ở mapVisible)
 	inContractor := func(p repository.MapPoint) bool { return q.ContractorKey == "" || p.ContractorKey == q.ContractorKey }
+	// khoá như trang Nhà thầu: nhóm ảnh CTV đã gộp (theo tên / admin gộp) mang khoá nhà thầu nhận nó
+	alias := map[string]string{}
+	if s.ntAlias != nil {
+		alias = s.ntAlias(ctx)
+	}
+	ntKeyOf := func(raw string) string {
+		k := contractorKey(raw)
+		if t, ok := alias[k]; ok {
+			return t
+		}
+		return k
+	}
 	inCTV := func(p repository.MapPoint) bool { return q.CTV <= 0 || p.CTVID == q.CTV }
 	inProv := func(p repository.MapPoint) bool { return q.Province == "" || p.Province == q.Province }
 	sites := make([]sitePos, 0, len(all))
@@ -81,7 +93,7 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 			continue
 		}
 		sites = append(sites, sitePos{p.Lat, p.Lng})
-		p.ContractorKey = contractorKey(p.ContractorKey)
+		p.ContractorKey = ntKeyOf(p.ContractorKey)
 		if inContractor(p) {
 			pool = append(pool, p)
 		}
@@ -119,7 +131,7 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 		}
 		// chưa có toạ độ: không đủ để biết cùng công trình, mỗi hồ sơ 1 thẻ
 		for _, p := range rest {
-			p.ContractorKey = contractorKey(p.ContractorKey)
+			p.ContractorKey = ntKeyOf(p.ContractorKey)
 			if mapVisible(p, q.Status) && inContractor(p) && inProv(p) {
 				res.NoPos = append(res.NoPos, MapNoPos{MapPoint: p})
 			}

@@ -2,6 +2,8 @@
 //   - đăng ký qua form Lark "Form Đăng ký nhà thầu - Vua Thầu" (tự đồng bộ 15 phút / lần; nút Thêm nhà thầu mở form);
 //   - trích từ ảnh CTV chụp công trình (tên, SĐT trên bảng hiệu).
 // Bộ lọc công trình (góp ý 16/12/2026): có công trình CTV chụp, giai đoạn, loại công trình (theo các công trình của nhà thầu).
+// Slide 1 deck Mai (16/12/2026): Sắp xếp theo (mặc định nhiều công trình nhất) + bấm tiêu đề cột để xếp; lọc Số công trình;
+// cột Nguồn (Form / Ảnh CTV / App) tách khỏi Trạng thái (Đã / Chưa xác minh); máy chủ tự gộp tên biển hiệu trùng tên đăng ký.
 import { useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -24,12 +26,51 @@ const fold = (s) =>
     .toLowerCase()
 
 // name: '' = đã điền Tên công ty / Cá nhân (mặc định, góp ý #63), 'none' = chỉ dòng chưa có tên (chỉ có SĐT), 'all' = tất cả
-const NO_F = { name: '', rating: '', role: '', area: '', exp: '', value: '', status: '', has: '', stage: '', kind: '' }
+const NO_F = { name: '', rating: '', role: '', area: '', exp: '', value: '', status: '', src: '', has: '', stage: '', kind: '' }
+// Số công trình CTV chụp: '1' = từ 1 trở lên ..., '0' = chưa có. Link cũ ?has=yes / no vẫn đúng.
 const HAS_OPTS = [
   { value: '', label: 'Tất cả' },
-  { value: 'yes', label: 'Có công trình CTV chụp' },
-  { value: 'no', label: 'Chưa có công trình' },
+  ...[1, 2, 3, 5].map((n) => ({ value: String(n), label: `≥ ${n} công trình` })),
+  { value: '0', label: 'Chưa có công trình' },
 ]
+const hasMin = (v) => (v === 'yes' ? 1 : v === 'no' ? 0 : Number(v) || 0)
+const VERIFIED = 'Đã xác minh'
+const STATUS_OPTS = [{ value: '', label: 'Tất cả' }, ...[VERIFIED, 'Chưa xác minh'].map((v) => ({ value: v, label: v }))]
+// Nguồn: đăng ký form Lark / trích từ ảnh CTV / tự đăng ký trong app (1 nhà thầu có thể nhiều nguồn)
+const sourcesOf = (r) => [r.registered && !r.from_app && 'Form', r.photo && 'Ảnh CTV', r.from_app && 'App'].filter(Boolean)
+const SRC_OPTS = [{ value: '', label: 'Tất cả' }, ...['Form', 'Ảnh CTV', 'App'].map((v) => ({ value: v, label: v }))]
+const time = (s) => Date.parse(s) || 0
+// Sắp xếp: số lớn / mới trước; tên A-Z. dir=asc đảo chiều.
+const SORTS = [
+  { value: 'total', label: 'Nhiều công trình nhất', get: (r) => r.total },
+  { value: 'updated', label: 'Mới cập nhật', get: (r) => time(r.updated) },
+  { value: 'rating', label: 'Độ phối hợp', get: (r) => r.rating || 0 },
+  { value: 'joined', label: 'Mới tham gia', get: (r) => time(r.joined) },
+  { value: 'name', label: 'Tên A-Z', get: (r) => displayCompanyName(r.name) },
+]
+const sortRows = (rows, by, asc) => {
+  const s = SORTS.find((x) => x.value === by) || SORTS[0]
+  const up = s.value === 'name' ? !asc : asc
+  return [...rows].sort((a, b) => {
+    const x = s.get(a)
+    const y = s.get(b)
+    const c = typeof x === 'string' ? y.localeCompare(x, 'vi') : y - x
+    return up ? -c : c
+  })
+}
+
+function SortTh({ k, by, asc, onSort, className, children }) {
+  const on = by === k
+  const up = asc !== (k === 'name') // tên mặc định A-Z, số mặc định lớn trước
+  return (
+    <th className={className} aria-sort={on ? (up ? 'ascending' : 'descending') : undefined}>
+      <button type="button" className={`nt-sort ${on ? 'on' : ''}`} onClick={() => onSort(k)} title="Bấm để sắp xếp">
+        {children}
+        <span aria-hidden="true">{on ? (up ? '▲' : '▼') : '↕'}</span>
+      </button>
+    </th>
+  )
+}
 const KIND_OPTS = [{ value: '', label: 'Tất cả' }, ...KINDS]
 const stagesOf = (r) => (r.stages || []).map(realStage).filter(Boolean)
 // Độ phối hợp: cột "Độ nhiệt tình" (1..4 sao) trên form đăng ký nhà thầu; máy chủ đã xếp 4 sao lên trước
@@ -47,7 +88,6 @@ const Stars = ({ n }) =>
   ) : (
     <span className="muted">—</span>
   )
-const TONE = { 'Đã xác minh': 'ok', 'Chưa xác minh': 'draft', 'Từ ảnh CTV': 'wait' }
 const PAGE = 50
 
 /** Tên tháng tham gia: 03/2025 */
@@ -62,6 +102,9 @@ export default function ContractorListPage() {
   const q = sp.get('q') || ''
   const f = Object.fromEntries(Object.keys(NO_F).map((k) => [k, sp.get(k) || '']))
   const n = Math.max(PAGE, Number(sp.get('n')) || 0)
+  const by = sp.get('sort') || 'total'
+  const asc = sp.get('dir') === 'asc'
+  const keep = { sort: sp.get('sort') || '', dir: sp.get('dir') || '' }
   const go = (v, opt) => setSp(Object.fromEntries(Object.entries(v).filter(([, x]) => x)), opt)
   const [dr, setDr, dirty] = useDraft({ q, ...f })
   const nav = useNavigate()
@@ -81,7 +124,6 @@ export default function ContractorListPage() {
       role: facet(all, (r) => r.role, 'Chưa rõ'),
       exp: facet(all, (r) => r.exp, 'Chưa rõ'),
       value: facet(all, (r) => r.value_range, 'Chưa rõ'),
-      status: facet(all, (r) => r.status, ''),
       stage: [...new Set(all.flatMap(stagesOf))].sort(stageSort).map((v) => ({ value: v, label: v })),
       area: facet(
         all.flatMap((r) => areaOf(r).map((a) => ({ a }))),
@@ -102,14 +144,18 @@ export default function ContractorListPage() {
       eq(r.role, f.role) &&
       eq(r.exp, f.exp) &&
       eq(r.value_range, f.value) &&
-      eq(r.status, f.status) &&
+      (!f.status || (f.status === VERIFIED) === (r.status === VERIFIED)) &&
+      (!f.src || sourcesOf(r).includes(f.src)) &&
       (!f.area || areaOf(r).includes(f.area)) &&
-      (!f.has || (f.has === 'yes') === r.total > 0) &&
+      (!f.has || (hasMin(f.has) ? r.total >= hasMin(f.has) : r.total === 0)) &&
       (!f.stage || stagesOf(r).includes(f.stage)) &&
       (!f.kind || (r.kinds || []).includes(f.kind)) &&
       // ô tìm: tên công ty, người đại diện (contact), khu vực, vai trò; từ 4 số: SĐT
       (!fq || fold(`${r.name} ${r.contact || ''} ${r.areas} ${r.role}`).includes(fq) || (digits.length >= 4 && (r.phone || '').replace(/\D/g, '').includes(digits))),
   )
+  const shown = sortRows(rows, by, asc)
+  // bấm tiêu đề cột: xếp theo cột đó; bấm lần nữa: đảo chiều
+  const onSort = (k) => go({ q, ...f, sort: k, dir: k === by && !asc ? 'asc' : '' }, { replace: true })
   const any = [q, ...Object.values(f)].filter(Boolean).length
   const reg = all.filter((r) => r.registered).length
 
@@ -136,12 +182,12 @@ export default function ContractorListPage() {
         q={dr.q}
         onQ={(v) => setDr({ q: v })}
         placeholder="Tìm tên công ty, người đại diện, SĐT, khu vực"
-        onSubmit={() => dirty && go({ ...dr, q: dr.q.trim() })}
+        onSubmit={() => dirty && go({ ...dr, q: dr.q.trim(), ...keep })}
         dirty={dirty}
         active={any}
         onClear={() => {
           setDr({ q: '', ...NO_F })
-          go({})
+          go(keep)
         }}
       >
         <Select label="Tên nhà thầu" value={dr.name} options={NAME_OPTS} onChange={(v) => setDr({ name: v })} />
@@ -150,34 +196,53 @@ export default function ContractorListPage() {
         <Select label="Khu vực" value={dr.area} options={[{ value: '', label: 'Tất cả' }, ...opts.area]} onChange={(v) => setDr({ area: v })} />
         <Select label="Kinh nghiệm" value={dr.exp} options={[{ value: '', label: 'Tất cả' }, ...opts.exp]} onChange={(v) => setDr({ exp: v })} />
         <Select label="Giá trị CT" value={dr.value} options={[{ value: '', label: 'Tất cả' }, ...opts.value]} onChange={(v) => setDr({ value: v })} />
-        <Select label="Trạng thái" value={dr.status} options={[{ value: '', label: 'Tất cả' }, ...opts.status]} onChange={(v) => setDr({ status: v })} />
-        <Select label="Công trình" value={dr.has} options={HAS_OPTS} onChange={(v) => setDr({ has: v })} />
+        <Select label="Trạng thái" value={dr.status} options={STATUS_OPTS} onChange={(v) => setDr({ status: v })} />
+        <Select label="Nguồn" value={dr.src} options={SRC_OPTS} onChange={(v) => setDr({ src: v })} />
+        <Select label="Số công trình" value={dr.has === 'yes' ? '1' : dr.has === 'no' ? '0' : dr.has} options={HAS_OPTS} onChange={(v) => setDr({ has: v })} />
         <Select label="Giai đoạn CT" value={dr.stage} options={[{ value: '', label: 'Tất cả' }, ...opts.stage]} onChange={(v) => setDr({ stage: v })} />
         <Select label="Loại CT" value={dr.kind} options={KIND_OPTS} onChange={(v) => setDr({ kind: v })} />
       </Filters>
       <div className="card nt-box">
         {/* số sau dấu / là tổng khớp bộ lọc đang áp dụng; đổi ô lọc mà chưa bấm Tìm thì báo (số chưa đổi theo) */}
-        <p className="muted nt-count">
-          Hiển thị <b>{Math.min(n, rows.length)}</b> / {rows.length} nhà thầu{any ? ' khớp bộ lọc' : ''}
-          {dirty && <span className="warn-text"> · bộ lọc mới chưa áp dụng, bấm Tìm</span>}
-        </p>
+        <div className="nt-count-row">
+          <Select
+            label="Sắp xếp theo"
+            size="sm"
+            value={by}
+            options={SORTS.map(({ value, label }) => ({ value, label }))}
+            onChange={(v) => go({ q, ...f, sort: v }, { replace: true })}
+          />
+          <p className="muted nt-count">
+            Hiển thị <b>{Math.min(n, rows.length)}</b> / {rows.length} nhà thầu{any ? ' khớp bộ lọc' : ''}
+            {dirty && <span className="warn-text"> · bộ lọc mới chưa áp dụng, bấm Tìm</span>}
+          </p>
+        </div>
         <div className="table-wrap">
           <table className="table nt-table">
             <thead>
               <tr>
-                <th>Nhà thầu</th>
-                <th>Độ phối hợp</th>
+                <SortTh k="name" by={by} asc={asc} onSort={onSort}>
+                  Nhà thầu
+                </SortTh>
+                <SortTh k="rating" by={by} asc={asc} onSort={onSort}>
+                  Độ phối hợp
+                </SortTh>
                 <th>Vai trò</th>
                 <th>Khu vực thi công</th>
                 <th>Kinh nghiệm</th>
                 <th>Giá trị CT</th>
-                <th className="num">Công trình</th>
+                <SortTh k="total" by={by} asc={asc} onSort={onSort} className="num">
+                  Công trình
+                </SortTh>
+                <th>Nguồn</th>
                 <th>Trạng thái</th>
-                <th>Cập nhật</th>
+                <SortTh k="updated" by={by} asc={asc} onSort={onSort}>
+                  Cập nhật
+                </SortTh>
               </tr>
             </thead>
             <tbody>
-              {rows.slice(0, n).map((r) => (
+              {shown.slice(0, n).map((r) => (
                 <tr key={r.key} className="nt-row" onClick={() => nav(`/contractors/${encodeURIComponent(r.key)}`)}>
                   <td>
                     <span className="nt-who">
@@ -202,8 +267,15 @@ export default function ContractorListPage() {
                   <td className="num">
                     <b>{r.total}</b>
                   </td>
+                  <td className="nt-srcs">
+                    {sourcesOf(r).map((s) => (
+                      <span key={s} className="nt-src">
+                        {s}
+                      </span>
+                    ))}
+                  </td>
                   <td>
-                    <span className={`badge tone-${TONE[r.status] || 'draft'}`}>{r.status}</span>
+                    <span className={`badge tone-${r.status === VERIFIED ? 'ok' : 'draft'}`}>{r.status === VERIFIED ? VERIFIED : 'Chưa xác minh'}</span>
                   </td>
                   <td className="nowrap">{vnDate(r.updated)}</td>
                 </tr>
@@ -214,7 +286,7 @@ export default function ContractorListPage() {
         {!rows.length && <p className="muted">Không có nhà thầu phù hợp bộ lọc.</p>}
         {rows.length > n && (
           <div className="ex-more">
-            <button type="button" className="btn btn-secondary" onClick={() => go({ q, ...f, n: String(n + PAGE) }, { replace: true })}>
+            <button type="button" className="btn btn-secondary" onClick={() => go({ q, ...f, ...keep, n: String(n + PAGE) }, { replace: true })}>
               Xem thêm {Math.min(PAGE, rows.length - n)} nhà thầu
             </button>
           </div>

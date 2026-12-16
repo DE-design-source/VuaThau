@@ -14,6 +14,12 @@ const contractorApi = {
   /** Xác minh nhà thầu tự đăng ký trong app (key = SĐT) và cấp tài khoản app: { message } */
   verify: (key) => axiosClient.post(`/contractors/${encodeURIComponent(key)}/verify`),
 
+  /** Gộp dòng chỉ có từ ảnh CTV (key) vào nhà thầu khác (into): { message } */
+  merge: (key, into) => axiosClient.post(`/contractors/${encodeURIComponent(key)}/merge`, { into }),
+
+  /** Tách nhóm ảnh CTV (from, khoá trong row.merged) khỏi nhà thầu key: { message } */
+  unmerge: (key, from) => axiosClient.post(`/contractors/${encodeURIComponent(key)}/unmerge`, { from }),
+
   /** Đọc lại form Lark ngay: { synced } */
   sync: () => axiosClient.post('/contractors/sync'),
 }

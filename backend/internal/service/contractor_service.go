@@ -25,26 +25,37 @@ import (
 
 // ContractorRow: 1 dòng trang Nhà thầu.
 type ContractorRow struct {
-	Key        string    `json:"key"` // SĐT (chỉ số) / "ten:<tên>" (ảnh CTV không có SĐT) / "nt:<id>" (đăng ký không có SĐT)
-	Name       string    `json:"name"`
-	Kind       string    `json:"kind"`    // Công ty / Tổ đội / Cá nhân (đăng ký); trống: chưa rõ
-	Contact    string    `json:"contact"` // người đại diện / liên hệ (form đăng ký): ô tìm trang Nhà thầu tìm cả tên này
-	Role       string    `json:"role"`
-	Phone      string    `json:"phone"`
-	Areas      string    `json:"areas"`
-	Exp        string    `json:"exp"`
-	ValueRange string    `json:"value_range"`
-	Total      int       `json:"total"`  // số công trình CTV đã chụp
-	Rating     int       `json:"rating"` // độ phối hợp (cột Độ nhiệt tình trên form), 1..4 sao; 0: chưa chấm
-	Status     string    `json:"status"`
-	Registered bool      `json:"registered"`       // có đăng ký qua form
-	FromApp    bool      `json:"from_app"`         // tự đăng ký trong app (admin xác minh trên web)
-	Photo      bool      `json:"photo"`            // có công trình từ ảnh CTV
-	NoName     bool      `json:"no_name"`          // chưa điền Tên công ty / Cá nhân (tên trống / chỉ là SĐT)
-	Stages     []string  `json:"stages,omitempty"` // giai đoạn các công trình CTV chụp (bộ lọc công trình, góp ý 16/12/2026)
-	Kinds      []string  `json:"kinds,omitempty"`  // loại công trình (mã houses.kind)
-	Joined     time.Time `json:"joined"`
-	Updated    time.Time `json:"updated"`
+	Key        string   `json:"key"` // SĐT (chỉ số) / "ten:<tên>" (ảnh CTV không có SĐT) / "nt:<id>" (đăng ký không có SĐT)
+	Name       string   `json:"name"`
+	Kind       string   `json:"kind"`    // Công ty / Tổ đội / Cá nhân (đăng ký); trống: chưa rõ
+	Contact    string   `json:"contact"` // người đại diện / liên hệ (form đăng ký): ô tìm trang Nhà thầu tìm cả tên này
+	Role       string   `json:"role"`
+	Phone      string   `json:"phone"`
+	Areas      string   `json:"areas"`
+	Exp        string   `json:"exp"`
+	ValueRange string   `json:"value_range"`
+	Total      int      `json:"total"`  // số công trình CTV đã chụp
+	Rating     int      `json:"rating"` // độ phối hợp (cột Độ nhiệt tình trên form), 1..4 sao; 0: chưa chấm
+	Status     string   `json:"status"`
+	Registered bool     `json:"registered"`       // có đăng ký qua form
+	FromApp    bool     `json:"from_app"`         // tự đăng ký trong app (admin xác minh trên web)
+	Photo      bool     `json:"photo"`            // có công trình từ ảnh CTV
+	NoName     bool     `json:"no_name"`          // chưa điền Tên công ty / Cá nhân (tên trống / chỉ là SĐT)
+	Stages     []string `json:"stages,omitempty"` // giai đoạn các công trình CTV chụp (bộ lọc công trình, góp ý 16/12/2026)
+	Kinds      []string `json:"kinds,omitempty"`  // loại công trình (mã houses.kind)
+	// Merged: nhóm ảnh CTV khác SĐT đã gộp vào dòng này (tự khớp theo tên hoặc admin bấm Gộp)
+	Merged  []MergedFrom `json:"merged,omitempty"`
+	Joined  time.Time    `json:"joined"`
+	Updated time.Time    `json:"updated"`
+}
+
+// MergedFrom: 1 nhóm ảnh CTV được gộp vào nhà thầu khác.
+type MergedFrom struct {
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+	Total int    `json:"total"`
+	By    string `json:"by"` // "ten": tự khớp theo tên; "tay": admin gộp
 }
 
 // ContractorDetail: trang chi tiết 1 nhà thầu.
@@ -70,6 +81,10 @@ type ContractorService struct {
 	// revoke: SĐT không còn dòng nào được tích xác minh -> khoá tài khoản (NTService.RevokeFromLark); nil: không khoá
 	revoke func(ctx context.Context, phone string) (bool, error)
 	users  repository.AuthRepository // nhà thầu tự đăng ký trong app: kiểm SĐT đã có tài khoản (nil: không kiểm)
+	// aliases: bản nhớ 1 phút của Aliases (bản đồ admin gọi mỗi lần tải); Merge / Unmerge xoá
+	aliasMu sync.Mutex
+	alias   map[string]string
+	aliasAt time.Time
 }
 
 // WithAccounts: mỗi lượt đồng bộ form, nhà thầu đã tích "Xác minh tham gia" tự có tài khoản app;
@@ -283,7 +298,11 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	out, raw, prof := mergeContractors(regs, photo)
+	links, err := s.repo.Links(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	out, raw, prof := mergeLinked(regs, photo, links)
 	// Khu vực thi công: form không ghi, không có ảnh CTV -> tỉnh của các dự án nhà thầu tự đăng trong app
 	if app, err := s.repo.AppProvinces(ctx); err == nil {
 		byPhone := map[string][]string{}
@@ -314,6 +333,14 @@ func hasName(name string) bool {
 
 // mergeContractors: gộp đăng ký (regs, mới trước) với nhà thầu trích từ ảnh CTV theo SĐT, rồi xếp thứ tự hiển thị.
 func mergeContractors(regs []repository.RegContractor, photo []repository.Contractor) ([]ContractorRow, map[string][]string, map[string]*repository.RegContractor) {
+	return mergeLinked(regs, photo, nil)
+}
+
+// mergeLinked: như mergeContractors, thêm gộp nhóm ảnh CTV khác SĐT (slide 1 deck Mai, 16/12/2026):
+//   - links (bảng contractor_links): admin bấm Gộp / Tách;
+//   - chưa có link, SĐT trên ảnh không trùng đăng ký nào: tự khớp khi tên trên biển hiệu trùng tên đúng 1 nhà thầu
+//     đăng ký (bỏ dấu, hoa thường, chữ "Công ty / TNHH / ..."), vd "HẢI MỘC" -> "Hải Mộc".
+func mergeLinked(regs []repository.RegContractor, photo []repository.Contractor, links map[string]string) ([]ContractorRow, map[string][]string, map[string]*repository.RegContractor) {
 	byKey := map[string]*ContractorRow{}
 	order := []string{}
 	raw := map[string][]string{}
@@ -353,14 +380,40 @@ func mergeContractors(regs []repository.RegContractor, photo []repository.Contra
 			order = append(order, k)
 		}
 	}
+	byName := map[string]string{} // tên chuẩn hoá -> khoá đăng ký; chuỗi rỗng khi nhiều nhà thầu cùng tên
+	known, isReg := map[string]bool{}, map[string]bool{}
+	for _, k := range order {
+		known[k], isReg[k] = true, true
+		if n := matchName(byKey[k].Name); n != "" {
+			if _, dup := byName[n]; dup {
+				byName[n] = ""
+			} else {
+				byName[n] = k
+			}
+		}
+	}
 	for _, p := range photo {
-		k := contractorKey(p.Key)
+		known[contractorKey(p.Key)] = true
+	}
+	for _, p := range photo {
+		pk := contractorKey(p.Key)
+		k, by := resolveLink(pk, links, known), ""
+		if k != pk {
+			by = "tay"
+		} else if _, set := links[pk]; !set && !isReg[pk] {
+			if t := byName[matchName(p.Name)]; t != "" {
+				k, by = t, "ten"
+			}
+		}
 		raw[k] = append(raw[k], p.Key)
 		r, ok := byKey[k]
 		if !ok {
 			r = &ContractorRow{Key: k, Name: collapseRepeat(p.Name), Phone: p.Phone, Status: NTFromPhoto, Joined: p.Last}
 			byKey[k] = r
 			order = append(order, k)
+		}
+		if by != "" {
+			r.Merged = addMerged(r.Merged, MergedFrom{Key: pk, Name: collapseRepeat(p.Name), Phone: p.Phone, Total: p.Total, By: by})
 		}
 		r.Photo = true
 		r.Total += p.Total
@@ -386,6 +439,31 @@ func mergeContractors(regs []repository.RegContractor, photo []repository.Contra
 	}
 	sortContractors(out)
 	return out, raw, prof
+}
+
+// resolveLink: dòng nhận nhóm ảnh pk theo bảng contractor_links (đi theo chuỗi A -> B -> C, tối đa 5 bước);
+// đích không còn trong danh sách thì bỏ qua link đó.
+func resolveLink(pk string, links map[string]string, known map[string]bool) string {
+	k := pk
+	for range 5 {
+		t, ok := links[k]
+		if !ok || t == k || !known[t] {
+			break
+		}
+		k = t
+	}
+	return k
+}
+
+// addMerged: cộng dồn các nhóm ảnh cùng khoá (SĐT 84xx / 0xx).
+func addMerged(list []MergedFrom, m MergedFrom) []MergedFrom {
+	for i := range list {
+		if list[i].Key == m.Key {
+			list[i].Total += m.Total
+			return list
+		}
+	}
+	return append(list, m)
 }
 
 // addUniq: thêm các giá trị chưa có (giữ thứ tự).

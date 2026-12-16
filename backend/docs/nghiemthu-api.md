@@ -301,6 +301,7 @@ Từ 16/12/2026 (file "Vua Thầu Map – Phân quyền người dùng" v0.5). �
 | Đối chiếu Messenger `/accounting/messenger` | ✓ | ✓ | ✓ | | |
 | Nhà thầu `/contractors`, `/contractors/{key}` | ✓ | | ✓ | (`/sale/contractors`) | ✓ |
 | Xác minh nhà thầu `POST /contractors/{key}/verify` | ✓ | | ✓ | | |
+| Gộp / tách nhà thầu `POST /contractors/{key}/merge`, `/unmerge` | ✓ | | ✓ | | |
 | Nhà thầu dùng app `GET/POST /admin/nt` (gán SĐT phụ: chỉ admin) | ✓ | | | ✓ | |
 | Bản đồ, dự án sale `/sale/map`, `/sale/projects[/{id}]` | ✓ | | | ✓ | ✓ |
 | Điểm thẩm định `GET /houses/{id}/appraisals` | ✓ | | | ✓ | |
@@ -318,6 +319,12 @@ và bản đồ công khai giữ như cũ (cả hồ sơ đang chờ duyệt).
 
 `GET /contractors`: mỗi dòng có thêm `stages` (giai đoạn) và `kinds` (mã loại công trình) của các công trình CTV chụp, cho bộ lọc
 công trình ở trang Nhà thầu.
+
+Gộp nhà thầu (bảng `contractor_links`, migration 050): nhóm ảnh CTV có tên biển hiệu trùng tên đúng 1 nhà thầu đăng ký (bỏ dấu,
+hoa thường, chữ Công ty / TNHH...) mà SĐT không trùng đăng ký nào thì tự gộp vào nhà thầu đó. Dòng có `merged:
+[{key, name, phone, total, by}]` (`by`: `ten` tự khớp, `tay` admin gộp). `POST /contractors/{key}/merge {into}`: gộp dòng chỉ
+có từ ảnh CTV vào nhà thầu `into` (dòng đã đăng ký form: 400). `POST /contractors/{key}/unmerge {from}`: tách nhóm `from` ra,
+không tự khớp nữa. `GET /map` dùng cùng khoá: `points[].contractor_key` và `?contractor=` tính cả nhóm đã gộp.
 
 `GET /houses/{id}/appraisals` (admin, sale; sale chỉ hồ sơ sale xem được):
 `{criteria, max_stars, rows: [{house_id, scores, note, updated_at, by}], total, max_total}`. `total`: tổng sao trung bình

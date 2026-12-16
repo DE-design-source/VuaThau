@@ -330,9 +330,10 @@ type houseService struct {
 	ctvGeo    ctvGeoCache               // toạ độ địa chỉ CTV (lớp Cộng tác viên trên bản đồ)
 	sync      repository.SyncRepository // quy tắc duyệt ảnh của admin (khoá ai_rules)
 	rules     aiRulesCache
-	customers repository.CustomerRepository // khách hàng của CTV kinh doanh (nil: tắt)
-	dezon     repository.DezonRepository    // công trình dezon.vn trên bản đồ (nil: tắt)
-	leads     LeadSource                    // nguồn khách hàng (dezon.tech; nil: tắt)
+	customers repository.CustomerRepository               // khách hàng của CTV kinh doanh (nil: tắt)
+	dezon     repository.DezonRepository                  // công trình dezon.vn trên bản đồ (nil: tắt)
+	ntAlias   func(ctx context.Context) map[string]string // nhóm ảnh CTV đã gộp vào nhà thầu khác (nil: không gộp)
+	leads     LeadSource                                  // nguồn khách hàng (dezon.tech; nil: tắt)
 
 	bg      sync.WaitGroup
 	aiSem   chan struct{} // giới hạn số lượt AI chạy cùng lúc
@@ -372,6 +373,8 @@ type HouseDeps struct {
 	Leads     LeadSource
 	// MediaKey: khoá ký link xem video (trống: khoá ngẫu nhiên, link hết hiệu lực khi khởi động lại).
 	MediaKey string
+	// ContractorAliases: khoá nhóm ảnh CTV -> khoá dòng nhà thầu đã gộp vào (ContractorService.Aliases); nil: không gộp
+	ContractorAliases func(ctx context.Context) map[string]string
 }
 
 func NewHouseService(d HouseDeps) HouseService {
@@ -380,7 +383,7 @@ func NewHouseService(d HouseDeps) HouseService {
 	}
 	s := &houseService{houses: d.Houses, photos: d.Photos, logs: d.Logs, users: d.Users, payments: d.Payments,
 		settings: d.Settings, files: d.Files, ai: d.AI, ocr: d.OCR, geo: d.Geo, drive: d.Drive, public: d.Public,
-		aiSem: make(chan struct{}, 4), now: time.Now, mediaKey: newMediaKey(d.MediaKey), sync: d.Sync, customers: d.Customers, leads: d.Leads, dezon: d.Dezon}
+		aiSem: make(chan struct{}, 4), now: time.Now, mediaKey: newMediaKey(d.MediaKey), sync: d.Sync, customers: d.Customers, leads: d.Leads, dezon: d.Dezon, ntAlias: d.ContractorAliases}
 	if d.Inbox != nil {
 		s.inbox = &inboxSync{src: d.Inbox, users: d.Users, auth: d.Auth, state: d.Sync, kick: make(chan struct{}, 1)}
 	}

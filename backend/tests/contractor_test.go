@@ -104,6 +104,45 @@ func TestContractors(t *testing.T) {
 	if r.Status != http.StatusOK || d.Profile == nil || d.Profile.Contact != "Anh Hùng" || len(d.Profile.Fields) != 2 || len(d.Projects) != 1 || d.Projects[0].ID != hid {
 		t.Fatalf("chi tiết nhà thầu: %d %+v", r.Status, d)
 	}
+	// Gộp nhà thầu (slide 1 deck Mai): dòng chỉ từ ảnh CTV gộp vào nhà thầu đăng ký; tách lại được
+	merge := func(tok, key, into string) int {
+		return e.do(t, http.MethodPost, "/api/v1/contractors/"+key+"/merge", tok, map[string]string{"into": into}).Status
+	}
+	if s := merge(kt.AccessToken, other, phone); s != http.StatusForbidden {
+		t.Fatalf("kế toán gộp nhà thầu: %d", s)
+	}
+	if s := merge(admin.AccessToken, phone, other); s != http.StatusBadRequest {
+		t.Fatalf("gộp nhà thầu đã đăng ký vào dòng khác: %d", s)
+	}
+	if s := merge(admin.AccessToken, other, phone); s != http.StatusOK {
+		t.Fatalf("gộp nhà thầu: %d", s)
+	}
+	r = e.do(t, http.MethodGet, "/api/v1/contractors/"+phone, admin.AccessToken, nil)
+	_ = json.Unmarshal(r.Body.Data, &d)
+	if len(d.Projects) != 2 {
+		t.Fatalf("sau khi gộp nhà thầu có %d công trình", len(d.Projects))
+	}
+	if r := e.do(t, http.MethodGet, "/api/v1/contractors/"+other, admin.AccessToken, nil); r.Status != http.StatusNotFound {
+		t.Fatalf("dòng đã gộp còn mở được: %d", r.Status)
+	}
+	// bản đồ admin "Xem bản đồ" của nhà thầu: có cả công trình của nhóm đã gộp, link nhà thầu trên thẻ là khoá mới
+	var mp struct {
+		Points []struct {
+			ContractorKey string `json:"contractor_key"`
+		} `json:"points"`
+	}
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/map?contractor="+phone, admin.AccessToken, nil), &mp)
+	if len(mp.Points) != 2 || mp.Points[0].ContractorKey != phone || mp.Points[1].ContractorKey != phone {
+		t.Fatalf("bản đồ nhà thầu sau khi gộp: %+v", mp.Points)
+	}
+	if r := e.do(t, http.MethodPost, "/api/v1/contractors/"+phone+"/unmerge", admin.AccessToken, map[string]string{"from": other}); r.Status != http.StatusOK {
+		t.Fatalf("tách nhà thầu: %d", r.Status)
+	}
+	r = e.do(t, http.MethodGet, "/api/v1/contractors/"+phone, admin.AccessToken, nil)
+	_ = json.Unmarshal(r.Body.Data, &d)
+	if len(d.Projects) != 1 {
+		t.Fatalf("sau khi tách nhà thầu có %d công trình", len(d.Projects))
+	}
 	if r := e.do(t, http.MethodGet, "/api/v1/contractors/0000", admin.AccessToken, nil); r.Status != http.StatusNotFound {
 		t.Fatalf("nhà thầu không có: %d", r.Status)
 	}

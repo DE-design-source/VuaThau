@@ -145,13 +145,15 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 	if settings.lark != nil {
 		userSvc.SetLarkSource(settings.lark)
 	}
+	ntApp := service.NewNTService(repository.NewNTRepository(db), authRepo, files, logRepo, cfg.JWTSecret)
+	ntSvc := service.NewContractorService(repository.NewContractorRepository(db), houseRepo, settings.ntLark).WithAccounts(ntApp.EnsureFromLark, ntApp.RevokeFromLark).WithUsers(authRepo)
 	houseSvc := service.NewHouseService(service.HouseDeps{Houses: houseRepo, Photos: photoRepo, Logs: logRepo, Users: userRepo,
 		Payments: payRepo, Settings: settingsRepo, Files: files, Public: "http://test",
 		Inbox: settings.inbox, Auth: authRepo, Sync: repository.NewSyncRepository(db), AI: settings.ai, OCR: settings.ocr, Geo: settings.geo,
-		Customers: repository.NewCustomerRepository(db), Leads: settings.leads, Dezon: repository.NewDezonRepository(db)})
+		Customers: repository.NewCustomerRepository(db), Leads: settings.leads, Dezon: repository.NewDezonRepository(db),
+		ContractorAliases: ntSvc.Aliases})
 	paySvc := service.NewPaymentService(payRepo, houseRepo, photoRepo, userRepo, logRepo, settingsRepo, files)
-	ntApp := service.NewNTService(repository.NewNTRepository(db), authRepo, files, logRepo, cfg.JWTSecret).WithSites(houseSvc)
-	ntSvc := service.NewContractorService(repository.NewContractorRepository(db), houseRepo, settings.ntLark).WithAccounts(ntApp.EnsureFromLark, ntApp.RevokeFromLark).WithUsers(authRepo)
+	ntApp.WithSites(houseSvc)
 
 	deps := router.Deps{
 		Config:         cfg,

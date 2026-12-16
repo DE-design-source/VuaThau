@@ -2,6 +2,8 @@ package service
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -29,6 +31,29 @@ func collapseRepeat(s string) string {
 
 // companyWords: tên có các chữ này mới coi là công ty (đã bỏ dấu, chữ thường, xem province.Key).
 var companyWords = []string{"cong ty", "cty", "tnhh", "co phan", "jsc", "ltd", "corp", "company", "doanh nghiep", "dntn", "tap doan"}
+
+// matchName: tên để tự khớp nhà thầu đăng ký với tên trên biển hiệu ảnh CTV: bỏ dấu, hoa thường, các chữ loại hình
+// công ty, chỉ giữ chữ và số ("Công ty TNHH Hải Mộc" và "HẢI MỘC" -> "haimoc"). Dưới 4 ký tự: chuỗi rỗng (không khớp).
+func matchName(name string) string {
+	f := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return r
+		}
+		return ' '
+	}, foldVN(collapseRepeat(name)))
+	w := " " + strings.Join(strings.Fields(f), " ") + " "
+	for prev := ""; prev != w; {
+		prev = w
+		for _, c := range companyWords {
+			w = strings.ReplaceAll(w, " "+c+" ", " ")
+		}
+	}
+	w = strings.ReplaceAll(w, " ", "")
+	if utf8.RuneCountInString(w) < 4 || !hasName(w) {
+		return ""
+	}
+	return w
+}
 
 // looksCompany: tên có dạng tên công ty ("Công ty TNHH ...", "Cty CP ...", "... JSC").
 func looksCompany(name string) bool {

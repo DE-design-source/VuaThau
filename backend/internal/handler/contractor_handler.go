@@ -52,6 +52,38 @@ func (h *ContractorHandler) Sync(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"synced": n, "message": fmt.Sprintf("Đã đọc %d nhà thầu từ form đăng ký.", n)})
 }
 
+// Merge handles POST /api/v1/contractors/{key}/merge { into }: gộp dòng chỉ có từ ảnh CTV vào nhà thầu khác.
+func (h *ContractorHandler) Merge(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Into string `json:"into"`
+	}
+	if !bodyOr400(w, r, &in) {
+		return
+	}
+	m, err := h.svc.Merge(r.Context(), r.PathValue("key"), in.Into, me(r).ID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	msg(w, m)
+}
+
+// Unmerge handles POST /api/v1/contractors/{key}/unmerge { from }: tách 1 nhóm ảnh CTV đã gộp ra thành nhà thầu riêng.
+func (h *ContractorHandler) Unmerge(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		From string `json:"from"`
+	}
+	if !bodyOr400(w, r, &in) {
+		return
+	}
+	m, err := h.svc.Unmerge(r.Context(), r.PathValue("key"), in.From, me(r).ID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	msg(w, m)
+}
+
 // WithLogin: sau khi nhà thầu tự đăng ký, cấp phiên đăng nhập luôn (AuthService.PhoneLogin).
 func (h *ContractorHandler) WithLogin(login func(ctx context.Context, phone, as string) (*service.PhoneResult, error)) *ContractorHandler {
 	h.login = login

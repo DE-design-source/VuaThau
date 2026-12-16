@@ -68,6 +68,8 @@ func New(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/contractors/{key}", role(nt.Get, admin, kd, thamdinh))
 		mux.Handle("POST /api/v1/contractors/sync", role(nt.Sync, admin))
 		mux.Handle("POST /api/v1/contractors/{key}/verify", role(nt.VerifyApp, admin, kd))
+		mux.Handle("POST /api/v1/contractors/{key}/merge", role(nt.Merge, admin, kd))
+		mux.Handle("POST /api/v1/contractors/{key}/unmerge", role(nt.Unmerge, admin, kd))
 		mux.HandleFunc("POST /api/v1/auth/register-nt", nt.RegisterApp) // nhà thầu tự đăng ký trong app (vào app ngay)
 	}
 	mux.HandleFunc("GET /api/v1/public/geo/search", h.PublicSearchPlace)

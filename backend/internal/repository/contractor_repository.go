@@ -38,6 +38,9 @@ type ContractorRepository interface {
 	// AppProvinces: SĐT đăng nhập nhà thầu app -> các tỉnh (tên chuẩn) của dự án họ đăng (cột Khu vực thi công khi
 	// form không ghi).
 	AppProvinces(ctx context.Context) (map[string][]string, error)
+	// Links: nhóm ảnh CTV -> dòng nhà thầu nhận nó (bảng contractor_links, nút Gộp / Tách của admin).
+	Links(ctx context.Context) (map[string]string, error)
+	SetLink(ctx context.Context, photoKey, target string, by int64) error
 }
 
 func (r *contractorRepository) AppProvinces(ctx context.Context) (map[string][]string, error) {
@@ -101,6 +104,30 @@ func (r *contractorRepository) UpsertLark(ctx context.Context, c *RegContractor)
 				THEN now() ELSE contractors.updated_at END`,
 		c.LarkRecord, c.Name, c.Kind, c.Role, c.Contact, c.Phone, c.Email, c.Areas, c.Exp, c.Staff, c.ValueRange, c.Fields,
 		c.Verified, c.Note, c.JoinedAt, c.Rating)
+	return err
+}
+
+func (r *contractorRepository) Links(ctx context.Context) (map[string]string, error) {
+	rows, err := r.db.Query(ctx, `SELECT photo_key, target_key FROM contractor_links`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, t string
+		if err := rows.Scan(&k, &t); err != nil {
+			return nil, err
+		}
+		out[k] = t
+	}
+	return out, rows.Err()
+}
+
+func (r *contractorRepository) SetLink(ctx context.Context, photoKey, target string, by int64) error {
+	_, err := r.db.Exec(ctx, `INSERT INTO contractor_links (photo_key, target_key, created_by) VALUES ($1, $2, NULLIF($3, 0))
+		ON CONFLICT (photo_key) DO UPDATE SET target_key = EXCLUDED.target_key, created_by = EXCLUDED.created_by, created_at = now()`,
+		photoKey, target, by)
 	return err
 }
 
