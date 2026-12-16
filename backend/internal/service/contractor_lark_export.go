@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -56,7 +57,12 @@ func planNTExport(cols []lark.Field, have []lark.Record, rows []ContractorRow) n
 		}
 		v = strings.TrimSpace(v)
 		switch f.Type {
-		case larkText, larkPhone:
+		case larkPhone:
+			// ô SĐT của Lark từ chối chuỗi rỗng, khoảng trắng, 2 số trong 1 ô: chỉ ghi 1 số dạng toàn chữ số
+			if p := larkPhoneOf(v); p != "" {
+				m[f.Name] = p
+			}
+		case larkText:
 			m[f.Name] = v
 		case larkSelect:
 			if v == "" {
@@ -78,7 +84,7 @@ func planNTExport(cols []lark.Field, have []lark.Record, rows []ContractorRow) n
 		return strings.TrimSpace(lark.Text(r.Fields[f.Name]))
 	}
 	keyOf := func(phone, name string) string {
-		if d := digitsOnly(phone); len(d) >= 9 {
+		if d := larkPhoneOf(phone); d != "" {
 			return "p:" + d
 		}
 		if n := province.Key(name); n != "" {
@@ -145,6 +151,20 @@ func planNTExport(cols []lark.Field, have []lark.Record, rows []ContractorRow) n
 		}
 	}
 	return plan
+}
+
+var phoneRun = regexp.MustCompile(`\+?\d[\d .-]{7,14}\d`)
+
+// larkPhoneOf: SĐT đầu tiên trong chuỗi, chỉ chữ số, 84xxx đổi về 0xxx; không có số 9-11 chữ số thì trả chuỗi rỗng.
+func larkPhoneOf(s string) string {
+	d := digitsOnly(phoneRun.FindString(s))
+	if strings.HasPrefix(d, "84") && len(d) >= 11 {
+		d = "0" + d[2:]
+	}
+	if len(d) < 9 || len(d) > 11 {
+		return ""
+	}
+	return d
 }
 
 func digitsOnly(s string) string {

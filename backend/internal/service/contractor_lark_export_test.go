@@ -42,7 +42,7 @@ func TestPlanNTExport(t *testing.T) {
 		{Name: "Hải Mộc", Contact: "Anh Hải"},                                         // đã có, không đổi
 		{Name: "Đông Hưng", Phone: "0912345678", Kind: "Cá nhân", Role: "Thầu chính"}, // mới: vào dòng trống; "Cá nhân" không có trong lựa chọn
 		{Name: "Khang Hưng", Phone: "0987654321"},                                     // mới: thêm dòng
-		{Name: "Trùng", Phone: "0987 654 321"},                                        // trùng SĐT dòng trên: bỏ
+		{Name: "Trùng", Phone: "0987 654 321 / 0911111111"},                           // trùng SĐT dòng trên: bỏ
 	}
 	p := planNTExport(ntCols(), have, rows)
 	if len(p.Add) != 1 || p.Add[0]["Tên nhà thầu"] != "Khang Hưng" || p.Add[0]["Số điện thoại"] != "0987654321" {
@@ -129,5 +129,20 @@ func TestNTSchedule(t *testing.T) {
 	}
 	if got := mdText("*A* [x]\n<b>"); strings.ContainsAny(got, "*[]<>\n") {
 		t.Errorf("mdText: %q", got)
+	}
+}
+
+func TestLarkPhoneOf(t *testing.T) {
+	for in, want := range map[string]string{
+		"0901 234 567":              "0901234567",
+		"0901.234.567 / 0912345678": "0901234567",
+		"+84 901 234 567":           "0901234567",
+		"":                          "",
+		"12345":                     "",
+		"Anh Hải":                   "",
+	} {
+		if got := larkPhoneOf(in); got != want {
+			t.Errorf("larkPhoneOf(%q) = %q, muốn %q", in, got, want)
+		}
 	}
 }
