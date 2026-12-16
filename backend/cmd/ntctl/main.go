@@ -31,7 +31,8 @@ func usage() {
   ntctl adduser <đăng nhập> "<Họ tên>" admin|ketoan|sale <mật khẩu>
   ntctl import-legacy -db <nghiemthu.db> [-src <thư mục có anh/ và bienlai/>]
   ntctl reprice [-note "lý do"] <mã hồ sơ> ...     tính lại tiền hồ sơ chờ duyệt (ảnh đạt, loại chụp, video)
-  ntctl attach -house <mã> [-note "lý do"] <sha256> ...   gắn lại ảnh có sẵn trong DATA_DIR/anh vào hồ sơ`)
+  ntctl attach -house <mã> [-note "lý do"] <sha256> ...   gắn lại ảnh có sẵn trong DATA_DIR/anh vào hồ sơ
+  ntctl nt-report                                 gửi thử báo cáo nhà thầu mới vào nhóm Lark (LARK_NT_REPORT_WEBHOOK)`)
 	os.Exit(2)
 }
 
@@ -89,6 +90,8 @@ func main() {
 			usage()
 		}
 		attach(ctx, pool, env("DATA_DIR", "./data"), *house, *note, fs.Args())
+	case "nt-report":
+		ntReport(ctx, pool)
 	case "import-legacy":
 		fs := flag.NewFlagSet("import-legacy", flag.ExitOnError)
 		db := fs.String("db", "", "file SQLite của bản cũ (data/nghiemthu.db)")

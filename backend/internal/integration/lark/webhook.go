@@ -41,11 +41,16 @@ func (w *Webhook) SendCard(ctx context.Context, title string, fields []CardField
 		items = append(items, map[string]any{"is_short": true,
 			"text": map[string]string{"tag": "lark_md", "content": "**" + f.Name + "**\n" + f.Value}})
 	}
-	body, err := json.Marshal(map[string]any{"msg_type": "interactive", "card": map[string]any{
+	return w.Send(ctx, map[string]any{
 		"config":   map[string]bool{"wide_screen_mode": true},
 		"header":   map[string]any{"template": "blue", "title": map[string]string{"tag": "plain_text", "content": title}},
 		"elements": []any{map[string]any{"tag": "div", "fields": items}},
-	}})
+	})
+}
+
+// Send gửi 1 thẻ tin Lark tự dựng (JSON của `card`). Lỗi trả về không chứa địa chỉ webhook. Thời gian chờ lấy theo ctx.
+func (w *Webhook) Send(ctx context.Context, card map[string]any) error {
+	body, err := json.Marshal(map[string]any{"msg_type": "interactive", "card": card})
 	if err != nil {
 		return err
 	}

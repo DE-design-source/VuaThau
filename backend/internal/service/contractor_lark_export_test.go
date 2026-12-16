@@ -1,6 +1,8 @@
 package service
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,14 +110,24 @@ func TestNTSchedule(t *testing.T) {
 		{Name: "D", Joined: at("2026-12-17 09:00")},                   // sau kỳ
 		{Name: "E", Joined: at("2026-12-01 09:00")},                   // trước kỳ
 	}
-	title, fields := ntReportCard(rows, from, to, "https://map.vuathau.com.vn/contractors")
-	if title != "Nhà thầu mới từ Vua Thầu 14/12 – 17/12/2026" {
-		t.Errorf("tiêu đề: %q", title)
+	st := ntReportCount(rows, from, to)
+	if st.Fresh != 3 || st.Total != 5 || st.Photo != 1 || st.Form != 1 || st.App != 1 {
+		t.Errorf("số liệu kỳ: %+v", st)
 	}
-	want := []string{"3", "5", "1", "1", "1"}
-	for i, w := range want {
-		if fields[i].Value != w {
-			t.Errorf("%s = %s, muốn %s", fields[i].Name, fields[i].Value, w)
+	if len(st.Newest) != 3 || st.Newest[0].Name != "C" || st.Newest[2].Name != "A" {
+		t.Errorf("mới nhất trước: %+v", st.Newest)
+	}
+	card := ntReportCardJSON(st, "https://map.vuathau.com.vn/contractors", true)
+	b, err := json.Marshal(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"[Gửi thử] Báo cáo nhà thầu mới", "Nhà thầu mới", "Xem danh sách nhà thầu", "3 nhà thầu mới nhất"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("thẻ thiếu %q: %s", want, b)
 		}
+	}
+	if got := mdText("*A* [x]\n<b>"); strings.ContainsAny(got, "*[]<>\n") {
+		t.Errorf("mdText: %q", got)
 	}
 }
