@@ -13,7 +13,8 @@ import { toast } from '@/services/toast'
 //     đăng nhập sẵn (link /app/?as=...&phone=...). CTV chưa có tài khoản đăng ký trong app; nhà thầu chưa có thì
 //     mở form Đăng ký nhà thầu.
 //   Quản lý (admin, kế toán, sale, người kiểm duyệt): tên đăng nhập + mật khẩu.
-//   Thẩm định (16/12/2026): thẩm định viên là CTV được admin bật quyền thẩm định; nhập SĐT như CTV, mở app (as=thamdinh).
+//   Thẩm định (16/12/2026): thẩm định viên là CTV được admin bật quyền thẩm định; nhập SĐT, vào web quản lý (giao diện
+//     kiểu admin: Công trình, Bản đồ, Cộng tác viên, Nhà thầu). Chụp ảnh / thẩm định tại công trình vẫn dùng app.
 const ROLES = [
   { key: 'ctv', title: 'Cộng tác viên', icon: 'pin' },
   { key: 'nhathau', title: 'Nhà thầu', icon: 'houses' },
@@ -26,7 +27,7 @@ const backUrl = (from) => (from?.pathname ? from.pathname + (from.search || '') 
 const onlyDigits = (s) => s.replace(/\D/g, '')
 
 export default function LoginPage() {
-  const { isAuthenticated, isLoading, error, login, clearError } = useAuth()
+  const { isAuthenticated, isLoading, error, login, phoneLogin, clearError } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [role, setRole] = useState(() => {
@@ -87,6 +88,12 @@ export default function LoginPage() {
     if (onlyDigits(p).length < 9) return
     setPhoneState({ busy: true, err: '', switchTo: '', ntNew: false })
     try {
+      if (as === 'thamdinh') {
+        const r = await phoneLogin({ phone: p })
+        navigate(backUrl(location.state?.from) || STAFF_HOME.thamdinh, { replace: true })
+        toast(`Đăng nhập thành công. Chào ${r.user?.name || r.user?.username || 'bạn'}!`)
+        return
+      }
       const r = await authApi.phone({ phone: p, as })
       if (r?.data?.registered || as === 'ctv') {
         // đã có tài khoản (hoặc CTV mới: app mở trang Đăng ký, điền sẵn SĐT)
@@ -97,7 +104,7 @@ export default function LoginPage() {
       setPhoneState({ busy: false, err: '', switchTo: '', ntNew: true, ntPending: !!r?.data?.nt_pending })
       toast(r?.data?.nt_pending ? 'Hồ sơ nhà thầu của số này đang chờ xác minh.' : 'Số này chưa có tài khoản nhà thầu.')
     } catch (err) {
-      const m = err.message || 'Có lỗi xảy ra.'
+      const m = (typeof err === 'string' ? err : err?.message) || 'Có lỗi xảy ra.'
       toast(m)
       setPhoneState({ busy: false, err: m, switchTo: m.includes('"Nhà thầu"') ? 'nhathau' : m.includes('"Cộng tác viên"') ? 'ctv' : '', ntNew: false })
     }
@@ -167,13 +174,14 @@ export default function LoginPage() {
                 }}
                 autoFocus
               />
-              <p className="muted small">
-                {role === 'ctv'
-                  ? 'Không cần mật khẩu. Chưa có tài khoản thì app chuyển sang đăng ký.'
-                  : role === 'thamdinh'
-                    ? 'Không cần mật khẩu. Dùng số điện thoại CTV đã được Vua Thầu bật quyền thẩm định.'
+              {/* slide 16/12/2026: ô Thẩm định bỏ dòng giải thích dưới ô SĐT */}
+              {role !== 'thamdinh' && (
+                <p className="muted small">
+                  {role === 'ctv'
+                    ? 'Không cần mật khẩu. Chưa có tài khoản thì app chuyển sang đăng ký.'
                     : 'Không cần mật khẩu. Dùng số điện thoại Vua Thầu đã cấp cho công ty bạn.'}
-              </p>
+                </p>
+              )}
               {phoneState.err && <p className="field-error">{phoneState.err}</p>}
               {phoneState.switchTo && (
                 <Button

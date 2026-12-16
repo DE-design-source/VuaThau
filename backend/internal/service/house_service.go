@@ -1180,13 +1180,18 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	if err != nil {
 		return "", false, err
 	}
-	if hit != nil && hit.Block {
+	// Thẩm định viên không bị chặn trùng công trình: được chụp lại công trình bất kỳ lúc nào (Cao Hưng 16/12/2026)
+	if hit != nil && hit.Block && !u.Appraises() {
 		s.note(ctx, u, "Chặn gửi: trùng công trình", id, hit.Reason)
 		return fmt.Sprintf("Chưa gửi được: công trình này đã có người chụp ngày %s (hồ sơ %s). Mỗi công trình chỉ nhận 1 hồ sơ trong %d ngày.",
 			hit.Of.SubmittedAt.In(VN).Format("02/01/2006"), hsID(hit.Of.ID), st.DupDays), false, nil
 	}
 	if hit != nil {
-		dup = truncate(hit.Warn, MaxReasonLen)
+		dup = hit.Warn
+		if dup == "" { // thẩm định viên gửi trùng: ghi lý do trùng cho người duyệt thấy
+			dup = hit.Reason
+		}
+		dup = truncate(dup, MaxReasonLen)
 	}
 	vs, err := s.photos.Videos(ctx, id)
 	if err != nil {

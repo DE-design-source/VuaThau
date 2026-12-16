@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { clearAuthError, fetchMe, login, logout, renewToken, selectAuth } from '@/redux/slices/authSlice'
+import { clearAuthError, fetchMe, login, logout, phoneLogin, renewToken, selectAuth } from '@/redux/slices/authSlice'
 
 /** Trạng thái đăng nhập + thao tác. login/fetchMe trả promise (unwrap) để trang tự bắt lỗi. */
 export default function useAuth() {
@@ -16,6 +16,7 @@ export default function useAuth() {
     isAuthenticated: Boolean(token),
     isLoading: status === 'loading',
     login: useCallback((cred) => dispatch(login(cred)).unwrap(), [dispatch]),
+    phoneLogin: useCallback((p) => dispatch(phoneLogin(p)).unwrap(), [dispatch]),
     fetchMe: useCallback(() => dispatch(fetchMe()).unwrap(), [dispatch]),
     // API dùng JWT, không có phiên ở máy chủ: đăng xuất là bỏ token.
     logout: useCallback(() => dispatch(logout()), [dispatch]),

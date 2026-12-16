@@ -48,6 +48,9 @@ func Auth(jwtSecret string) func(http.Handler) http.Handler {
 	}
 }
 
+// WebRoleHeader: web quản lý gửi vai trò muốn dùng (hiện chỉ "thamdinh" cho CTV có quyền thẩm định).
+const WebRoleHeader = "X-Web-Role"
+
 // UserLookup đọc người dùng theo id (repository; không có: repository.ErrNotFound).
 type UserLookup func(ctx context.Context, id int64) (*model.User, error)
 
@@ -71,6 +74,13 @@ func Session(lookup UserLookup, roles ...string) func(http.Handler) http.Handler
 			if u.Locked != model.LockedNone {
 				response.Error(w, http.StatusForbidden, "Tài khoản đã bị khoá. Liên hệ Vua Thầu để được mở lại.")
 				return
+			}
+			// Web thẩm định viên (16/12/2026): CTV có quyền thẩm định mở web (gửi X-Web-Role: thamdinh) dùng quyền và cách
+			// che dữ liệu của vai trò thẩm định, giao diện kiểu admin. App không gửi header này nên vẫn là CTV.
+			if u.Role == model.RoleCTV && u.Appraises() && r.Header.Get(WebRoleHeader) == model.RoleThamDinh {
+				web := *u
+				web.Role = model.RoleThamDinh
+				u = &web
 			}
 			if len(roles) > 0 {
 				allowed := false

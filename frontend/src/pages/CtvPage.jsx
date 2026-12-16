@@ -26,7 +26,7 @@ export default function CtvPage() {
   const { user: ctv, money: m = {}, bank = {} } = d
   // sửa thông tin, khoá, thưởng / trừ: admin + người kiểm duyệt (phân quyền v0.5)
   const admin = role === 'admin' || role === 'kiemduyet'
-  const sale = role === 'sale'
+  const sale = role === 'sale' || role === 'thamdinh' // thẩm định viên xem như sale (slide 16/12/2026)
   const deleted = ctv.locked === 2
 
   return (

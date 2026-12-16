@@ -28,6 +28,17 @@ export const login = createAsyncThunk('auth/login', async ({ login, password, as
   }
 })
 
+/** Ô Thẩm định: CTV có quyền thẩm định vào web quản lý bằng SĐT (slide 16/12/2026). Web gửi X-Web-Role nên máy chủ coi là thẩm định viên. */
+export const phoneLogin = createAsyncThunk('auth/phoneLogin', async ({ phone }, { rejectWithValue }) => {
+  try {
+    const { data } = await authApi.phone({ phone, as: 'thamdinh' })
+    if (!data?.access_token || !data.user?.appraiser) return rejectWithValue(WRONG_TILE.thamdinh)
+    return { token: data.access_token, user: { ...data.user, role: 'thamdinh' } }
+  } catch (err) {
+    return rejectWithValue(err.message)
+  }
+})
+
 export const fetchMe = createAsyncThunk('auth/fetchMe', async (_, { rejectWithValue }) => {
   try {
     const { data } = await userApi.getMe()
@@ -74,6 +85,12 @@ const authSlice = createSlice({
     })
       .addCase(login.fulfilled, (s, a) => {
         s.status = 'succeeded'
+        s.user = a.payload.user
+        s.token = a.payload.token
+      })
+      .addCase(phoneLogin.fulfilled, (s, a) => {
+        s.status = 'succeeded'
+        s.error = null
         s.user = a.payload.user
         s.token = a.payload.token
       })

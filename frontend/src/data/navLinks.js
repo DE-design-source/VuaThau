@@ -22,11 +22,12 @@ const navLinks = [
   // Sale liên hệ CTV (không thấy tiền) và thêm nhà thầu dùng app
   { to: '/ctvs', label: 'Cộng tác viên', icon: 'users', roles: ['sale'], group: 'Sale' },
   { to: '/nha-thau-app', label: 'Nhà thầu dùng app', icon: 'staff', roles: ['sale'], group: 'Sale' },
-  // Thẩm định viên: công trình để chấm điểm, bản đồ dự án (/sale/map), nhà thầu chỉ xem
-  { to: '/houses', label: 'Công trình', icon: 'houses', roles: ['thamdinh'], group: 'Thẩm định' },
-  { to: '/sale/map', label: 'Bản đồ', icon: 'map', roles: ['thamdinh'], group: 'Thẩm định' },
-  { to: '/quy-hoach', label: 'Xem quy hoạch', icon: 'layers', roles: ['thamdinh'], group: 'Thẩm định' },
-  { to: '/contractors', label: 'Nhà thầu', icon: 'staff', roles: ['thamdinh'], group: 'Thẩm định' },
+  // Thẩm định viên (slide 16/12/2026): giao diện kiểu admin, 4 mục Công trình, Bản đồ, Cộng tác viên, Nhà thầu.
+  // Cộng tác viên xem như sale (không thấy tiền); bản đồ dự án (/sale/map), nhà thầu chỉ xem.
+  { to: '/houses', label: 'Công trình', icon: 'houses', roles: ['thamdinh'], group: 'Vận hành' },
+  { to: '/sale/map', label: 'Bản đồ', icon: 'map', roles: ['thamdinh'], group: 'Vận hành' },
+  { to: '/ctvs', label: 'Cộng tác viên', icon: 'users', roles: ['thamdinh'], group: 'Vận hành' },
+  { to: '/contractors', label: 'Nhà thầu', icon: 'staff', roles: ['thamdinh'], group: 'Vận hành' },
   { to: '/nha-thau-app', label: 'Nhà thầu dùng app', icon: 'houses', roles: ['admin'], group: 'Hệ thống' },
   { to: '/danh-gia', label: 'Đánh giá app', icon: 'chat', roles: ['admin'], group: 'Hệ thống' },
   { to: '/staff', label: 'Nhân viên', icon: 'staff', roles: ['admin'], group: 'Hệ thống' },

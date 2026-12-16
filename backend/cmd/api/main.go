@@ -171,6 +171,13 @@ func run() error {
 	}
 	log.Printf("Điền phường / xã: tra toạ độ Vietmap: %v", wardGeo != nil)
 	go houseSvc.RunWardFill(maskCtx, wardGeo)
+	// Danh sách nhà thầu xuống Lark Base mỗi ngày; báo cáo nhà thầu mới vào nhóm Lark thứ 2, thứ 5 (góp ý 16/12/2026)
+	if lc := lark.New(cfg.LarkAPI, cfg.LarkAppID, cfg.LarkAppSecret, "", cfg.LarkNTExportBase, cfg.LarkNTExportTable); lc != nil {
+		go ntSvc.RunLarkExport(maskCtx, lc)
+	}
+	if wh := lark.NewWebhook(cfg.LarkNTReportHook); wh != nil {
+		go ntSvc.RunNTReport(maskCtx, wh, cfg.PublicURL)
+	}
 	houseSvc.StartInboxSync(cfg.InboxSyncEvery)
 	houseSvc.StartCustomerSync(15 * time.Minute)
 	userSvc.StartLarkCTVSync(15 * time.Minute)

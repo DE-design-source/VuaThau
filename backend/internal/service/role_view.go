@@ -43,9 +43,14 @@ func accountantOverview(o *Overview) {
 
 func isSale(u *model.User) bool { return u != nil && u.Role == model.RoleSale }
 
+// ctvAsSale: ai xem trang CTV như sale: sale và thẩm định viên (slide 16/12/2026).
+func ctvAsSale(u *model.User) bool {
+	return isSale(u) || (u != nil && u.Role == model.RoleThamDinh)
+}
+
 // SaleCTVRows: danh sách CTV cho sale: bỏ tiền đã trả, công nợ.
 func SaleCTVRows(u *model.User, rows []repository.CTVRow) {
-	if !isSale(u) {
+	if !ctvAsSale(u) {
 		return
 	}
 	for i := range rows {
@@ -56,7 +61,7 @@ func SaleCTVRows(u *model.User, rows []repository.CTVRow) {
 // SaleCTVDetail: trang 1 CTV cho sale: giữ thông tin liên hệ, số tài khoản; bỏ tiền, phiếu chi, thưởng / trừ, danh sách
 // hồ sơ (có hồ sơ chờ duyệt, bị từ chối, tiền từng hồ sơ) và thông tin bên Messenger.
 func SaleCTVDetail(u *model.User, d *CTVDetail) {
-	if !isSale(u) || d == nil {
+	if !ctvAsSale(u) || d == nil {
 		return
 	}
 	d.Money = model.Money{}

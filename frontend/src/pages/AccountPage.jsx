@@ -4,7 +4,7 @@ import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import userApi from '@/api/userApi'
-import { Button, PageHead, PageState } from '@/components/ui'
+import { Button, PageHead, PageState, PasswordBox } from '@/components/ui'
 import { ROLE_LABEL } from '@/utils/format'
 import { STAFF_PASSWORD_HINT, staffPasswordOk } from '@/utils/password'
 
@@ -36,11 +36,11 @@ export default function AccountPage() {
         <h2>Đổi mật khẩu</h2>
         <label className="field">
           <span>Mật khẩu hiện tại</span>
-          <input className="input" type="password" autoComplete="current-password" value={pw.old} onChange={(e) => setPw({ ...pw, old: e.target.value })} />
+          <PasswordBox autoComplete="current-password" value={pw.old} onChange={(e) => setPw({ ...pw, old: e.target.value })} />
         </label>
         <label className="field">
           <span>Mật khẩu mới ({STAFF_PASSWORD_HINT})</span>
-          <input className="input" type="password" autoComplete="new-password" value={pw.new} onChange={(e) => setPw({ ...pw, new: e.target.value })} />
+          <PasswordBox autoComplete="new-password" value={pw.new} onChange={(e) => setPw({ ...pw, new: e.target.value })} />
         </label>
         <Button type="submit" disabled={!pw.old || !staffPasswordOk(pw.new)} loading={busy === 'pw'}>
           Đổi mật khẩu

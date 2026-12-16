@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"vuathau/backend/internal/model"
@@ -149,5 +150,97 @@ func TestCTVThamDinh(t *testing.T) {
 	decodeData(t, e.do(t, http.MethodGet, sheet, again.AccessToken, nil), &v)
 	if v.Scores["be_tong"] != 2 {
 		t.Fatalf("phiếu cũ mất sau khi chuyển: %+v", v)
+	}
+}
+
+// Slide 16/12/2026: thẩm định viên (CTV có quyền) đăng nhập web, xem Cộng tác viên và Nhà thầu như sale: không thấy
+// tiền, hồ sơ, phiếu chi của CTV. CTV không có quyền vẫn bị chặn.
+// webTD: gọi API như web quản lý của thẩm định viên (gửi X-Web-Role: thamdinh).
+func webTD(t *testing.T, e *testEnv, method, path, tok string) apiResp {
+	t.Helper()
+	req, err := http.NewRequest(method, e.srv.URL+path, nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("X-Web-Role", model.RoleThamDinh)
+	return e.send(t, req)
+}
+
+// Slide 16/12/2026: thẩm định viên dùng web quản lý (giao diện kiểu admin) với Công trình, Bản đồ,
+// Cộng tác viên, Nhà thầu; xem CTV như sale. App không gửi header nên vẫn là CTV như cũ.
+func TestCTVThamDinhXemCTVNhaThau(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	owner := e.register(t, "CTV có tiền")
+	td := e.register(t, "CTV thẩm định web")
+	plain := e.register(t, "CTV thường web")
+	admin := e.staff(t, model.RoleAdmin)
+	e.newHouse(t, owner, 5, 9500, 10.86)
+	paths := []string{"/api/v1/ctvs", fmt.Sprintf("/api/v1/ctvs/%d", owner.User.ID), "/api/v1/contractors", "/api/v1/sale/map", "/api/v1/houses"}
+	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/ctvs/%d/appraiser", td.User.ID), admin.AccessToken, map[string]bool{"on": true}), http.StatusOK)
+	for _, p := range paths {
+		// CTV thường gửi header vẫn bị chặn; thẩm định viên không gửi header (app) cũng không vào web
+		expectStatus(t, webTD(t, e, http.MethodGet, p, plain.AccessToken), http.StatusForbidden)
+		if p != "/api/v1/houses" {
+			expectStatus(t, e.do(t, http.MethodGet, p, td.AccessToken, nil), http.StatusForbidden)
+		}
+		expectStatus(t, webTD(t, e, http.MethodGet, p, td.AccessToken), http.StatusOK)
+	}
+	var me struct {
+		User model.User `json:"user"`
+	}
+	decodeData(t, webTD(t, e, http.MethodGet, "/api/v1/me", td.AccessToken), &me)
+	if me.User.Role != model.RoleThamDinh {
+		t.Fatalf("/me trên web phải là thamdinh, được %q", me.User.Role)
+	}
+	var rows struct {
+		Rows []repository.CTVRow `json:"rows"`
+	}
+	decodeData(t, webTD(t, e, http.MethodGet, "/api/v1/ctvs?q="+owner.User.Username, td.AccessToken), &rows)
+	if len(rows.Rows) != 1 || rows.Rows[0].Paid != 0 || rows.Rows[0].Owed != 0 {
+		t.Fatalf("danh sách CTV cho thẩm định viên còn tiền: %+v", rows.Rows)
+	}
+	var d struct {
+		User  model.User    `json:"user"`
+		Money model.Money   `json:"money"`
+		Rows  []model.House `json:"rows"`
+	}
+	decodeData(t, webTD(t, e, http.MethodGet, fmt.Sprintf("/api/v1/ctvs/%d", owner.User.ID), td.AccessToken), &d)
+	if d.User.ID != owner.User.ID || len(d.Rows) != 0 || d.Money != (model.Money{}) {
+		t.Fatalf("chi tiết CTV cho thẩm định viên còn hồ sơ / tiền: %+v", d)
+	}
+	// vẫn không tạo / sửa được CTV
+	req, _ := http.NewRequest(http.MethodPost, e.srv.URL+"/api/v1/ctvs", strings.NewReader(`{"name":"X","phone":"0900000001","password":"12345678"}`))
+	req.Header.Set("Authorization", "Bearer "+td.AccessToken)
+	req.Header.Set("X-Web-Role", model.RoleThamDinh)
+	req.Header.Set("Content-Type", "application/json")
+	expectStatus(t, e.send(t, req), http.StatusForbidden)
+}
+
+// Cao Hưng 16/12/2026: thẩm định viên không bị chặn trùng công trình 30 ngày; hồ sơ vẫn ghi lý do trùng cho người duyệt.
+func TestThamDinhVienKhongBiChanTrung(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	ctv := e.register(t, "CTV chụp trước")
+	td := e.register(t, "Thẩm định viên chụp lại")
+	admin := e.staff(t, model.RoleAdmin)
+	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/ctvs/%d/appraiser", td.User.ID), admin.AccessToken, map[string]bool{"on": true}), http.StatusOK)
+	h1 := e.newHouseP(t, ctv, 5, 7000, 10.90, "0901 234 567")
+	h2, r := e.uploadAndSave(t, td, 5, 7100, 10.9001, "0901234567")
+	var saved struct {
+		Message   string `json:"message"`
+		Submitted bool   `json:"submitted"`
+	}
+	decodeData(t, r, &saved)
+	if !saved.Submitted {
+		t.Fatalf("thẩm định viên phải gửi được công trình đã có người chụp: %s", r.Raw)
+	}
+	var dup string
+	if err := e.db.QueryRow(context.Background(), `SELECT dup FROM houses WHERE id = $1`, h2).Scan(&dup); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(dup, fmt.Sprintf("HS-%05d", h1)) {
+		t.Fatalf("hồ sơ thẩm định viên phải ghi trùng với HS-%05d, được %q", h1, dup)
 	}
 }

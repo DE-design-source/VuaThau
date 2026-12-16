@@ -102,6 +102,8 @@ function doneText(config) {
 axiosClient.interceptors.request.use((config) => {
   const token = storageService.getToken()
   if (token) config.headers.Authorization = `Bearer ${token}`
+  // web quản lý: CTV có quyền thẩm định dùng quyền thẩm định viên (máy chủ bỏ qua với tài khoản khác)
+  config.headers['X-Web-Role'] = 'thamdinh'
   return config
 })
 

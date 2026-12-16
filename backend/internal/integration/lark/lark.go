@@ -233,6 +233,40 @@ func (c *Client) AddRecord(ctx context.Context, fields map[string]any) (string, 
 	return r.Data.Record.ID, nil
 }
 
+// MaxBatch: số dòng tối đa mỗi lần ghi nhiều dòng của Lark.
+const MaxBatch = 500
+
+// AddRecords: thêm nhiều dòng (tối đa MaxBatch). Cần base:record:create và quyền sửa Base.
+func (c *Client) AddRecords(ctx context.Context, rows []map[string]any) error {
+	return c.batch(ctx, "batch_create", rows, nil)
+}
+
+// UpdateRecords: sửa nhiều dòng theo mã dòng (tối đa MaxBatch); chỉ đổi các cột có trong fields, cột khác giữ nguyên.
+func (c *Client) UpdateRecords(ctx context.Context, rows []Record) error {
+	return c.batch(ctx, "batch_update", nil, rows)
+}
+
+func (c *Client) batch(ctx context.Context, op string, add []map[string]any, upd []Record) error {
+	app, err := c.base(ctx)
+	if err != nil {
+		return err
+	}
+	records := make([]map[string]any, 0, len(add)+len(upd))
+	for _, f := range add {
+		records = append(records, map[string]any{"fields": f})
+	}
+	for _, r := range upd {
+		records = append(records, map[string]any{"record_id": r.ID, "fields": r.Fields})
+	}
+	if len(records) == 0 {
+		return nil
+	}
+	if len(records) > MaxBatch {
+		return fmt.Errorf("lark: %d dòng, tối đa %d mỗi lần", len(records), MaxBatch)
+	}
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/bitable/v1/apps/%s/tables/%s/records/%s", app, c.table, op), map[string]any{"records": records}, true, nil)
+}
+
 // Text: giá trị 1 ô thành chữ (ô chữ, SĐT, chọn 1, mảng đoạn chữ, số).
 func Text(v any) string {
 	switch x := v.(type) {

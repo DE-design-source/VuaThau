@@ -98,7 +98,7 @@ const MONEY = ['admin', 'ketoan', 'kiemduyet']
 // Công trình: thẩm định viên xem để chấm điểm (không duyệt, không sửa); kế toán không thấy thông tin nhà thầu
 const HOUSES = [...MONEY, 'thamdinh']
 // Cộng tác viên: sale chỉ xem liên hệ (máy chủ bỏ tiền, hồ sơ)
-const CTVS = [...MONEY, 'sale']
+const CTVS = [...MONEY, 'sale', 'thamdinh']
 // Nhà thầu (Google Sheet + app): thẩm định viên chỉ xem
 const CONTRACTORS = [...REVIEW, 'thamdinh']
 // Trang sale: không có tiền. Admin vào được để xem sale thấy gì; thẩm định viên xem bản đồ, dự án.

@@ -66,6 +66,10 @@ type Config struct {
 	LarkAPI, LarkAppID, LarkAppSecret, LarkCTVWiki, LarkCTVBase, LarkCTVTable string
 	// Nhà thầu đăng ký: Lark Base "Form Đăng ký nhà thầu - Vua Thầu" (bảng + link form cho nút Thêm nhà thầu)
 	LarkNTBase, LarkNTTable, LarkNTForm string
+	// Danh sách nhà thầu ghi xuống Lark Base mỗi ngày (bảng "Danh sách nhà thầu từ CTV Vua Thầu"). Trống: tắt.
+	LarkNTExportBase, LarkNTExportTable string
+	// LarkNTReportHook: bot nhóm Lark nhận báo cáo nhà thầu mới thứ 2, thứ 5 (địa chỉ bí mật). Trống: không báo.
+	LarkNTReportHook string
 	// LarkDownloadHook: bot nhóm Lark nhận lời báo mỗi lượt tải app (địa chỉ bí mật). Trống: không báo.
 	LarkDownloadHook string
 
@@ -139,6 +143,9 @@ func Load() (*Config, error) {
 		LarkNTTable:        getEnv("LARK_NT_TABLE", "tblTwViWQQB2gLcG"),
 		LarkNTForm:         getEnv("LARK_NT_FORM", "https://decox-design-center.sg.larksuite.com/share/base/form/shrlg2APTfAQsFZuDwtuG9vNjmf"),
 		LarkDownloadHook:   getEnv("LARK_APP_DOWNLOAD_WEBHOOK", ""),
+		LarkNTExportBase:   getEnv("LARK_NT_EXPORT_BASE", "RnwEb8JVxa1pbDs8JT0lz8JAgce"),
+		LarkNTExportTable:  getEnv("LARK_NT_EXPORT_TABLE", "tbl18zGiAqPy0iyg"),
+		LarkNTReportHook:   getEnv("LARK_NT_REPORT_WEBHOOK", ""),
 		GoogleClientIDs:    splitCSV(getEnv("GOOGLE_CLIENT_IDS", "")),
 		GDriveClientID:     getEnv("GDRIVE_CLIENT_ID", ""),
 		GDriveClientSecret: getEnv("GDRIVE_CLIENT_SECRET", ""),

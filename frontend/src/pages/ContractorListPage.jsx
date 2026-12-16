@@ -224,6 +224,7 @@ export default function ContractorListPage() {
                 <SortTh k="name" by={by} asc={asc} onSort={onSort}>
                   Nhà thầu
                 </SortTh>
+                <th>Số điện thoại</th>
                 <SortTh k="rating" by={by} asc={asc} onSort={onSort}>
                   Độ phối hợp
                 </SortTh>
@@ -257,6 +258,7 @@ export default function ContractorListPage() {
                       </span>
                     </span>
                   </td>
+                  <td className="nowrap">{r.phone || <span className="muted">—</span>}</td>
                   <td className="nowrap">
                     <Stars n={r.rating} />
                   </td>

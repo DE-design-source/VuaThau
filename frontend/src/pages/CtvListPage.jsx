@@ -218,7 +218,7 @@ export default function CtvListPage() {
   const { role } = useAuth()
   // tạo CTV, sửa khu vực: admin + người kiểm duyệt; sale chỉ xem liên hệ, không thấy tiền (phân quyền v0.5)
   const admin = role === 'admin' || role === 'kiemduyet'
-  const sale = role === 'sale'
+  const sale = role === 'sale' || role === 'thamdinh' // thẩm định viên xem như sale (slide 16/12/2026)
   const cfg = useCfg()
   const [adding, setAdding] = useState(false)
   const [act, actBusy] = useAct(reload)
