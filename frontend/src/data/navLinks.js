@@ -12,7 +12,6 @@ const navLinks = [
   { to: '/quy-hoach', label: 'Xem quy hoạch', icon: 'layers', roles: ['admin', 'kiemduyet'], group: 'Vận hành' },
   { to: '/ctvs', label: 'Cộng tác viên', icon: 'users', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Vận hành' },
   { to: '/contractors', label: 'Nhà thầu', icon: 'staff', roles: ['admin', 'kiemduyet'], group: 'Vận hành' },
-  { to: '/tham-dinh-vien', label: 'Thẩm định viên', icon: 'check', roles: ['admin'], group: 'Vận hành' },
   { to: '/batches', label: 'Phiếu chi', icon: 'receipt', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Tài chính' },
   { to: '/doi-chieu-messenger', label: 'Đối chiếu Messenger', icon: 'chat', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Tài chính' },
   { to: '/reports', label: 'Báo cáo', icon: 'chart', roles: ['admin', 'ketoan'], group: 'Tài chính' },

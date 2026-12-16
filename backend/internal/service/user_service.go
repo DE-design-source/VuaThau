@@ -89,6 +89,7 @@ type UserService interface {
 	AddStaff(ctx context.Context, by *model.User, in AddStaffInput) (*model.User, string, error)
 	AddCTV(ctx context.Context, by *model.User, in AddCTVInput) (*model.User, string, error)
 	SetLocked(ctx context.Context, by *model.User, id int64, locked bool) (string, error)
+	SetAppraiser(ctx context.Context, by *model.User, id int64, on bool) (string, error)
 	ResetPassword(ctx context.Context, by *model.User, id int64, pw string) (string, error)
 
 	ListCTVs(ctx context.Context, f repository.CTVFilter, page int) ([]repository.CTVRow, int, int, error)
@@ -290,11 +291,22 @@ func (s *userService) DeleteSelf(ctx context.Context, u *model.User) (string, er
 	return "Đã xoá tài khoản và thông tin cá nhân của bạn. Cảm ơn bạn đã cộng tác với Vua Thầu.", nil
 }
 
+// ListStaff: trang Nhân viên = nhân viên + thẩm định viên (CTV có quyền thẩm định, 16/12/2026; user.appraiser = true).
+// appraisers: chỉ thẩm định viên (cả vai trò thamdinh cũ).
 func (s *userService) ListStaff(ctx context.Context, appraisers bool) ([]model.User, error) {
+	roles := StaffRoles
 	if appraisers {
-		return s.repo.ListStaff(ctx, []string{model.RoleThamDinh})
+		roles = []string{model.RoleThamDinh}
 	}
-	return s.repo.ListStaff(ctx, StaffRoles)
+	staff, err := s.repo.ListStaff(ctx, roles)
+	if err != nil {
+		return nil, err
+	}
+	ctvs, err := s.repo.ListAppraisers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append(staff, ctvs...), nil
 }
 
 var roleLabel = map[string]string{model.RoleCTV: "cộng tác viên", model.RoleAdmin: "admin", model.RoleKetoan: "kế toán", model.RoleSale: "sale",
@@ -305,7 +317,10 @@ func (s *userService) AddStaff(ctx context.Context, by *model.User, in AddStaffI
 	if p := normPhone(in.Login); ValidPhone(p) { // như Login: +84 9xx lưu thành 09xx
 		login = p
 	}
-	if !(slices.Contains(StaffRoles, in.Role) || in.Role == model.RoleThamDinh) || name == "" || !validNewPassword(in.Role, in.Password) ||
+	if in.Role == model.RoleThamDinh {
+		return s.addAppraiser(ctx, by, in.Login, name)
+	}
+	if !slices.Contains(StaffRoles, in.Role) || name == "" || !validNewPassword(in.Role, in.Password) ||
 		!(ValidPhone(login) || staffLogin.MatchString(login)) {
 		return nil, "", fail(ErrInvalidInput, "Chưa thêm: tên đăng nhập 3-30 ký tự a-z, 0-9, _ (hoặc SĐT), có họ tên, mật khẩu từ 8 ký tự.")
 	}
@@ -322,6 +337,42 @@ func (s *userService) AddStaff(ctx context.Context, by *model.User, in AddStaffI
 	}
 	_ = s.logs.Add(ctx, by.ID, ActAddStaff, nil, nil, fmt.Sprintf("%s (%s, %s)", name, login, roleLabel[in.Role]))
 	return u, fmt.Sprintf("Đã thêm %s %s, đăng nhập bằng %s.", roleLabel[in.Role], name, login), nil
+}
+
+// addAppraiser: admin thêm thẩm định viên ở trang Nhân viên bằng SĐT (16/12/2026). Thẩm định viên = tài khoản CTV +
+// quyền thẩm định, đăng nhập app bằng SĐT (ô Thẩm định viên), không có mật khẩu. SĐT đã là CTV: bật quyền cho CTV đó.
+func (s *userService) addAppraiser(ctx context.Context, by *model.User, raw, name string) (*model.User, string, error) {
+	phone := normPhone(raw)
+	if !ValidPhone(phone) || name == "" {
+		return nil, "", fail(ErrInvalidInput, "Chưa thêm: thẩm định viên cần họ tên và SĐT hợp lệ (10 số, bắt đầu bằng 0).")
+	}
+	if old, err := s.auth.FindByLogin(ctx, phone); err == nil {
+		if old.Role != model.RoleCTV || old.Locked == model.LockedDeleted {
+			return nil, "", fail(ErrConflict, "SĐT %s đã được dùng cho một tài khoản khác (%s).", phone, roleLabel[old.Role])
+		}
+		if err := s.repo.SetAppraiser(ctx, old.ID, true); err != nil {
+			return nil, "", err
+		}
+		old.Appraiser = true
+		_ = s.logs.Add(ctx, by.ID, ActAppraiserOn, nil, nil, fmt.Sprintf("%s (%s)", old.Name, old.Username))
+		return old, fmt.Sprintf("SĐT %s đã là CTV %s: đã bật quyền thẩm định, đăng nhập app bằng SĐT này.", phone, old.Name), nil
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return nil, "", err
+	}
+	// không mật khẩu: chuỗi không phải bcrypt, chỉ vào được bằng SĐT (như CTV tạo từ Messenger)
+	u := &model.User{Username: phone, Name: name, Role: model.RoleCTV, PasswordHash: "!thamdinh:" + randomSecret()}
+	if err := s.auth.CreateUser(ctx, u); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return nil, "", fail(ErrConflict, "SĐT %s đã được dùng cho một tài khoản khác.", phone)
+		}
+		return nil, "", err
+	}
+	if err := s.repo.SetAppraiser(ctx, u.ID, true); err != nil {
+		return nil, "", err
+	}
+	u.Appraiser = true
+	_ = s.logs.Add(ctx, by.ID, ActAddStaff, nil, nil, fmt.Sprintf("%s (%s, thẩm định viên)", name, phone))
+	return u, fmt.Sprintf("Đã thêm thẩm định viên %s. Đăng nhập app bằng SĐT %s, chọn Thẩm định viên.", name, phone), nil
 }
 
 func (s *userService) AddCTV(ctx context.Context, by *model.User, in AddCTVInput) (*model.User, string, error) {
@@ -391,6 +442,27 @@ func (s *userService) SetLocked(ctx context.Context, by *model.User, id int64, l
 	}
 	_ = s.logs.Add(ctx, by.ID, act, nil, nil, fmt.Sprintf("%s (%s)", x.Name, x.Username))
 	return fmt.Sprintf("Đã %s tài khoản %s.", word, x.Name), nil
+}
+
+// SetAppraiser: bật / tắt quyền thẩm định của 1 CTV (góp ý 16/12/2026: thẩm định viên = CTV + chức năng thẩm định
+// trên app). Admin, người kiểm duyệt (router).
+func (s *userService) SetAppraiser(ctx context.Context, by *model.User, id int64, on bool) (string, error) {
+	x, err := s.target(ctx, by, id)
+	if err != nil {
+		return "", err
+	}
+	if x.Role != model.RoleCTV {
+		return "", fail(ErrInvalidInput, "Chỉ bật quyền thẩm định cho tài khoản cộng tác viên.")
+	}
+	if err := s.repo.SetAppraiser(ctx, id, on); err != nil {
+		return "", err
+	}
+	act, word := ActAppraiserOff, "Đã tắt"
+	if on {
+		act, word = ActAppraiserOn, "Đã bật"
+	}
+	_ = s.logs.Add(ctx, by.ID, act, nil, nil, fmt.Sprintf("%s (%s)", x.Name, x.Username))
+	return fmt.Sprintf("%s quyền thẩm định cho %s.", word, x.Name), nil
 }
 
 func (s *userService) ResetPassword(ctx context.Context, by *model.User, id int64, pw string) (string, error) {

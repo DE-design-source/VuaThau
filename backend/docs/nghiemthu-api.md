@@ -324,3 +324,17 @@ công trình ở trang Nhà thầu.
 các phiếu (làm tròn 0,1), `max_total` = 9 tiêu chí × 4 sao.
 
 `GET /me` `todo` của người kiểm duyệt: số hồ sơ chờ duyệt (như admin).
+
+## Thẩm định viên trên app (16/12/2026)
+
+Thẩm định viên = tài khoản CTV + quyền thẩm định (`users.appraiser`, migration 049; tài khoản vai trò `thamdinh` cũ được chuyển
+thành CTV có quyền này, phiếu giữ nguyên). `POST /staff` `{login: SĐT, name, role:"thamdinh"}` (không mật khẩu): tạo CTV có quyền thẩm định,
+SĐT đã là CTV thì bật quyền cho CTV đó (SĐT của tài khoản khác: 409). `GET /staff` có thêm các CTV thẩm định (`appraiser: true`).
+
+| API | Ai | Ghi chú |
+|---|---|---|
+| `PUT /ctvs/{id}/appraiser` `{on}` | admin, người kiểm duyệt | chỉ tài khoản CTV (khác: 400). `user.appraiser`, `/ctvs` `rows[].appraiser` |
+| `GET /sale/projects`, `GET /sale/projects/{id}` | + CTV có quyền | CTV không có quyền: 403. SĐT nhà thầu che; `appraised`: mình đã lưu phiếu |
+| `GET /photos/{pid}` | + CTV có quyền | ảnh hồ sơ đang hiện trên bản đồ (bản che SĐT) |
+| `GET`, `PUT /houses/{id}/appraisal` | CTV có quyền (và `thamdinh` cũ) | CTV không có quyền: 403 |
+| `POST /auth/phone` `{phone, as:"thamdinh"}` | ô Thẩm định (app, web) | CTV có quyền: đăng nhập như CTV; CTV chưa bật: 409; số chưa có tài khoản: 404 (không sang đăng ký); nhà thầu: 409 |

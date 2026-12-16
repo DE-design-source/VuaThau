@@ -33,6 +33,7 @@ export default function CtvPage() {
     <section className="stack">
       <PageHead title={ctv.name} sub={`${d.phone || 'Chưa có SĐT'}${ctv.email ? ` · Google: ${ctv.email}` : ''} · tham gia ${vnDate(ctv.created_at)}`}>
         {ctv.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
+        {ctv.appraiser && <Pill tone="ok">Thẩm định viên</Pill>}
         {deleted && <Pill>CTV đã tự xoá tài khoản</Pill>}
         {!sale && (
           <Link className="btn btn-secondary" to={`/houses?ctv=${ctv.id}`}>
@@ -76,6 +77,18 @@ export default function CtvPage() {
                   }
                 >
                   {ctv.locked ? 'Mở khoá tài khoản' : 'Khoá tài khoản'}
+                </Button>
+                {/* thẩm định viên = CTV + chức năng thẩm định trên app (góp ý 16/12/2026) */}
+                <Button
+                  variant="secondary"
+                  loading={busy === 'appraiser'}
+                  onClick={() =>
+                    window.confirm(
+                      ctv.appraiser ? `Tắt quyền thẩm định của ${ctv.name}?` : `Bật quyền thẩm định cho ${ctv.name}? App của CTV này có thêm mục Thẩm định để chấm sao công trình.`,
+                    ) && act('appraiser', () => userApi.appraiser(ctv.id, !ctv.appraiser))
+                  }
+                >
+                  {ctv.appraiser ? 'Tắt quyền thẩm định' : 'Bật quyền thẩm định'}
                 </Button>
               </div>
             </>

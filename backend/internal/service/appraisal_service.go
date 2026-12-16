@@ -40,6 +40,9 @@ func appraisalView(a *model.Appraisal) *AppraisalView {
 }
 
 func (s *AppraisalService) Get(ctx context.Context, u *model.User, hid int64) (*AppraisalView, error) {
+	if !u.Appraises() { // CTV chưa được bật quyền thẩm định
+		return nil, ErrForbidden
+	}
 	a, err := s.repo.Get(ctx, hid, u.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, fail(ErrNotFound, "Không tìm thấy hồ sơ.")
@@ -51,6 +54,9 @@ func (s *AppraisalService) Get(ctx context.Context, u *model.User, hid int64) (*
 }
 
 func (s *AppraisalService) Save(ctx context.Context, u *model.User, hid int64, in AppraisalInput) (*AppraisalView, string, error) {
+	if !u.Appraises() {
+		return nil, "", ErrForbidden
+	}
 	scores := map[string]int{}
 	for k, v := range in.Scores {
 		known := slices.ContainsFunc(model.AppraisalCriteria, func(c model.Criterion) bool { return c.Key == k })

@@ -232,6 +232,10 @@ func (s *authService) PhoneLogin(ctx context.Context, raw, as string) (*PhoneRes
 		return nil, fail(ErrInvalidInput, "Số điện thoại chưa đúng, nhập 10 số, ví dụ 0912345678.")
 	}
 	u, err := s.repo.FindByLogin(ctx, phone)
+	if errors.Is(err, repository.ErrNotFound) && as == model.RoleThamDinh {
+		// thẩm định viên: admin bật quyền trên tài khoản CTV có sẵn, không tự đăng ký
+		return nil, fail(ErrNotFound, "Số này chưa có tài khoản thẩm định. Liên hệ admin Vua Thầu.")
+	}
 	if errors.Is(err, repository.ErrNotFound) {
 		// nhà thầu không tự đăng ký trong app (admin thêm / form đăng ký nhà thầu): app hiện nút Đăng ký nhà thầu
 		return &PhoneResult{Registered: false, Phone: phone}, nil
@@ -246,8 +250,11 @@ func (s *authService) PhoneLogin(ctx context.Context, raw, as string) (*PhoneRes
 	switch {
 	case as == model.RoleNhaThau && u.Role == model.RoleCTV:
 		return nil, fail(ErrConflict, "Số %s là tài khoản Cộng tác viên. Chọn \"Cộng tác viên\" để đăng nhập.", phone)
-	case as == model.RoleCTV && u.Role == model.RoleNhaThau:
+	case (as == model.RoleCTV || as == model.RoleThamDinh) && u.Role == model.RoleNhaThau:
 		return nil, fail(ErrConflict, "Số %s là tài khoản Nhà thầu. Chọn \"Nhà thầu\" để đăng nhập.", phone)
+	case as == model.RoleThamDinh && !u.Appraises():
+		// ô Thẩm định (16/12/2026): đăng nhập SĐT như CTV, chỉ CTV đã được admin bật quyền thẩm định
+		return nil, fail(ErrConflict, "Số %s chưa được bật quyền thẩm định. Liên hệ admin Vua Thầu hoặc chọn \"Cộng tác viên\" để đăng nhập.", phone)
 	}
 	if u.Locked == model.LockedDeleted {
 		return nil, fail(ErrLocked, "Tài khoản của số này đã xoá. Liên hệ admin Vua Thầu để mở lại.")

@@ -38,11 +38,18 @@ type User struct {
 	PasswordHash string    `json:"-"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	// Appraiser: CTV có quyền thẩm định (góp ý 16/12/2026: thẩm định viên = CTV + chức năng thẩm định trên app)
+	Appraiser bool `json:"appraiser"`
 }
 
 // IsStaff: nhân viên xử lý hồ sơ, tiền CTV (admin, kế toán, người kiểm duyệt).
 func (u *User) IsStaff() bool {
 	return u.Role == RoleAdmin || u.Role == RoleKetoan || u.Role == RoleKiemDuyet
+}
+
+// Appraises: chấm phiếu thẩm định: CTV được bật quyền thẩm định (và vai trò thamdinh cũ, chỉ còn trong dữ liệu thử).
+func (u *User) Appraises() bool {
+	return u.Role == RoleThamDinh || (u.Role == RoleCTV && u.Appraiser)
 }
 
 // Reviews: duyệt hồ sơ CTV, sửa giá, quản lý tài khoản CTV (admin, người kiểm duyệt).

@@ -316,6 +316,7 @@ export default function CtvListPage() {
                       <td>
                         <Link to={`/ctvs/${r.id}`}>
                           <strong className="ctv-name">{r.name}</strong>
+                          {r.appraiser && <Pill tone="ok">Thẩm định</Pill>}
                         </Link>{' '}
                         {r.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
                         {r.locked === 2 && <Pill>Đã xoá</Pill>}

@@ -7,10 +7,21 @@ import (
 	"vuathau/backend/internal/middleware"
 	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/repository"
+	"vuathau/backend/internal/service"
 )
 
 // Trang sale: bản đồ, dự án, nhà thầu (không có CTV, không có tiền).
 // Tài khoản sale chỉ thấy công trình đã duyệt (phân quyền v0.5); admin / thẩm định viên thấy cả đang chờ duyệt.
+// saleCTVAllowed: CTV chỉ vào danh sách / chi tiết dự án khi có quyền thẩm định (mục Thẩm định trên app, 16/12/2026).
+func saleCTVAllowed(w http.ResponseWriter, r *http.Request) bool {
+	u := middleware.UserFromContext(r.Context())
+	if u != nil && u.Role == model.RoleCTV && !u.Appraises() {
+		writeServiceError(w, service.ErrForbidden)
+		return false
+	}
+	return true
+}
+
 func saleApprovedOnly(r *http.Request) bool {
 	u := middleware.UserFromContext(r.Context())
 	return u != nil && u.Role == model.RoleSale
@@ -32,9 +43,15 @@ func (h *HouseHandler) SaleMap(w http.ResponseWriter, r *http.Request) {
 
 // SaleProjects handles GET /api/v1/sale/projects?q=&province=&contractor=&page=
 func (h *HouseHandler) SaleProjects(w http.ResponseWriter, r *http.Request) {
+	if !saleCTVAllowed(w, r) {
+		return
+	}
 	q := r.URL.Query()
 	res, err := h.svc.SaleProjects(r.Context(), repository.SaleFilter{Q: q.Get("q"), Province: q.Get("province"),
 		Contractor: q.Get("contractor"), Approved: saleApprovedOnly(r)}, queryInt(r, "page", 1))
+	if err == nil {
+		err = h.svc.AppraiserProjects(r.Context(), middleware.UserFromContext(r.Context()), res.Rows)
+	}
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -48,7 +65,16 @@ func (h *HouseHandler) SaleProject(w http.ResponseWriter, r *http.Request) {
 	if !valid {
 		return
 	}
+	if !saleCTVAllowed(w, r) {
+		return
+	}
 	res, err := h.svc.SaleProject(r.Context(), id, saleApprovedOnly(r))
+	if err == nil {
+		one := []repository.SaleProject{*res.SaleProject}
+		if err = h.svc.AppraiserProjects(r.Context(), middleware.UserFromContext(r.Context()), one); err == nil {
+			*res.SaleProject = one[0]
+		}
+	}
 	if err != nil {
 		writeServiceError(w, err)
 		return

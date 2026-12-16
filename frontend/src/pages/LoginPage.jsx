@@ -12,7 +12,8 @@ import { toast } from '@/services/toast'
 //   Cộng tác viên / Nhà thầu: nhập SĐT -> kiểm tra trên máy chủ (đúng vai trò, đã có tài khoản) -> mở app web /app/
 //     đăng nhập sẵn (link /app/?as=...&phone=...). CTV chưa có tài khoản đăng ký trong app; nhà thầu chưa có thì
 //     mở form Đăng ký nhà thầu.
-//   Quản lý (admin, kế toán, sale, người kiểm duyệt) và Thẩm định (thẩm định viên, ô riêng từ 15/12/2026): tên đăng nhập + mật khẩu.
+//   Quản lý (admin, kế toán, sale, người kiểm duyệt): tên đăng nhập + mật khẩu.
+//   Thẩm định (16/12/2026): thẩm định viên là CTV được admin bật quyền thẩm định; nhập SĐT như CTV, mở app (as=thamdinh).
 const ROLES = [
   { key: 'ctv', title: 'Cộng tác viên', icon: 'pin' },
   { key: 'nhathau', title: 'Nhà thầu', icon: 'houses' },
@@ -139,7 +140,7 @@ export default function LoginPage() {
             ))}
           </div>
 
-          {(role === 'staff' || role === 'thamdinh') && (
+          {role === 'staff' && (
             <form className="stack" onSubmit={submit} noValidate>
               <Input label="Tên đăng nhập hoặc số điện thoại" name="login" autoComplete="username" value={form.login} onChange={change} autoFocus />
               <Input label="Mật khẩu" name="password" type="password" autoComplete="current-password" value={form.password} onChange={change} />
@@ -150,7 +151,7 @@ export default function LoginPage() {
             </form>
           )}
 
-          {(role === 'ctv' || role === 'nhathau') && (
+          {(role === 'ctv' || role === 'nhathau' || role === 'thamdinh') && (
             <form className="stack" onSubmit={submitPhone} noValidate>
               <Input
                 label="Số điện thoại"
@@ -169,7 +170,9 @@ export default function LoginPage() {
               <p className="muted small">
                 {role === 'ctv'
                   ? 'Không cần mật khẩu. Chưa có tài khoản thì app chuyển sang đăng ký.'
-                  : 'Không cần mật khẩu. Dùng số điện thoại Vua Thầu đã cấp cho công ty bạn.'}
+                  : role === 'thamdinh'
+                    ? 'Không cần mật khẩu. Dùng số điện thoại CTV đã được Vua Thầu bật quyền thẩm định.'
+                    : 'Không cần mật khẩu. Dùng số điện thoại Vua Thầu đã cấp cho công ty bạn.'}
               </p>
               {phoneState.err && <p className="field-error">{phoneState.err}</p>}
               {phoneState.switchTo && (

@@ -309,6 +309,8 @@ const (
 	ActAdjDel        = "Xoá thưởng / trừ"
 	ActLock          = "Khoá tài khoản"
 	ActUnlock        = "Mở khoá tài khoản"
+	ActAppraiserOn   = "Bật quyền thẩm định"
+	ActAppraiserOff  = "Tắt quyền thẩm định"
 	ActResetPW       = "Đặt lại mật khẩu"
 	ActAddStaff      = "Thêm nhân viên"
 	ActAddCTV        = "Admin tạo tài khoản CTV"

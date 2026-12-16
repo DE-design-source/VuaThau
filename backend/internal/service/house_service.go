@@ -275,6 +275,8 @@ type HouseService interface {
 	PublicSearchPlace(ctx context.Context, q string) (*PlaceSearch, error)
 	SaleProjects(ctx context.Context, f repository.SaleFilter, page int) (*SaleProjectList, error)
 	SaleProject(ctx context.Context, id int64, approved bool) (*SaleProjectDetail, error)
+	// AppraiserProjects: CTV thẩm định (app): che SĐT nhà thầu, đánh dấu công trình mình đã chấm
+	AppraiserProjects(ctx context.Context, u *model.User, rows []repository.SaleProject) error
 	Contractors(ctx context.Context, q string, approved bool) ([]repository.Contractor, error)
 
 	// Hồ sơ Messenger (dezon-inbox): đồng bộ ngay, trạng thái, chạy định kỳ.
@@ -1311,6 +1313,14 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 	return d, nil
 }
 
+// appraiserSees: CTV có quyền thẩm định xem ảnh công trình người khác như thẩm định viên (hồ sơ đang hiện trên bản đồ).
+func (s *houseService) appraiserSees(ctx context.Context, u *model.User, hid int64) (bool, error) {
+	if u.Role != model.RoleCTV || !u.Appraises() {
+		return false, nil
+	}
+	return s.houses.SaleCanSeeHouse(ctx, hid, false)
+}
+
 func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, size string) ([]byte, string, error) {
 	p, err := s.photos.Get(ctx, pid)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -1323,8 +1333,12 @@ func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, 
 		if ok, err := s.houses.SaleCanSeeHouse(ctx, p.HouseID, true); err != nil || !ok {
 			return nil, "", fail(ErrNotFound, "Không tìm thấy ảnh.")
 		}
-	} else if _, err := s.load(ctx, u, p.HouseID); err != nil {
+	} else if ok, err := s.appraiserSees(ctx, u, p.HouseID); err != nil {
 		return nil, "", err
+	} else if !ok {
+		if _, err := s.load(ctx, u, p.HouseID); err != nil {
+			return nil, "", err
+		}
 	}
 	// web đang bật "Ẩn thông tin CTV, nhà thầu" (mọi vai trò): che SĐT + mọi dòng chữ, ảnh chưa quét thì làm mờ
 	if hs, ok := strings.CutPrefix(size, "hide"); ok {

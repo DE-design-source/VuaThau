@@ -173,8 +173,8 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/photos/{pid}", role(h.Photo, ctv, admin, ketoan, sale, thamdinh, kd))
 	if ap := d.Appraisal; ap != nil {
 		// chỉ thẩm định viên chấm; admin, sale xem điểm (sale: để giới thiệu nhà thầu cho chủ nhà)
-		mux.Handle("GET /api/v1/houses/{id}/appraisal", role(ap.Get, thamdinh))
-		mux.Handle("PUT /api/v1/houses/{id}/appraisal", role(ap.Save, thamdinh))
+		mux.Handle("GET /api/v1/houses/{id}/appraisal", role(ap.Get, thamdinh, ctv))
+		mux.Handle("PUT /api/v1/houses/{id}/appraisal", role(ap.Save, thamdinh, ctv))
 		mux.Handle("GET /api/v1/houses/{id}/appraisals", role(ap.Summary, admin, sale))
 	}
 	mux.Handle("GET /api/v1/batches/{id}", role(p.Batch, ctv, admin, ketoan, kd))
@@ -183,8 +183,8 @@ func New(d Deps) http.Handler {
 	// Sale: bản đồ, dự án, nhà thầu. Không có tiền. Admin xem được để kiểm tra. Thẩm định viên dùng bản đồ, dự án này
 	// (không có lớp CTV) để tìm công trình cần thẩm định.
 	mux.Handle("GET /api/v1/sale/map", role(h.SaleMap, sale, admin, thamdinh))
-	mux.Handle("GET /api/v1/sale/projects", role(h.SaleProjects, sale, admin, thamdinh))
-	mux.Handle("GET /api/v1/sale/projects/{id}", role(h.SaleProject, sale, admin, thamdinh))
+	mux.Handle("GET /api/v1/sale/projects", role(h.SaleProjects, sale, admin, thamdinh, ctv))
+	mux.Handle("GET /api/v1/sale/projects/{id}", role(h.SaleProject, sale, admin, thamdinh, ctv))
 	mux.Handle("GET /api/v1/sale/contractors", role(h.Contractors, sale, admin))
 	dz := d.Dezon
 	if dz == nil {
@@ -206,6 +206,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("POST /api/v1/staff", role(u.AddStaff, admin))
 	mux.Handle("GET /api/v1/admin/activity", role(u.Activity, admin))
 	mux.Handle("POST /api/v1/users/{id}/lock", role(u.Lock, admin, kd))
+	mux.Handle("PUT /api/v1/ctvs/{id}/appraiser", role(u.Appraiser, admin, kd))
 	mux.Handle("POST /api/v1/users/{id}/password", role(u.ResetPassword, admin))
 	// Cấu hình: người kiểm duyệt sửa giá hồ sơ, quy tắc AI duyệt ảnh
 	mux.Handle("GET /api/v1/settings", role(p.Settings, admin, kd))

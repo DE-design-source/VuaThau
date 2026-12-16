@@ -66,6 +66,7 @@ type SaleProject struct {
 	At              time.Time `json:"at"`
 	CoverID         *int64    `json:"cover_id"`
 	Photos          int       `json:"photos"`
+	Appraised       bool      `json:"appraised,omitempty"` // CTV thẩm định: mình đã lưu phiếu (app, mục Thẩm định)
 }
 
 // SaleFilter: lọc danh sách dự án của sale.
@@ -236,6 +237,24 @@ func (r *houseRepository) SaleProject(ctx context.Context, id int64, approved bo
 		return nil, err
 	}
 	return &one[0], nil
+}
+
+// AppraisedBy: các hồ sơ trong ids mà người dùng uid đã lưu phiếu thẩm định.
+func (r *houseRepository) AppraisedBy(ctx context.Context, uid int64, ids []int64) (map[int64]bool, error) {
+	rows, err := r.db.Query(ctx, `SELECT house_id FROM house_appraisals WHERE user_id = $1 AND house_id = ANY($2)`, uid, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 // SaleCanSeeHouse: sale được xem ảnh của hồ sơ này không.

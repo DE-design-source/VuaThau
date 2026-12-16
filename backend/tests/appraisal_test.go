@@ -21,29 +21,16 @@ func TestAppraisal(t *testing.T) {
 	admin := e.staff(t, model.RoleAdmin)
 	hid := e.newHouse(t, ctv, 5, 5100, 10.80)
 
-	// admin thêm thẩm định viên; trang Nhân viên không lẫn thẩm định viên
-	r := e.do(t, http.MethodPost, "/api/v1/staff", admin.AccessToken,
-		map[string]string{"login": "td_an", "name": "Thẩm Định An", "role": model.RoleThamDinh, "password": testPass})
-	expectStatus(t, r, http.StatusCreated)
-	var list struct {
-		Rows []model.User `json:"rows"`
-	}
-	decodeData(t, e.do(t, http.MethodGet, "/api/v1/staff?role=thamdinh", admin.AccessToken, nil), &list)
-	if len(list.Rows) != 1 || list.Rows[0].Username != "td_an" {
-		t.Fatalf("danh sách thẩm định viên: %+v", list.Rows)
-	}
-	decodeData(t, e.do(t, http.MethodGet, "/api/v1/staff", admin.AccessToken, nil), &list)
-	for _, u := range list.Rows {
-		if u.Role == model.RoleThamDinh {
-			t.Fatalf("trang Nhân viên lẫn thẩm định viên: %+v", list.Rows)
-		}
-	}
-	td := e.login(t, "td_an", testPass)
+	// 16/12/2026: thẩm định viên = CTV + quyền thẩm định (ctv_tham_dinh_test); không tạo tài khoản thẩm định riêng nữa.
+	// Vai trò thamdinh cũ (chỉ còn trong dữ liệu thử) vẫn chấm được.
+	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/staff", admin.AccessToken,
+		map[string]string{"login": "td_an", "name": "Thẩm Định An", "role": model.RoleThamDinh, "password": testPass}), http.StatusBadRequest)
+	td := e.staff(t, model.RoleThamDinh)
 	td2 := e.staff(t, model.RoleThamDinh)
 
 	// xem được danh sách, chi tiết, ảnh công trình
 	expectStatus(t, e.do(t, http.MethodGet, "/api/v1/houses", td.AccessToken, nil), http.StatusOK)
-	r = e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d", hid), td.AccessToken, nil)
+	r := e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d", hid), td.AccessToken, nil)
 	expectStatus(t, r, http.StatusOK)
 	var d struct {
 		Photos []model.Photo `json:"photos"`

@@ -151,7 +151,8 @@ export default function App() {
           <Route path="sale/contractors" element={g(<ContractorsPage />, SALE)} />
           <Route path="staff" element={g(<StaffPage />, ADMIN)} />
           <Route path="nhat-ky" element={g(<ActivityPage />, ADMIN)} />
-          <Route path="tham-dinh-vien" element={g(<StaffPage key="thamdinh" appraisers />, ['admin'])} />
+          {/* 16/12/2026: thẩm định viên = CTV có quyền thẩm định, thêm ở trang Nhân viên bằng SĐT */}
+          <Route path="tham-dinh-vien" element={<Navigate to="/staff" replace />} />
           <Route path="danh-gia" element={g(<FeedbackPage />, ['admin'])} />
           <Route path="nha-thau-app" element={g(<Suspense fallback={<PageState err="" />}><NtPage /></Suspense>, SALE)} />
           <Route path="settings" element={g(<SettingsPage />, REVIEW)} />

@@ -10,6 +10,9 @@ const userApi = {
   /** Admin: khoá / mở khoá tài khoản (CTV hoặc nhân viên) -> { message } */
   lock: (id, locked) => axiosClient.post(`/users/${id}/lock`, { locked: Boolean(locked) }),
 
+  /** Admin, người kiểm duyệt: bật / tắt quyền thẩm định của CTV (chấm phiếu trên app) -> { message } */
+  appraiser: (id, on) => axiosClient.put(`/ctvs/${id}/appraiser`, { on: Boolean(on) }),
+
   /** Admin: đặt lại mật khẩu -> { message } */
   setPassword: (id, password) => axiosClient.post(`/users/${id}/password`, { password }),
 }

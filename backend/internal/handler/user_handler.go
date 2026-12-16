@@ -129,6 +129,26 @@ func (h *UserHandler) AddCTV(w http.ResponseWriter, r *http.Request) {
 	response.Success(w, http.StatusCreated, map[string]any{"message": m, "user": u})
 }
 
+// Appraiser handles PUT /api/v1/ctvs/{id}/appraiser {on}: bật / tắt quyền thẩm định của CTV
+func (h *UserHandler) Appraiser(w http.ResponseWriter, r *http.Request) {
+	id, valid := idOr400(w, r, "id")
+	if !valid {
+		return
+	}
+	var in struct {
+		On bool `json:"on"`
+	}
+	if !bodyOr400(w, r, &in) {
+		return
+	}
+	m, err := h.svc.SetAppraiser(r.Context(), middleware.UserFromContext(r.Context()), id, in.On)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	msg(w, m)
+}
+
 // Lock handles POST /api/v1/users/{id}/lock {locked}
 func (h *UserHandler) Lock(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")

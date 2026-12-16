@@ -73,6 +73,7 @@ const DONE = [
   [/\/password$/, () => 'Đã đổi mật khẩu.'],
   [/\/ctvs\/\d+\/profile$/, (b) => (b.only_region ? 'Đã lưu khu vực.' : 'Đã lưu hồ sơ CTV.')],
   [/\/ctvs\/\d+\/login$/, () => 'Đã đổi SĐT đăng nhập.'],
+  [/\/ctvs\/\d+\/appraiser$/, (b) => (b.on ? 'Đã bật quyền thẩm định.' : 'Đã tắt quyền thẩm định.')],
   [/\/ctvs\/\d+\/bank$/, () => 'Đã lưu tài khoản ngân hàng.'],
   [/\/ctvs\/\d+\/adjustments$/, () => 'Đã thêm khoản điều chỉnh.'],
   [/\/adjustments\/\d+$/, () => 'Đã xoá khoản điều chỉnh.'],

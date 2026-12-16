@@ -37,6 +37,7 @@ type CTVRow struct {
 	Address   string     `json:"address"`     // địa chỉ: bên Messenger / form tuyển, không thì công trình gần nhất, khu vực
 	Recent    int        `json:"recent"`      // hồ sơ gửi trong ActiveDays ngày
 	Active    bool       `json:"active"`      // tích cực: Recent >= ActiveHouses
+	Appraiser bool       `json:"appraiser"`   // có quyền thẩm định (app, góp ý 16/12/2026)
 	Phone     string     `json:"phone"`       // SĐT gọi được: tên đăng nhập nếu là SĐT, không thì SĐT bên Messenger ('' = chưa có)
 	Messenger bool       `json:"messenger"`   // CTV đã ghép với người gửi bên Messenger
 	InboxTel  string     `json:"-"`           // SĐT bên Messenger (thô), service chuẩn hoá vào Phone
@@ -84,10 +85,14 @@ type UserRepository interface {
 	UpdatePassword(ctx context.Context, id int64, hash string) error
 	// SetLocked khoá / mở khoá và tăng token_version.
 	SetLocked(ctx context.Context, id int64, locked int) error
+	// SetAppraiser bật / tắt quyền thẩm định của 1 CTV (ErrNotFound: không phải CTV).
+	SetAppraiser(ctx context.Context, id int64, on bool) error
 	// Anonymize: CTV tự xoá tài khoản. Xoá tên, SĐT, email, Google, ngân hàng; hồ sơ, phiếu chi giữ lại.
 	Anonymize(ctx context.Context, id int64, hash string) error
 
 	ListStaff(ctx context.Context, roles []string) ([]model.User, error)
+	// ListAppraisers: CTV có quyền thẩm định (trang Nhân viên)
+	ListAppraisers(ctx context.Context) ([]model.User, error)
 	ListCTVs(ctx context.Context, f CTVFilter, limit, offset int) ([]CTVRow, int, error)
 	// CTVFacets: số CTV theo khu vực (mã tỉnh, '' = chưa rõ) và theo chức năng, cho ô lọc.
 	CTVFacets(ctx context.Context) (regions, kinds map[string]int, err error)
@@ -153,12 +158,12 @@ func NewUserRepository(db *pgxpool.Pool) UserRepository {
 }
 
 const userCols = `id, username, name, role, COALESCE(email, ''), bank, locked, COALESCE(google_sub, ''), token_version,
-	password_hash, created_at, updated_at`
+	password_hash, created_at, updated_at, appraiser`
 
 func scanUser(row pgx.Row) (*model.User, error) {
 	var u model.User
 	err := row.Scan(&u.ID, &u.Username, &u.Name, &u.Role, &u.Email, &u.Bank, &u.Locked, &u.GoogleSub, &u.TokenVersion,
-		&u.PasswordHash, &u.CreatedAt, &u.UpdatedAt)
+		&u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.Appraiser)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -229,6 +234,10 @@ func (r *userRepository) SetLocked(ctx context.Context, id int64, locked int) er
 	return r.exec(ctx, `UPDATE users SET locked = $2, token_version = token_version + 1 WHERE id = $1`, id, locked)
 }
 
+func (r *userRepository) SetAppraiser(ctx context.Context, id int64, on bool) error {
+	return r.exec(ctx, `UPDATE users SET appraiser = $2, updated_at = NOW() WHERE id = $1 AND role = 'ctv'`, id, on)
+}
+
 func (r *userRepository) Anonymize(ctx context.Context, id int64, hash string) error {
 	// ghi dấu SĐT đã xoá (deleted_phones, migration 028) trước khi đổi tên đăng nhập: đồng bộ Lark không tạo lại
 	// CTV ghép Messenger: gỡ ghép để hồ sơ gửi sau này không vào tài khoản đã xoá, ghi dấu cả mã khách để đọc lùi
@@ -250,6 +259,10 @@ func (r *userRepository) Anonymize(ctx context.Context, id int64, hash string) e
 
 func (r *userRepository) ListStaff(ctx context.Context, roles []string) ([]model.User, error) {
 	return r.many(ctx, `SELECT `+userCols+` FROM users WHERE role = ANY($1) ORDER BY role, name`, roles)
+}
+
+func (r *userRepository) ListAppraisers(ctx context.Context) ([]model.User, error) {
+	return r.many(ctx, `SELECT `+userCols+` FROM users WHERE role = 'ctv' AND appraiser AND locked <> 2 ORDER BY name`)
 }
 
 // Tiền thưởng/trừ: đã trả (nằm trong phiếu chi chưa huỷ) và chờ trả (chưa vào phiếu nào).
@@ -283,7 +296,7 @@ var ctvBase = `c0 AS (
 			NULLIF(u.inbox_info->'fields'->>'khu_vuc', ''), '') AS addr,
 		(SELECT COUNT(*) FROM houses h WHERE h.ctv_id = u.id AND h.status NOT IN ('nhap', 'tu_choi')
 			AND h.submitted_at >= NOW() - make_interval(days => ` + fmt.Sprint(ActiveDays) + `))::int AS recent,
-		u.inbox_contact IS NOT NULL AS messenger, COALESCE(u.inbox_info->>'phone', '') AS inbox_tel, u.role <> 'ctv' AS switched
+		u.inbox_contact IS NOT NULL AS messenger, COALESCE(u.inbox_info->>'phone', '') AS inbox_tel, u.role <> 'ctv' AS switched, u.appraiser
 	FROM users u WHERE u.role = 'ctv' OR (u.role = 'nhathau' AND ` + switchedCTVSQL("u.id") + `))`
 
 // ctvCTE: bảng tạm c = c0 + khu vực đang dùng (reg): admin chọn, không thì tỉnh chụp nhiều nhất, không thì tỉnh đoán
@@ -352,11 +365,11 @@ func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offse
 			COUNT(h.id) FILTER (WHERE h.status = 'cho_duyet'), COUNT(h.id) FILTER (WHERE h.status = 'da_duyet'),
 			COALESCE(SUM(h.amount) FILTER (WHERE h.status = 'da_chi'), 0) + `+paid+`,
 			COALESCE(SUM(h.amount) FILTER (WHERE h.status = 'da_duyet'), 0) + `+pend+`,
-			MAX(h.created_at), c.bank, c.reg, c.manual, c.by_addr, c.kind, c.note, c.addr, c.recent, c.messenger, c.inbox_tel, c.switched
+			MAX(h.created_at), c.bank, c.reg, c.manual, c.by_addr, c.kind, c.note, c.addr, c.recent, c.messenger, c.inbox_tel, c.switched, c.appraiser
 		FROM c LEFT JOIN houses h ON h.ctv_id = c.id
 		WHERE `+where+`
 		GROUP BY c.id, c.username, c.name, c.email, c.locked, c.created_at, c.bank, c.reg, c.manual, c.by_addr, c.kind, c.note,
-			c.addr, c.recent, c.messenger, c.inbox_tel, c.switched
+			c.addr, c.recent, c.messenger, c.inbox_tel, c.switched, c.appraiser
 		ORDER BY c.created_at DESC, c.id DESC -- mới đăng ký lên trước (góp ý 01/12/2026)
 		LIMIT $11 OFFSET $12`, append(args, limit, offset)...)
 	if err != nil {
@@ -369,7 +382,7 @@ func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offse
 		var manual, byAddr bool
 		if err := rows.Scan(&c.ID, &c.Username, &c.Name, &c.Email, &c.Locked, &c.CreatedAt, &c.Houses, &c.Waiting,
 			&c.Approved, &c.Paid, &c.Owed, &c.LastAt, &c.Bank, &c.Region, &manual, &byAddr, &c.Kind, &c.Note, &c.Address, &c.Recent,
-			&c.Messenger, &c.InboxTel, &c.Switched); err != nil {
+			&c.Messenger, &c.InboxTel, &c.Switched, &c.Appraiser); err != nil {
 			return nil, 0, err
 		}
 		c.Active = c.Recent >= ActiveHouses

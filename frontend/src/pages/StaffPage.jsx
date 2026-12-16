@@ -1,5 +1,6 @@
 // Nhân viên (/staff, chỉ admin): danh sách admin, kế toán, sale, người kiểm duyệt; thêm người, khoá, đặt lại mật khẩu.
-// appraisers (/tham-dinh-vien): cùng trang, chỉ tài khoản thẩm định viên.
+// Thẩm định viên (16/12/2026): tài khoản CTV có quyền thẩm định, thêm ở đây bằng SĐT, không mật khẩu; đăng nhập app
+// bằng SĐT (ô Thẩm định viên). SĐT đã là CTV thì máy chủ bật quyền cho CTV đó.
 import { useState } from 'react'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
@@ -33,30 +34,22 @@ function PasswordField({ value, onChange, placeholder, ariaLabel }) {
   )
 }
 
-export default function StaffPage({ appraisers = false }) {
-  const { data: d, err, reload } = usePage(() => adminApi.staff(appraisers ? 'thamdinh' : ''))
+export default function StaffPage() {
+  const { data: d, err, reload } = usePage(() => adminApi.staff(''))
   const [act, busy] = useAct(reload)
   const { user } = useAuth()
-  const empty = appraisers ? { ...EMPTY, role: 'thamdinh' } : EMPTY
-  const [f, setF] = useState(empty)
-  const who = appraisers ? 'thẩm định viên' : 'nhân viên'
+  const [f, setF] = useState(EMPTY)
+  const td = f.role === 'thamdinh'
   const [pwFor, setPwFor] = useState({})
   if (!d) return <PageState err={err} retry={reload} />
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
   return (
     <section className="stack">
-      {appraisers ? (
-        <PageHead
-          title="Thẩm định viên"
-          sub="Tài khoản thẩm định viên đăng nhập web này: xem công trình và chấm điểm thẩm định từng bộ ảnh. Không duyệt, không sửa hồ sơ."
-        />
-      ) : (
-        <PageHead
-          title="Nhân viên"
-          sub="Tài khoản admin, kế toán, người kiểm duyệt và sale đăng nhập web này. Người kiểm duyệt duyệt hồ sơ, sửa giá, lập phiếu chi, quản lý CTV. Sale xem bản đồ, dự án, nhà thầu, liên hệ CTV (không thấy tiền)."
-        />
-      )}
+      <PageHead
+        title="Nhân viên"
+        sub="Tài khoản admin, kế toán, người kiểm duyệt và sale đăng nhập web này. Người kiểm duyệt duyệt hồ sơ, sửa giá, lập phiếu chi, quản lý CTV. Sale xem bản đồ, dự án, nhà thầu, liên hệ CTV (không thấy tiền). Thẩm định viên đăng nhập app bằng SĐT, chấm điểm thẩm định công trình."
+      />
       <div className="card">
         <div className="table-wrap">
           <table className="table">
@@ -74,7 +67,7 @@ export default function StaffPage({ appraisers = false }) {
               {!d.rows?.length && (
                 <tr>
                   <td colSpan={6} className="muted">
-                    Chưa có {who} nào.
+                    Chưa có nhân viên nào.
                   </td>
                 </tr>
               )}
@@ -84,25 +77,29 @@ export default function StaffPage({ appraisers = false }) {
                     <strong>{r.name}</strong>
                   </td>
                   <td>{r.username}</td>
-                  <td>{ROLE_LABEL[r.role] || r.role}</td>
+                  <td>{r.appraiser ? 'Thẩm định viên (CTV)' : ROLE_LABEL[r.role] || r.role}</td>
                   <td className="nowrap">{r.locked ? <Pill tone="bad">Đã khoá</Pill> : <Pill tone="ok">Đang hoạt động</Pill>}</td>
                   <td>
-                    <div className="row-wrap">
-                      <PasswordField
-                        placeholder={STAFF_PASSWORD_HINT}
-                        ariaLabel={`Mật khẩu mới cho ${r.name}`}
-                        value={pwFor[r.id] || ''}
-                        onChange={(e) => setPwFor({ ...pwFor, [r.id]: e.target.value })}
-                      />
-                      <Button
-                        variant="secondary"
-                        disabled={!staffPasswordOk(pwFor[r.id])}
-                        loading={busy === `pw${r.id}`}
-                        onClick={() => act(`pw${r.id}`, () => userApi.setPassword(r.id, pwFor[r.id])).then((j) => j && setPwFor({ ...pwFor, [r.id]: '' }))}
-                      >
-                        Đặt
-                      </Button>
-                    </div>
+                    {r.appraiser ? (
+                      <span className="muted">Đăng nhập app bằng SĐT</span>
+                    ) : (
+                      <div className="row-wrap">
+                        <PasswordField
+                          placeholder={STAFF_PASSWORD_HINT}
+                          ariaLabel={`Mật khẩu mới cho ${r.name}`}
+                          value={pwFor[r.id] || ''}
+                          onChange={(e) => setPwFor({ ...pwFor, [r.id]: e.target.value })}
+                        />
+                        <Button
+                          variant="secondary"
+                          disabled={!staffPasswordOk(pwFor[r.id])}
+                          loading={busy === `pw${r.id}`}
+                          onClick={() => act(`pw${r.id}`, () => userApi.setPassword(r.id, pwFor[r.id])).then((j) => j && setPwFor({ ...pwFor, [r.id]: '' }))}
+                        >
+                          Đặt
+                        </Button>
+                      </div>
+                    )}
                   </td>
                   <td>
                     {r.id !== user?.id && (
@@ -129,42 +126,43 @@ export default function StaffPage({ appraisers = false }) {
         className="card stack"
         onSubmit={(e) => {
           e.preventDefault()
-          act('add', () => adminApi.addStaff(f)).then((j) => j && setF(empty))
+          act('add', () => adminApi.addStaff(f)).then((j) => j && setF(EMPTY))
         }}
       >
-        <h2>Thêm {who}</h2>
+        <h2>Thêm nhân viên</h2>
         <div className="grid-2 tight">
           <label className="field">
-            <span>Tên đăng nhập (a-z, 0-9, _) hoặc SĐT</span>
+            <span>{td ? 'Số điện thoại (đăng nhập app)' : 'Tên đăng nhập (a-z, 0-9, _) hoặc SĐT'}</span>
             <input className="input" value={f.login} onChange={set('login')} autoComplete="off" />
           </label>
           <label className="field">
             <span>Họ tên</span>
             <input className="input" value={f.name} onChange={set('name')} />
           </label>
-          {!appraisers && (
+          <label className="field">
+            <span>Vai trò</span>
+            <Select
+              ariaLabel="Vai trò"
+              value={f.role}
+              onChange={(v) => setF({ ...f, role: v })}
+              options={[
+                { value: 'ketoan', label: 'Kế toán' },
+                { value: 'admin', label: 'Admin' },
+                { value: 'kiemduyet', label: 'Người kiểm duyệt: duyệt hồ sơ, sửa giá, lập phiếu chi, quản lý CTV' },
+                { value: 'sale', label: 'Sale: bản đồ, dự án, nhà thầu, liên hệ CTV (không thấy tiền)' },
+                { value: 'thamdinh', label: 'Thẩm định viên: đăng nhập app bằng SĐT, chấm điểm công trình (không mật khẩu)' },
+              ]}
+            />
+          </label>
+          {!td && (
             <label className="field">
-              <span>Vai trò</span>
-              <Select
-                ariaLabel="Vai trò"
-                value={f.role}
-                onChange={(v) => setF({ ...f, role: v })}
-                options={[
-                  { value: 'ketoan', label: 'Kế toán' },
-                  { value: 'admin', label: 'Admin' },
-                  { value: 'kiemduyet', label: 'Người kiểm duyệt: duyệt hồ sơ, sửa giá, lập phiếu chi, quản lý CTV' },
-                  { value: 'sale', label: 'Sale: bản đồ, dự án, nhà thầu, liên hệ CTV (không thấy tiền)' },
-                ]}
-              />
+              <span>Mật khẩu ({STAFF_PASSWORD_HINT})</span>
+              <PasswordField value={f.password} onChange={set('password')} />
             </label>
           )}
-          <label className="field">
-            <span>Mật khẩu ({STAFF_PASSWORD_HINT})</span>
-            <PasswordField value={f.password} onChange={set('password')} />
-          </label>
         </div>
-        <Button type="submit" loading={busy === 'add'} disabled={!f.login || !f.name || !staffPasswordOk(f.password)}>
-          Thêm {who}
+        <Button type="submit" loading={busy === 'add'} disabled={!f.login || !f.name || (!td && !staffPasswordOk(f.password))}>
+          {td ? 'Thêm thẩm định viên' : 'Thêm nhân viên'}
         </Button>
       </form>
     </section>
