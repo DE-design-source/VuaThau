@@ -77,8 +77,8 @@ func TestAppraisal(t *testing.T) {
 		t.Fatalf("thẩm định viên khác thấy phiếu của người khác: %+v", other.Appraisal)
 	}
 
-	// vai trò khác: không có phiếu; thẩm định viên không vào trang admin
-	for _, who := range []authData{admin, ctv, e.staff(t, model.RoleKetoan), e.staff(t, model.RoleSale)} {
+	// vai trò khác: không có phiếu (admin chấm được từ 17/12/2026, xem TestMenuThamDinh); thẩm định viên không vào trang admin
+	for _, who := range []authData{ctv, e.staff(t, model.RoleKetoan), e.staff(t, model.RoleSale)} {
 		expectStatus(t, e.do(t, http.MethodGet, path, who.AccessToken, nil), http.StatusForbidden)
 	}
 	for _, p := range []string{"/api/v1/admin/queue", "/api/v1/staff", "/api/v1/settings", "/api/v1/accounting", "/api/v1/ctv/home"} {

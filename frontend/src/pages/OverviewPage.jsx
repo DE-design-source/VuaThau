@@ -1,11 +1,12 @@
 // Mọi hồ sơ (/houses): số liệu theo trạng thái, tìm theo mã / địa chỉ / nhà thầu / CTV, lọc ngày, phân trang.
 // Bộ lọc nằm trên URL (?status=&q=&ctv=&from=&to=&page=), trùng tham số của GET /houses.
-import { useSearchParams } from 'react-router-dom'
+// Menu Thẩm định (/tham-dinh, góp ý 17/12/2026): cùng trang, chỉ công trình đã chấm phiếu (appraised=1): thẩm định viên
+// thấy công trình mình chấm, admin thấy của mọi thẩm định viên.
+import { useLocation, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
-import useTdView from '@/hooks/useTdView'
 import houseApi from '@/api/houseApi'
 import { cleanParams } from '@/api/axiosClient'
 import { DateRange, Filters, HouseTable, Kpi, LoadErr, PageHead, PageState, Pager, Select } from '@/components/ui'
@@ -16,11 +17,12 @@ const FILTER_KEYS = ['status', 'q', 'ctv', 'province', 'from', 'to', 'page']
 export default function OverviewPage() {
   const [sp, setSp] = useSearchParams()
   const params = Object.fromEntries(FILTER_KEYS.map((k) => [k, sp.get(k) || '']))
-  const { data: d, err, busy, stale, reload } = usePage(() => houseApi.list(params), [sp.toString()])
+  const tab = /^\/tham-dinh(\/|$)/.test(useLocation().pathname)
+  const { data: d, err, busy, stale, reload } = usePage(() => houseApi.list(tab ? { ...params, appraised: 1 } : params), [sp.toString(), tab])
   const cfg = useCfg()
   const { role } = useAuth()
-  // thẩm định viên, tab Thẩm định của admin: máy chủ không gửi tiền, không hiện các số tiền
-  const { td, tab, base } = useTdView()
+  // thẩm định viên: máy chủ không gửi tiền, không hiện các số tiền
+  const td = role === 'thamdinh'
   const [dr, setDr, dirty] = useDraft({ q: params.q, province: params.province, from: params.from, to: params.to })
 
   if (!d) return <PageState err={err} retry={reload} />
@@ -31,6 +33,7 @@ export default function OverviewPage() {
     const next = cleanParams({ ...f, page: '', ...chg })
     if (Number(next.page) <= 1) delete next.page
     if (!Number(next.ctv)) delete next.ctv // máy chủ có thể trả ctv: 0 khi không lọc
+    delete next.appraised // theo đường dẫn (/tham-dinh), không ghi lên URL
     setSp(Object.fromEntries(Object.entries(next).map(([k, v]) => [k, String(v)])))
   }
   const statuses = cfg?.status_order || Object.keys(cfg?.statuses || d.counts || {})
@@ -108,7 +111,7 @@ export default function OverviewPage() {
       <div className="card">
         <LoadErr err={err} busy={busy} retry={reload} />
         <p className="muted">{d.found} hồ sơ</p>
-        <HouseTable rows={d.rows || []} pay={role === 'ketoan' || role === 'kiemduyet'} base={base} noMoney={td} />
+        <HouseTable rows={d.rows || []} pay={role === 'ketoan' || role === 'kiemduyet'} noMoney={td} />
         <Pager page={d.page} pages={d.pages} onGo={(p) => go({ page: p })} />
       </div>
     </section>

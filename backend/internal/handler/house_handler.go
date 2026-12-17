@@ -700,12 +700,12 @@ func (h *HouseHandler) Split(w http.ResponseWriter, r *http.Request) {
 	ok(w, res)
 }
 
-// Overview handles GET /api/v1/houses?status=&q=&ctv=&from=&to=&page=
+// Overview handles GET /api/v1/houses?status=&q=&ctv=&from=&to=&page=&appraised=1
 func (h *HouseHandler) Overview(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	ctv, _ := strconv.ParseInt(q.Get("ctv"), 10, 64)
 	res, err := h.svc.Overview(r.Context(), me(r), service.OverviewQuery{Status: q.Get("status"), Q: q.Get("q"), CTV: ctv,
-		From: q.Get("from"), To: q.Get("to"), Province: q.Get("province"), Page: queryInt(r, "page", 1)})
+		From: q.Get("from"), To: q.Get("to"), Province: q.Get("province"), Appraised: q.Get("appraised") == "1", Page: queryInt(r, "page", 1)})
 	if err != nil {
 		writeServiceError(w, err)
 		return

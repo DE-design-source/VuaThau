@@ -7,8 +7,9 @@ import { vnDate } from '@/utils/format'
 const STAR = 'M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'
 const num = (n) => (Math.round(n * 10) / 10).toString().replace('.', ',')
 
-/** hideEmpty: chưa có phiếu nào thì không hiện gì (mặc định hiện "Chưa có thẩm định"). */
-export default function AppraisalsView({ id, hideEmpty = false }) {
+/** hideEmpty: chưa có phiếu nào thì không hiện gì (mặc định hiện "Chưa có thẩm định"). title: tên khung (trang công trình
+ *  của admin đã có khung chấm "Thẩm định công trình" ngay trên). */
+export default function AppraisalsView({ id, hideEmpty = false, title = 'Thẩm định công trình' }) {
   const { data: d, err } = usePage(() => houseApi.appraisals(id), [id])
   // lỗi tải (vd máy chủ cũ chưa có API): không làm hỏng trang, chỉ ẩn khối
   if (!d || err) return null
@@ -28,7 +29,7 @@ export default function AppraisalsView({ id, hideEmpty = false }) {
     <section className="td" aria-labelledby={`tdv-${id}`}>
       <div className="td-head">
         <div>
-          <h2 id={`tdv-${id}`}>Thẩm định công trình</h2>
+          <h2 id={`tdv-${id}`}>{title}</h2>
           <span>{rows.length ? `${rows.length} phiếu của thẩm định viên, chỉ xem` : 'Chưa có thẩm định'}</span>
         </div>
         {rows.length > 0 && (

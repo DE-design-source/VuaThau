@@ -30,6 +30,9 @@ type HouseFilter struct {
 	// đang sắp (Asc). Không lệch khi hồ sơ trang trước bị duyệt / xoá giữa hai lần tải (OFFSET thì lệch, bỏ sót hồ sơ).
 	AfterAt *time.Time
 	AfterID int64
+	// Appraised: chỉ hồ sơ đã có phiếu thẩm định; AppraisedBy > 0: phiếu của người này (menu Thẩm định)
+	Appraised   bool
+	AppraisedBy int64
 }
 
 // SiteCandidate: hồ sơ đã gửi duyệt, đem so để chặn chụp trùng công trình.
@@ -260,6 +263,11 @@ func (f HouseFilter) where(skipStatus bool) (string, []any) {
 	}
 	if f.Province != "" {
 		add("h.province = ?", f.Province)
+	}
+	if f.AppraisedBy > 0 {
+		add("EXISTS (SELECT 1 FROM house_appraisals a WHERE a.house_id = h.id AND a.user_id = ?)", f.AppraisedBy)
+	} else if f.Appraised {
+		w = append(w, "EXISTS (SELECT 1 FROM house_appraisals a WHERE a.house_id = h.id)")
 	}
 	if f.From != nil {
 		add("h.created_at >= ?", *f.From)

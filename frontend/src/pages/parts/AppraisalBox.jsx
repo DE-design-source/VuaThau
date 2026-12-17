@@ -9,11 +9,16 @@ import VoiceNote from './VoiceNote'
 
 const STAR = 'M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'
 
-export default function AppraisalBox({ id }) {
+// onSaved: báo trang công trình tải lại khung "Phiếu đã chấm" của admin
+export default function AppraisalBox({ id, onSaved }) {
   const { data: d, err, reload } = usePage(() => houseApi.appraisal(id), [id])
   if (!d) return <PageState err={err} retry={reload} />
   // lưu xong tải lại: dựng lại form theo phiếu máy chủ trả về
-  return <Form key={d.updated_at || 'new'} id={id} d={d} reload={reload} />
+  const saved = () => {
+    reload()
+    onSaved?.()
+  }
+  return <Form key={d.updated_at || 'new'} id={id} d={d} reload={saved} />
 }
 
 function Form({ id, d, reload }) {

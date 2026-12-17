@@ -104,8 +104,6 @@ axiosClient.interceptors.request.use((config) => {
   if (token) config.headers.Authorization = `Bearer ${token}`
   // web quản lý: CTV có quyền thẩm định dùng quyền thẩm định viên (máy chủ bỏ qua với tài khoản khác)
   config.headers['X-Web-Role'] = 'thamdinh'
-  // tab Thẩm định của admin (hooks/useTdView): máy chủ trả hồ sơ không có tiền, cho chấm phiếu (bỏ qua với vai trò khác)
-  if (/^\/tham-dinh(\/|$)/.test(window.location.pathname)) config.headers['X-Web-View'] = 'thamdinh'
   return config
 })
 

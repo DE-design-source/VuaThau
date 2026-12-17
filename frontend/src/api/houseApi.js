@@ -2,8 +2,9 @@ import axiosClient, { cleanParams, getBlob, postForm } from './axiosClient'
 
 const houseApi = {
   /** Tổng quan: { rows, found, page, pages, counts, amounts, chips, ctv_total, ready_ctvs, ctv_name, filter } */
-  list: ({ status, q, ctv, province, from, to, page } = {}) =>
-    axiosClient.get('/houses', { params: cleanParams({ status, q, ctv, province, from, to, page }) }),
+  // appraised: 1 ở menu Thẩm định (chỉ công trình đã chấm phiếu)
+  list: ({ status, q, ctv, province, from, to, page, appraised } = {}) =>
+    axiosClient.get('/houses', { params: cleanParams({ status, q, ctv, province, from, to, page, appraised }) }),
 
   /** { house, photos, logs, steps, checklist, todo, bad_fields, issues, ai_fields, valid, pay, editable, queue_left, queue_next }
    *  order: desc (duyệt lần lượt theo hàng chờ mới nhất trước) | asc: thứ tự tính queue_next */

@@ -8,7 +8,7 @@ const navLinks = [
   { to: '/queue', label: 'Duyệt công trình', icon: 'queue', roles: ['admin', 'kiemduyet'], badge: true, group: 'Vận hành' },
   { to: '/accounting', label: 'Thanh toán', icon: 'wallet', roles: ['ketoan', 'kiemduyet'], badge: ['ketoan'], group: 'Vận hành' },
   { to: '/houses', label: 'Công trình', icon: 'houses', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Vận hành' },
-  // Góp ý 16/12/2026: admin thẩm định riêng (chấm phiếu, ghi chú bằng giọng), không thấy tiền như ở Công trình
+  // Góp ý 17/12/2026: menu Thẩm định chỉ hiện công trình đã chấm phiếu (admin: của mọi thẩm định viên); chấm ở trang Công trình
   { to: '/tham-dinh', label: 'Thẩm định', icon: 'check', roles: ['admin'], group: 'Vận hành' },
   { to: '/map', label: 'Bản đồ', icon: 'map', roles: ['admin', 'kiemduyet'], group: 'Vận hành' },
   { to: '/quy-hoach', label: 'Xem quy hoạch', icon: 'layers', roles: ['admin', 'kiemduyet'], group: 'Vận hành' },
@@ -24,9 +24,10 @@ const navLinks = [
   { to: '/ctvs', label: 'Cộng tác viên', icon: 'users', roles: ['sale'], group: 'Sale' },
   // Slide (Mai) "Có hai mục nhà thầu": Nhà thầu dùng app thành tab trong trang Nhà thầu (NtTabs), không còn mục riêng trên menu.
   { to: '/nha-thau-app', label: 'Nhà thầu', icon: 'staff', roles: ['sale', 'admin'], group: 'Sale', hidden: true },
-  // Thẩm định viên (slide 16/12/2026): giao diện kiểu admin, 4 mục Công trình, Bản đồ, Cộng tác viên, Nhà thầu.
+  // Thẩm định viên (slide 16/12/2026): giao diện kiểu admin, các mục Công trình, Thẩm định (công trình mình đã chấm), Bản đồ, Cộng tác viên, Nhà thầu.
   // Cộng tác viên xem như sale (không thấy tiền); bản đồ dự án (/sale/map), nhà thầu chỉ xem.
   { to: '/houses', label: 'Công trình', icon: 'houses', roles: ['thamdinh'], group: 'Vận hành' },
+  { to: '/tham-dinh', label: 'Thẩm định', icon: 'check', roles: ['thamdinh'], group: 'Vận hành' },
   { to: '/sale/map', label: 'Bản đồ', icon: 'map', roles: ['thamdinh'], group: 'Vận hành' },
   { to: '/ctvs', label: 'Cộng tác viên', icon: 'users', roles: ['thamdinh'], group: 'Vận hành' },
   { to: '/contractors', label: 'Nhà thầu', icon: 'staff', roles: ['thamdinh'], group: 'Vận hành' },
@@ -54,7 +55,7 @@ export function pageLabel(pathname, links = []) {
 
 /** Tên tab trình duyệt: kèm mã hồ sơ / phiếu chi khi đang xem chi tiết, để phân biệt nhiều tab. */
 export function pageTitle(pathname) {
-  const m = /^\/(houses|tham-dinh|ban-do|sale\/projects|batches)\/(\d+)$/.exec(pathname)
+  const m = /^\/(houses|ban-do|sale\/projects|batches)\/(\d+)$/.exec(pathname)
   if (!m) return pageLabel(pathname)
   return m[1] === 'batches' ? `Phiếu chi #${m[2]}` : `Công trình ${hsId(Number(m[2]))}`
 }

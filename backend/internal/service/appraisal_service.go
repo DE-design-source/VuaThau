@@ -38,12 +38,15 @@ type AppraisalInput struct {
 	Note   string         `json:"note"`
 }
 
+// canAppraise: thẩm định viên, CTV được bật quyền thẩm định, và admin (góp ý 17/12/2026: admin chấm ở trang công trình).
+func canAppraise(u *model.User) bool { return u.Appraises() || u.Role == model.RoleAdmin }
+
 func appraisalView(a *model.Appraisal) *AppraisalView {
 	return &AppraisalView{Criteria: model.AppraisalCriteria, MaxStars: model.AppraisalMaxStars, Appraisal: a}
 }
 
 func (s *AppraisalService) Get(ctx context.Context, u *model.User, hid int64) (*AppraisalView, error) {
-	if !u.Appraises() { // CTV chưa được bật quyền thẩm định
+	if !canAppraise(u) { // CTV chưa được bật quyền thẩm định
 		return nil, ErrForbidden
 	}
 	a, err := s.repo.Get(ctx, hid, u.ID)
@@ -57,7 +60,7 @@ func (s *AppraisalService) Get(ctx context.Context, u *model.User, hid int64) (*
 }
 
 func (s *AppraisalService) Save(ctx context.Context, u *model.User, hid int64, in AppraisalInput) (*AppraisalView, string, error) {
-	if !u.Appraises() {
+	if !canAppraise(u) {
 		return nil, "", ErrForbidden
 	}
 	scores := map[string]int{}
@@ -139,7 +142,7 @@ func (s *AppraisalService) WithTranscriber(t ai.Transcriber) *AppraisalService {
 
 // Transcribe: chép lời 1 đoạn ghi âm ghi chú thẩm định. mime: loại tệp trình duyệt ghi (audio/webm, audio/ogg, audio/mp4...).
 func (s *AppraisalService) Transcribe(ctx context.Context, u *model.User, audio []byte, mime string) (string, error) {
-	if !u.Appraises() {
+	if !canAppraise(u) {
 		return "", ErrForbidden
 	}
 	if s.tr == nil {

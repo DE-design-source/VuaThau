@@ -174,11 +174,11 @@ func New(d Deps) http.Handler {
 	// sale: chỉ ảnh của dự án được xem. Không cho nhà thầu (dò id là tải được ảnh mọi CTV); nhà thầu dùng /nt/photos
 	mux.Handle("GET /api/v1/photos/{pid}", role(h.Photo, ctv, admin, ketoan, sale, thamdinh, kd))
 	if ap := d.Appraisal; ap != nil {
-		// thẩm định viên chấm (admin chấm ở tab Thẩm định, X-Web-View); admin, sale xem điểm (sale: để giới thiệu nhà thầu cho chủ nhà)
-		mux.Handle("GET /api/v1/houses/{id}/appraisal", role(ap.Get, thamdinh, ctv))
-		mux.Handle("PUT /api/v1/houses/{id}/appraisal", role(ap.Save, thamdinh, ctv))
-		// ghi chú thẩm định đọc bằng giọng: AI chép lời đoạn ghi âm (admin dùng qua tab Thẩm định, X-Web-View)
-		mux.Handle("POST /api/v1/appraisal/transcribe", role(ap.Transcribe, thamdinh, ctv))
+		// thẩm định viên và admin chấm (admin chấm ở trang công trình, góp ý 17/12/2026); admin, sale xem điểm (sale: để giới thiệu nhà thầu cho chủ nhà)
+		mux.Handle("GET /api/v1/houses/{id}/appraisal", role(ap.Get, admin, thamdinh, ctv))
+		mux.Handle("PUT /api/v1/houses/{id}/appraisal", role(ap.Save, admin, thamdinh, ctv))
+		// ghi chú thẩm định đọc bằng giọng: AI chép lời đoạn ghi âm
+		mux.Handle("POST /api/v1/appraisal/transcribe", role(ap.Transcribe, admin, thamdinh, ctv))
 		mux.Handle("GET /api/v1/houses/{id}/appraisals", role(ap.Summary, admin, sale))
 	}
 	mux.Handle("GET /api/v1/batches/{id}", role(p.Batch, ctv, admin, ketoan, kd))

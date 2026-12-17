@@ -333,8 +333,8 @@ const PRICED = new Set(['cho_duyet', 'da_duyet', 'da_chi'])
 
 /** Bảng hồ sơ dùng ở nhiều trang. */
 /** pay: hiện link Thanh toán ở hồ sơ chờ thanh toán (kế toán). */
-// base: đường dẫn chi tiết hồ sơ (/houses, tab Thẩm định /tham-dinh). noMoney: bỏ cột Tiền (thẩm định).
-export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle, pay, base = '/houses', noMoney }) {
+// noMoney: bỏ cột Tiền (thẩm định viên).
+export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle, pay, noMoney }) {
   if (!rows.length) return <Empty title="Không có hồ sơ nào" />
   return (
     <div className="table-wrap">
@@ -360,7 +360,7 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                   </td>
                 )}
                 <td>
-                  <Link to={`${base}/${r.id}`} className="row-link">
+                  <Link to={`/houses/${r.id}`} className="row-link">
                     <Cover id={r.cover_id} />
                     <span>
                       <span className="id">{hsId(r.id)}</span>

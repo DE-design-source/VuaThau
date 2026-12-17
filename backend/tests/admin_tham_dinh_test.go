@@ -3,8 +3,8 @@ package tests
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,96 +12,103 @@ import (
 	"vuathau/backend/internal/service"
 )
 
-// adminTD: gọi API như tab Thẩm định của admin (gửi X-Web-View: thamdinh).
-func adminTD(t *testing.T, e *testEnv, method, path, tok string, body string, ctype string) apiResp {
+// rawPost: gửi nội dung thô (ghi âm) với Content-Type riêng.
+func rawPost(t *testing.T, e *testEnv, path, tok, body, ctype string) apiResp {
 	t.Helper()
-	var rdr io.Reader
-	if body != "" {
-		rdr = strings.NewReader(body)
-	}
-	req, err := http.NewRequest(method, e.srv.URL+path, rdr)
+	req, err := http.NewRequest(http.MethodPost, e.srv.URL+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
-	req.Header.Set("X-Web-View", model.RoleThamDinh)
-	if ctype != "" {
-		req.Header.Set("Content-Type", ctype)
-	}
+	req.Header.Set("Content-Type", ctype)
 	return e.send(t, req)
 }
 
-// Góp ý 16/12/2026: admin có tab Thẩm định, chấm phiếu như thẩm định viên mà không thấy tiền; vẫn sửa được thông tin
-// công trình (đường dẫn chỉ cho admin giữ quyền admin).
-func TestAdminThamDinh(t *testing.T) {
+// Góp ý 17/12/2026 (anh Hưng): admin và thẩm định viên chấm phiếu ngay ở trang công trình (admin thấy đủ thông tin);
+// menu Thẩm định chỉ hiện công trình đã chấm: thẩm định viên thấy phiếu của mình, admin thấy của mọi người.
+func TestMenuThamDinh(t *testing.T) {
 	t.Parallel()
 	e := newTestEnv(t)
 	ctv := e.register(t, "CTV có tiền")
 	admin := e.staff(t, model.RoleAdmin)
+	td1 := e.staff(t, model.RoleThamDinh)
+	td2 := e.staff(t, model.RoleThamDinh)
 	ketoan := e.staff(t, model.RoleKetoan)
-	hid := e.newHouse(t, ctv, 5, 9600, 10.87)
-	path := fmt.Sprintf("/api/v1/houses/%d", hid)
+	h1 := e.newHouse(t, ctv, 5, 9600, 10.87)
+	h2 := e.newHouse(t, ctv, 5, 9700, 10.89)
+	h3 := e.newHouse(t, ctv, 5, 9800, 10.91)
+	sheet := func(id int64) string { return fmt.Sprintf("/api/v1/houses/%d/appraisal", id) }
 
+	// admin chấm ở trang công trình, vẫn thấy tiền
 	type detail struct {
-		House model.House `json:"house"`
-		Pay   int64       `json:"pay"`
+		Pay int64 `json:"pay"`
 	}
-	var full, td detail
-	decodeData(t, e.do(t, http.MethodGet, path, admin.AccessToken, nil), &full)
+	var full detail
+	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d", h1), admin.AccessToken, nil), &full)
 	if full.Pay == 0 {
-		t.Fatalf("admin thường phải thấy tiền hồ sơ: %+v", full)
+		t.Fatalf("admin phải thấy tiền hồ sơ: %+v", full)
 	}
-	decodeData(t, adminTD(t, e, http.MethodGet, path, admin.AccessToken, "", ""), &td)
-	if td.Pay != 0 || td.House.Amount != 0 || td.House.CTVBank != "" || td.House.CTVPhone != "" {
-		t.Fatalf("tab Thẩm định còn tiền / tài khoản: %+v", td)
-	}
-	var list struct {
-		Rows    []model.House    `json:"rows"`
-		Amounts map[string]int64 `json:"amounts"`
-	}
-	decodeData(t, adminTD(t, e, http.MethodGet, "/api/v1/houses", admin.AccessToken, "", ""), &list)
-	if len(list.Rows) == 0 || list.Rows[0].Amount != 0 || len(list.Amounts) != 0 {
-		t.Fatalf("danh sách ở tab Thẩm định còn tiền: %+v", list)
-	}
-
-	// chấm phiếu: không có header là admin (không chấm), có header chấm được
-	sheet := path + "/appraisal"
-	expectStatus(t, e.do(t, http.MethodGet, sheet, admin.AccessToken, nil), http.StatusForbidden)
-	expectStatus(t, adminTD(t, e, http.MethodPut, sheet, admin.AccessToken, `{"scores":{"mep":3},"note":"Tường đẹp"}`, "application/json"), http.StatusOK)
+	expectStatus(t, e.do(t, http.MethodGet, sheet(h1), admin.AccessToken, nil), http.StatusOK)
+	expectStatus(t, e.do(t, http.MethodPut, sheet(h1), admin.AccessToken, map[string]any{"scores": map[string]int{"mep": 3}, "note": "Tường đẹp"}), http.StatusOK)
+	expectStatus(t, e.do(t, http.MethodPut, sheet(h2), td1.AccessToken, map[string]any{"scores": map[string]int{"mep": 4}}), http.StatusOK)
+	expectStatus(t, e.do(t, http.MethodPut, sheet(h3), td2.AccessToken, map[string]any{"scores": map[string]int{"mep": 2}}), http.StatusOK)
 	var sum service.AppraisalSummary
-	decodeData(t, e.do(t, http.MethodGet, path+"/appraisals", admin.AccessToken, nil), &sum)
+	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d/appraisals", h1), admin.AccessToken, nil), &sum)
 	if len(sum.Rows) != 1 || sum.Rows[0].Scores["mep"] != 3 || sum.Rows[0].Note != "Tường đẹp" {
 		t.Fatalf("phiếu admin chấm: %+v", sum.Rows)
 	}
+	expectStatus(t, e.do(t, http.MethodGet, sheet(h1), ketoan.AccessToken, nil), http.StatusForbidden)
 
-	// đường dẫn chỉ cho admin (sửa thông tin công trình) vẫn chạy với quyền admin
-	expectStatus(t, adminTD(t, e, http.MethodPut, path+"/info", admin.AccessToken, `{"contractor_name":"Công ty Xây Dựng An"}`, "application/json"), http.StatusOK)
-	// duyệt ở tab Thẩm định (đường dẫn chỉ admin, người kiểm duyệt): chạy với quyền admin, dấu bộ ảnh lấy từ bản không tiền
-	var sig struct {
-		MediaSig string      `json:"media_sig"`
-		House    model.House `json:"house"`
+	ids := func(tok, query string) []int64 {
+		t.Helper()
+		var list struct {
+			Rows   []model.House  `json:"rows"`
+			Found  int            `json:"found"`
+			Counts map[string]int `json:"counts"`
+		}
+		decodeData(t, e.do(t, http.MethodGet, "/api/v1/houses"+query, tok, nil), &list)
+		out := []int64{}
+		for _, h := range list.Rows {
+			out = append(out, h.ID)
+		}
+		total := 0
+		for _, n := range list.Counts {
+			total += n
+		}
+		if list.Found != len(out) || total != len(out) {
+			t.Fatalf("số đếm lệch danh sách %s: found %d, chip %d, dòng %d", query, list.Found, total, len(out))
+		}
+		return out
 	}
-	decodeData(t, adminTD(t, e, http.MethodGet, path, admin.AccessToken, "", ""), &sig)
-	if sig.MediaSig == "" || sig.House.Status != model.StatusPending {
-		t.Fatalf("tab Thẩm định cần dấu bộ ảnh để duyệt: %+v", sig)
+	same := func(got, want []int64) bool {
+		if len(got) != len(want) {
+			return false
+		}
+		for _, w := range want {
+			if !slices.Contains(got, w) {
+				return false
+			}
+		}
+		return true
 	}
-	expectStatus(t, adminTD(t, e, http.MethodPost, path+"/review", admin.AccessToken, `{"action":"duyet","media_sig":"`+sig.MediaSig+`"}`, "application/json"), http.StatusOK)
-	decodeData(t, e.do(t, http.MethodGet, path, admin.AccessToken, nil), &full)
-	if full.House.Status != model.StatusApproved {
-		t.Fatalf("duyệt ở tab Thẩm định: trạng thái %q", full.House.Status)
+	if got := ids(admin.AccessToken, "?appraised=1"); !same(got, []int64{h1, h2, h3}) {
+		t.Fatalf("admin: menu Thẩm định phải có cả 3 công trình đã chấm, được %v", got)
 	}
-	// /me không đổi vai trò
-	var me struct {
-		User model.User `json:"user"`
+	if got := ids(td1.AccessToken, "?appraised=1"); !same(got, []int64{h2}) {
+		t.Fatalf("thẩm định viên 1 chỉ thấy công trình mình chấm (%d), được %v", h2, got)
 	}
-	decodeData(t, adminTD(t, e, http.MethodGet, "/api/v1/me", admin.AccessToken, "", ""), &me)
-	if me.User.Role != model.RoleAdmin {
-		t.Fatalf("/me ở tab Thẩm định phải vẫn là admin, được %q", me.User.Role)
+	if got := ids(td2.AccessToken, "?appraised=1"); !same(got, []int64{h3}) {
+		t.Fatalf("thẩm định viên 2 chỉ thấy công trình mình chấm (%d), được %v", h3, got)
 	}
-	// vai trò khác gửi header không được gì thêm
-	expectStatus(t, adminTD(t, e, http.MethodGet, sheet, ketoan.AccessToken, "", ""), http.StatusForbidden)
+	if got := ids(td1.AccessToken, ""); len(got) != 3 {
+		t.Fatalf("menu Công trình của thẩm định viên vẫn hiện hết, được %v", got)
+	}
+	// kế toán gửi appraised=1 không bị lọc
+	if got := ids(ketoan.AccessToken, "?appraised=1"); len(got) != 3 {
+		t.Fatalf("kế toán không dùng bộ lọc này, được %v", got)
+	}
 	// chưa bật AI chép lời
-	expectStatus(t, adminTD(t, e, http.MethodPost, "/api/v1/appraisal/transcribe", admin.AccessToken, "abc", "audio/webm"), http.StatusServiceUnavailable)
+	expectStatus(t, rawPost(t, e, "/api/v1/appraisal/transcribe", admin.AccessToken, "abc", "audio/webm"), http.StatusServiceUnavailable)
 }
 
 type fakeNoteAI struct{ mime, audio string }
@@ -120,7 +127,7 @@ func TestChepLoiGhiChuThamDinh(t *testing.T) {
 	sale := e.staff(t, model.RoleSale)
 	const p = "/api/v1/appraisal/transcribe"
 
-	r := adminTD(t, e, http.MethodPost, p, admin.AccessToken, "giong-noi", "audio/webm;codecs=opus")
+	r := rawPost(t, e, p, admin.AccessToken, "giong-noi", "audio/webm;codecs=opus")
 	expectStatus(t, r, http.StatusOK)
 	var out struct {
 		Text string `json:"text"`
@@ -129,17 +136,13 @@ func TestChepLoiGhiChuThamDinh(t *testing.T) {
 	if out.Text != "Bê tông cột tầng 2 còn rỗ." || f.mime != "audio/webm" || f.audio != "giong-noi" {
 		t.Fatalf("chép lời: %+v, AI nhận %q %q", out, f.mime, f.audio)
 	}
-	expectStatus(t, adminTD(t, e, http.MethodPost, p, td.AccessToken, "x", "audio/ogg"), http.StatusOK)
+	expectStatus(t, rawPost(t, e, p, td.AccessToken, "x", "audio/aac"), http.StatusOK)
 
 	// không phải ghi âm, trống, quá dài
-	expectStatus(t, adminTD(t, e, http.MethodPost, p, td.AccessToken, "x", "text/plain"), http.StatusBadRequest)
-	expectStatus(t, adminTD(t, e, http.MethodPost, p, td.AccessToken, "", "audio/webm"), http.StatusBadRequest)
-	expectStatus(t, adminTD(t, e, http.MethodPost, p, td.AccessToken, strings.Repeat("a", service.MaxNoteAudio+1), "audio/webm"), http.StatusBadRequest)
+	expectStatus(t, rawPost(t, e, p, td.AccessToken, "x", "text/plain"), http.StatusBadRequest)
+	expectStatus(t, rawPost(t, e, p, td.AccessToken, "", "audio/webm"), http.StatusBadRequest)
+	expectStatus(t, rawPost(t, e, p, td.AccessToken, strings.Repeat("a", service.MaxNoteAudio+1), "audio/webm"), http.StatusBadRequest)
 
-	// admin không ở tab Thẩm định, sale: không dùng được
-	req, _ := http.NewRequest(http.MethodPost, e.srv.URL+p, strings.NewReader("x"))
-	req.Header.Set("Authorization", "Bearer "+admin.AccessToken)
-	req.Header.Set("Content-Type", "audio/webm")
-	expectStatus(t, e.send(t, req), http.StatusForbidden)
-	expectStatus(t, adminTD(t, e, http.MethodPost, p, sale.AccessToken, "x", "audio/webm"), http.StatusForbidden)
+	// sale không dùng được
+	expectStatus(t, rawPost(t, e, p, sale.AccessToken, "x", "audio/webm"), http.StatusForbidden)
 }

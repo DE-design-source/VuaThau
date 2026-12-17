@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 
 	"vuathau/backend/internal/model"
@@ -52,9 +51,6 @@ func Auth(jwtSecret string) func(http.Handler) http.Handler {
 // WebRoleHeader: web quản lý gửi vai trò muốn dùng (hiện chỉ "thamdinh" cho CTV có quyền thẩm định).
 const WebRoleHeader = "X-Web-Role"
 
-// WebViewHeader: tab Thẩm định của admin gửi "thamdinh" (xem Session).
-const WebViewHeader = "X-Web-View"
-
 // UserLookup đọc người dùng theo id (repository; không có: repository.ErrNotFound).
 type UserLookup func(ctx context.Context, id int64) (*model.User, error)
 
@@ -85,14 +81,6 @@ func Session(lookup UserLookup, roles ...string) func(http.Handler) http.Handler
 				web := *u
 				web.Role = model.RoleThamDinh
 				u = &web
-			}
-			// Tab Thẩm định của admin (góp ý 16/12/2026): web gửi X-Web-View: thamdinh, admin chấm phiếu và xem hồ sơ như
-			// thẩm định viên (không thấy tiền). Chỉ đổi ở đường dẫn có cho thẩm định viên; đường dẫn khác (sửa thông tin
-			// công trình...) vẫn là admin.
-			if u.Role == model.RoleAdmin && r.Header.Get(WebViewHeader) == model.RoleThamDinh && slices.Contains(roles, model.RoleThamDinh) {
-				view := *u
-				view.Role = model.RoleThamDinh
-				u = &view
 			}
 			if len(roles) > 0 {
 				allowed := false

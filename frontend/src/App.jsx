@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import MainLayout from '@/components/layout/MainLayout'
 import { PageState, Toasts } from '@/components/ui'
 import { useDispatch } from 'react-redux'
@@ -103,8 +103,16 @@ const CONTRACTORS = [...REVIEW, 'thamdinh']
 // Trang sale: không có tiền. Admin vào được để xem sale thấy gì; thẩm định viên xem bản đồ, dự án.
 const SALE = ['sale', 'admin']
 const SALE_MAP = [...SALE, 'thamdinh']
+// Menu Thẩm định: thẩm định viên xem công trình mình đã chấm, admin xem của mọi người
+const APPRAISED = ['admin', 'thamdinh']
 // /ban-do khi đã đăng nhập: về bản đồ đủ thông tin theo vai trò
 const MAP_HOME = { admin: '/map', kiemduyet: '/map', sale: '/sale/map', thamdinh: '/sale/map' }
+
+// Đường dẫn cũ /tham-dinh/:id (16/12/2026): chi tiết hồ sơ giờ ở trang Công trình
+function ToHouse() {
+  const { id } = useParams()
+  return <Navigate to={`/houses/${id}`} replace />
+}
 
 export default function App() {
   const { token, user, fetchMe } = useAuth()
@@ -138,9 +146,9 @@ export default function App() {
           <Route path="queue" element={g(<QueuePage />, REVIEW)} />
           <Route path="houses/:id" element={g(<HousePage />, HOUSES)} />
           <Route path="houses" element={g(<OverviewPage />, HOUSES)} />
-          {/* tab Thẩm định của admin: cùng trang Công trình, kiểu thẩm định viên (hooks/useTdView) */}
-          <Route path="tham-dinh/:id" element={g(<HousePage />, ADMIN)} />
-          <Route path="tham-dinh" element={g(<OverviewPage />, ADMIN)} />
+          {/* menu Thẩm định: công trình đã chấm phiếu (OverviewPage), mở chi tiết ở trang Công trình */}
+          <Route path="tham-dinh/:id" element={<ToHouse />} />
+          <Route path="tham-dinh" element={g(<OverviewPage />, APPRAISED)} />
           <Route path="ctvs" element={g(<CtvListPage />, CTVS)} />
           <Route path="ctvs/:id" element={g(<CtvPage />, CTVS)} />
           <Route path="contractors" element={g(<Suspense fallback={<PageState err="" />}><ContractorListPage /></Suspense>, CONTRACTORS)} />

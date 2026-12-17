@@ -11,7 +11,6 @@ import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
-import useTdView from '@/hooks/useTdView'
 import houseApi from '@/api/houseApi'
 import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId } from '@/components/ui'
 import AppraisalBox from './parts/AppraisalBox'
@@ -58,16 +57,14 @@ function House({ id, d, reload, order }) {
   const [showLogs, setShowLogs] = useState(false)
   const [asMasked, setAsMasked] = useState(false) // xem ảnh như sale / CTV thấy (SĐT đã che)
   const [del, setDel] = useState(null) // id ảnh admin đang chọn xoá
+  const [sheets, setSheets] = useState(0) // admin vừa lưu phiếu: tải lại khung Phiếu đã chấm
   const [made, setMade] = useState(null) // mã hồ sơ vừa tách (giữ ở đây: khối Tách hồ sơ dựng lại khi số ảnh đổi)
   const h = d.house
   const ps = d.photos || []
-  // thẩm định viên, tab Thẩm định của admin (/tham-dinh): máy chủ không gửi tiền, tài khoản, SĐT CTV (appraiser_view.go),
-  // không hiện các ô này; chấm phiếu thẩm định. tab: admin ở tab Thẩm định sửa thông tin công trình, duyệt / trả lại / từ chối
-  // (không có tiền, loại chụp, sửa ảnh).
-  const { td, tab, base } = useTdView()
+  // thẩm định viên: máy chủ không gửi tiền, tài khoản, SĐT CTV (appraiser_view.go), không hiện các ô này; chấm phiếu thẩm định
+  const td = role === 'thamdinh'
   // duyệt, sửa hồ sơ, sửa giá: admin + người kiểm duyệt (phân quyền v0.5)
-  const admin = (role === 'admin' && !tab) || role === 'kiemduyet'
-  const reviewer = admin || tab
+  const admin = role === 'admin' || role === 'kiemduyet'
   const issues = d.issues || []
   const fieldsTodo = (d.checklist || []).filter((c) => !c.ok && c.key !== 'anh')
   const bank = bankParts(h.ctv_bank)
@@ -83,7 +80,7 @@ function House({ id, d, reload, order }) {
       <div className="hp-cols">
         {/* ---------------- cột trái ---------------- */}
         <div className="hp-left">
-          <HouseBack list={tab ? base : admin ? '/queue' : '/houses'} />
+          <HouseBack admin={admin} />
           <div className="hp-head">
             <div className="hp-head-main">
               <div className="hp-meta">
@@ -149,8 +146,8 @@ function House({ id, d, reload, order }) {
               {h.dup_of && (
                 <>
                   {' '}
-                  <Link to={`${base}/${h.dup_of}`}>Xem hồ sơ {hsId(h.dup_of)} đã chụp trước</Link>
-                  {reviewer && '. AI nhầm thì bấm Hoàn tác để đưa về chờ duyệt.'}
+                  <Link to={`/houses/${h.dup_of}`}>Xem hồ sơ {hsId(h.dup_of)} đã chụp trước</Link>
+                  {admin && '. AI nhầm thì bấm Hoàn tác để đưa về chờ duyệt.'}
                 </>
               )}
             </div>
@@ -173,7 +170,7 @@ function House({ id, d, reload, order }) {
           {admin && h.status === 'cho_duyet' && ps.length > 1 && <Split key={ps.length} id={id} ps={ps} videos={d.videos || []} act={act} busy={busy} onMade={setMade} />}
           {made && (
             <div className="note tone-ok">
-              Đã tách ra hồ sơ mới. <Link to={`${base}/${made}`}>Mở hồ sơ vừa tách {hsId(made)}</Link>
+              Đã tách ra hồ sơ mới. <Link to={`/houses/${made}`}>Mở hồ sơ vừa tách {hsId(made)}</Link>
             </div>
           )}
           {(issues.length > 0 || fieldsTodo.length > 0) && (
@@ -190,7 +187,7 @@ function House({ id, d, reload, order }) {
           )}
 
           {/* nhật ký công trình: 8 giai đoạn */}
-          {stages.length > 0 && <Milestones stages={stages} current={stages.indexOf(h.stage)} journal={d.journal || []} base={base} />}
+          {stages.length > 0 && <Milestones stages={stages} current={stages.indexOf(h.stage)} journal={d.journal || []} />}
 
           {/* tiền + chuyển khoản + tiến trình */}
           <div className="hp-card">
@@ -290,16 +287,14 @@ function House({ id, d, reload, order }) {
         {/* ---------------- cột phải ---------------- */}
         <div className="hp-right">
           <div className="hp-actions">
-            {reviewer && h.status === 'cho_duyet' && (
-              <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} base={base} list={tab ? `${base}?status=cho_duyet` : '/queue'} />
-            )}
-            {reviewer && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
+            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} />}
+            {admin && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
               <div className="hp-done">
                 <div>
                   <b>{{ da_duyet: 'Đã duyệt hồ sơ', tra_lai: 'Đã trả lại cho CTV', tu_choi: 'Đã từ chối hồ sơ' }[h.status]}</b>
                   <small>
                     {{
-                      da_duyet: tab ? `Chuyển kế toán thanh toán cho ${h.ctv_name}.` : `Chuyển kế toán thanh toán ${money(h.amount)} cho ${h.ctv_name}.`,
+                      da_duyet: `Chuyển kế toán thanh toán ${money(h.amount)} cho ${h.ctv_name}.`,
                       tra_lai: `${h.ctv_name} sẽ thấy lý do trên app.`,
                       tu_choi: 'Hồ sơ không được tính tiền.',
                     }[h.status]}
@@ -316,7 +311,7 @@ function House({ id, d, reload, order }) {
                 </a>
               </div>
             )}
-            {!reviewer && <StatusBadge status={h.status} />}
+            {!admin && <StatusBadge status={h.status} />}
             {(role === 'ketoan' || role === 'kiemduyet') && h.status === 'da_duyet' && (
               <Link
                 className="btn btn-primary"
@@ -328,9 +323,10 @@ function House({ id, d, reload, order }) {
             )}
           </div>
 
-          <InfoForm id={id} h={h} act={act} busy={busy} stages={stages} aiTag={d.ai_fields || []} editable={(admin || tab) && h.status !== 'da_chi'} />
-          {td && <AppraisalBox id={id} />}
-          {role === 'admin' && !tab && <AppraisalsView id={id} />}
+          <InfoForm id={id} h={h} act={act} busy={busy} stages={stages} aiTag={d.ai_fields || []} editable={admin && h.status !== 'da_chi'} />
+          {/* góp ý 17/12/2026: admin và thẩm định viên chấm phiếu ngay ở trang công trình; admin xem thêm phiếu của mọi người */}
+          {(td || role === 'admin') && <AppraisalBox id={id} onSaved={() => setSheets((n) => n + 1)} />}
+          {role === 'admin' && <AppraisalsView key={sheets} id={id} title="Phiếu đã chấm" />}
         </div>
       </div>
     </section>
@@ -653,7 +649,7 @@ function Mosaic({ ps, videos, masked, onRemove }) {
 
 /** Nhật ký công trình: 8 giai đoạn, đã qua (đặc), đang thi công (viền xanh), chưa tới (xám).
  *  Bước có bộ ảnh đã duyệt (cùng công trình) bấm được: hiện các bộ ảnh của bước đó bên dưới. */
-function Milestones({ stages, current, journal, base }) {
+function Milestones({ stages, current, journal }) {
   const [pick, setPick] = useState(null)
   const byStage = (s) => journal.filter((j) => j.stage === s)
   const sets = pick === null ? [] : byStage(stages[pick])
@@ -706,7 +702,7 @@ function Milestones({ stages, current, journal, base }) {
                   {j.ctv ? ` · ${j.ctv}` : ''}
                 </span>
                 <span className="spacer" />
-                {j.self ? <span className="hp-src">Hồ sơ đang xem</span> : <Link to={`${base}/${j.house_id}`}>{hsId(j.house_id)}</Link>}
+                {j.self ? <span className="hp-src">Hồ sơ đang xem</span> : <Link to={`/houses/${j.house_id}`}>{hsId(j.house_id)}</Link>}
               </div>
               {j.photos.length ? <PhotoGrid ps={j.photos.map((id) => ({ id }))} checks={false} info={false} /> : <p className="muted">Chưa có ảnh.</p>}
             </div>
@@ -732,16 +728,15 @@ function AIRead({ v, use }) {
   )
 }
 
-// base: đường dẫn hồ sơ (/houses, tab Thẩm định /tham-dinh); list: hết hồ sơ chờ duyệt thì về đây
-function Review({ id, act, busy, left, next, order, reasons, mediaSig, base, list }) {
+function Review({ id, act, busy, left, next, order, reasons, mediaSig }) {
   const [mode, setMode] = useState('') // '' | tra_lai | tu_choi
   const [reason, setReason] = useState('')
   // Duyệt xong sang hồ sơ chờ duyệt kế tiếp theo đúng thứ tự đang duyệt ở hàng chờ (next_id), hết thì về hàng chờ
-  const to = (nid) => `${base}/${nid}${order === 'asc' ? '?order=asc' : ''}`
+  const to = (nid) => `/houses/${nid}${order === 'asc' ? '?order=asc' : ''}`
   // media_sig: bộ ảnh / video đang xem; CTV (còn 1 giờ sửa) vừa thêm / xoá ảnh thì máy chủ báo tải lại, không duyệt bộ chưa xem
   const send = (action) =>
     act(action, () => houseApi.review(id, { action, reason: action === 'duyet' ? '' : reason, order, media_sig: mediaSig }), {
-      go: (data) => (data.next_id ? to(data.next_id) : list),
+      go: (data) => (data.next_id ? to(data.next_id) : '/queue'),
     })
   return (
     <div className="hp-review">
@@ -757,7 +752,7 @@ function Review({ id, act, busy, left, next, order, reasons, mediaSig, base, lis
         </Button>
         <div className="hp-next">
           <small>{left > 0 ? `Còn ${left} hồ sơ chờ duyệt khác` : 'Hồ sơ chờ duyệt cuối cùng'}</small>
-          <Link to={next ? to(next) : list}>
+          <Link to={next ? to(next) : '/queue'}>
             {next ? 'Hồ sơ kế tiếp' : 'Về hàng chờ'}
             <svg width="12" height="12" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true">
               <path d="M12 4l12 12-12 12" />
@@ -840,7 +835,7 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
         <div className="hp-cell-row">
           <label className="hp-cell">
             <span className="cap">SĐT nhà thầu {ai('contractor_phone')}</span>
-            {/* tab Thẩm định: máy chủ gửi SĐT đã che, không sửa được */}
+            {/* thẩm định viên: máy chủ gửi SĐT đã che, không sửa được */}
             <input value={f.contractor_phone} onChange={set('contractor_phone')} readOnly={!editable || hidden || isMasked(init.contractor_phone)} inputMode="tel" placeholder="—" />
             {diff('contractor_phone')}
           </label>
@@ -958,7 +953,8 @@ function AmountForm({ id, act, busy, amount }) {
 }
 
 /** Slide (Mai) "Cần có nút quay lại": về trang vừa mở (giữ bộ lọc, vị trí); mở thẳng bằng link thì về danh sách. */
-function HouseBack({ list }) {
+function HouseBack({ admin }) {
+  const list = admin ? '/queue' : '/houses'
   const navigate = useNavigate()
   const { key } = useLocation()
   return (
