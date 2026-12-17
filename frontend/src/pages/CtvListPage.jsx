@@ -237,7 +237,7 @@ export default function CtvListPage() {
   const selects = [
     // tỉnh theo chữ cái tiếng Việt (Đ sau D), "Chưa rõ khu vực" (value "-") luôn cuối
     { key: 'region', label: 'Khu vực', options: opts([...(facets.regions || [])].sort((a, b) => (a.value === '-') - (b.value === '-') || VI.compare(a.label, b.label)), 'Mọi khu vực') },
-    { key: 'kind', label: 'Chức năng', options: opts(facets.kinds, 'Mọi chức năng') },
+    { key: 'kind', label: 'Chức năng', options: opts(facets.kinds) },
     { key: 'bank', label: 'Tài khoản NH', options: BANK_OPTS },
     // Tích cực: từ 10 công trình trong 30 ngày; Đã đăng ký: còn lại (đăng ký qua Messenger / form tuyển, có SĐT)
     {
