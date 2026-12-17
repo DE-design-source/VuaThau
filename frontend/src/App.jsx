@@ -53,11 +53,12 @@ function Home() {
   return <Navigate to={STAFF_HOME[user?.role] || '/me'} replace />
 }
 
-/** Khách trên điện thoại: sang app (/app/), giao diện khách theo thiết kế "App Chưa đăng nhập". */
-function ToApp() {
+/** Khách trên điện thoại: sang app (/app/), giao diện khách theo thiết kế "App Chưa đăng nhập".
+ * Link chung web và app (17/12/2026): to = trang tương ứng trong app (vd /app/?site=5). */
+function ToApp({ to = '/app/' }) {
   useEffect(() => {
-    window.location.replace('/app/')
-  }, [])
+    window.location.replace(to)
+  }, [to])
   return <PageState err="" />
 }
 
@@ -82,6 +83,18 @@ function PublicMap() {
   return (
     <Suspense fallback={<PageState err="" />}>
       <PublicMapPage />
+    </Suspense>
+  )
+}
+
+/** Chi tiết công trình công khai: trên điện thoại mở đúng công trình trong app. */
+function PublicProject() {
+  const { isAuthenticated } = useAuth()
+  const { id } = useParams()
+  if (!isAuthenticated && phoneGoesToApp() && /^\d+$/.test(id)) return <ToApp to={`/app/?site=${id}`} />
+  return (
+    <Suspense fallback={<PageState err="" />}>
+      <PublicProjectPage />
     </Suspense>
   )
 }
@@ -141,7 +154,7 @@ export default function App() {
         <Route element={<MainLayout />}>
           <Route index element={<Index />} />
           <Route path="ban-do" element={<PublicMap />} />
-          <Route path="ban-do/:id" element={<Suspense fallback={<PageState err="" />}><PublicProjectPage /></Suspense>} />
+          <Route path="ban-do/:id" element={<PublicProject />} />
           <Route path="login" element={<LoginPage />} />
           <Route path="queue" element={g(<QueuePage />, REVIEW)} />
           <Route path="houses/:id" element={g(<HousePage />, HOUSES)} />
