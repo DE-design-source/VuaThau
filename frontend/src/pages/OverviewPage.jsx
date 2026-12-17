@@ -44,7 +44,11 @@ export default function OverviewPage() {
       <PageHead
         title={tab ? 'Thẩm định' : 'Công trình'}
         sub={
-          td
+          tab
+            ? td
+              ? 'Công trình bạn đã chấm điểm'
+              : 'Công trình đã có phiếu chấm của thẩm định viên'
+            : td
             ? `${d.ctv_total ?? 0} cộng tác viên`
             : `${d.ctv_total ?? 0} cộng tác viên · Chờ thanh toán ${money(d.owed?.amount)} · ${d.owed?.ready_ctvs ?? d.ready_ctvs ?? 0} CTV đủ điều kiện trả ngay`
         }
