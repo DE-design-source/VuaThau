@@ -6273,3 +6273,48 @@ html.no-scroll body {
   max-width: 100%;
   min-width: 0;
 }
+
+/* Phóng to ảnh trong khung xem ảnh (components/ui/zoom.jsx) */
+.zoom-stage {
+  touch-action: none;
+  user-select: none;
+}
+
+.zoom-stage.zoomed {
+  cursor: grab;
+}
+
+.zoom-stage.zoomed:active {
+  cursor: grabbing;
+}
+
+.zoom-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.zoom-layer img {
+  -webkit-user-drag: none;
+}
+
+.lightbox-bar .zoom-pct {
+  min-width: 56px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ảnh gốc đè lên ảnh thu nhỏ khi phóng to; đang tải / tải hỏng thì giữ ảnh thu nhỏ */
+.zoom-layer .zoom-hd.img-ph {
+  position: absolute;
+  inset: 12px;
+  visibility: hidden;
+}
+
+/* màn hẹp: chụm 2 ngón để phóng, bỏ nút +/- cho thanh công cụ không đẩy nút Ảnh gốc, Đóng ra ngoài */
+@media (max-width: 600px) {
+  .lightbox-bar .zoom-btn {
+    display: none;
+  }
+}

@@ -1,15 +1,18 @@
 // Mảnh giao diện dùng chung cho web quản lý Nghiệm thu.
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { getBlob } from '@/api/axiosClient'
 import houseApi from '@/api/houseApi'
 import { clearToast, currentToast, subscribeToast, toast } from '@/services/toast'
 import { saveBlob } from '@/utils/download'
 import { aiDiffText, gmapUrl, hsId, vnDate } from '@/utils/format'
+import { boxOf, Z0, ZOOM_MAX, zoomAt } from '@/utils/zoom'
 import useCfg from '@/hooks/useCfg'
+import useAuth from '@/hooks/useAuth'
 import Loader from './Loader'
 import Button from './Button'
 import Icon from './Icon'
+import ZoomStage from './ZoomStage'
 
 export function Toasts() {
   const msgs = useSyncExternalStore(subscribeToast, currentToast)
@@ -253,17 +256,35 @@ export function PhotoGrid({ ps, checks = true, info = true }) {
 /** Xem ảnh lớn: at = vị trí ảnh đang xem (null: đóng), phím ← → Esc.
  *  info: false: chỉ biết id ảnh, không hiện dòng giờ chụp / vị trí. masked: bản đã che SĐT (như sale, CTV thấy). */
 export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = false }) {
+  const p = at !== null ? ps[at] : null
+  // độ phóng gắn với ảnh đang xem: sang ảnh khác là về cỡ vừa khung. hd: đã phóng từ 150%: tải thêm ảnh gốc cho nét
+  // (khung xem dùng ảnh thu nhỏ cạnh dài 1568px). Chỉ admin, người kiểm duyệt: vai trò khác máy chủ trả bản đã che SĐT.
+  const { role } = useAuth()
+  const [zs, setZs] = useState({ id: null, z: Z0, hd: false })
+  const own = zs.id === p?.id
+  const z = own ? zs.z : Z0
+  const hd = own && zs.hd && !masked && (role === 'admin' || role === 'kiemduyet')
+  const pid = p?.id
+  const setZ = useCallback((f) => setZs((cur) => {
+    const base = cur.id === pid ? cur : { z: Z0, hd: false }
+    const next = typeof f === 'function' ? f(base.z) : f
+    return { id: pid, z: next, hd: base.hd || next.s >= 1.5 }
+  }), [pid])
+  const stage = useRef(null)
+  const step = useCallback((k) => setZ((cur) => zoomAt(cur, cur.s * k, { x: 0, y: 0 }, boxOf(stage.current))), [setZ])
   useEffect(() => {
     if (at === null) return
     const key = (e) => {
       if (e.key === 'Escape') setAt(null)
       if (e.key === 'ArrowRight') setAt((k) => Math.min(ps.length - 1, k + 1))
       if (e.key === 'ArrowLeft') setAt((k) => Math.max(0, k - 1))
+      if (e.key === '+' || e.key === '=') step(1.5)
+      if (e.key === '-') step(1 / 1.5)
+      if (e.key === '0') setZ(Z0)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [at, ps.length, setAt])
-  const p = at !== null ? ps[at] : null
+  }, [at, ps.length, setAt, step, setZ])
   const lat = p?.lat
   return (
     <>
@@ -274,6 +295,15 @@ export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = f
               Ảnh {at + 1} / {ps.length}
             </strong>
             <span className="spacer" />
+            <Button variant="ghost" className="zoom-btn" disabled={z.s <= 1} onClick={() => step(1 / 1.5)} aria-label="Thu nhỏ ảnh" title="Thu nhỏ (phím -)">
+              <Icon name="minus" />
+            </Button>
+            <button type="button" className="btn btn-ghost zoom-btn zoom-pct" onClick={() => setZ(Z0)} title="Về vừa khung (phím 0)">
+              {Math.round(z.s * 100)}%
+            </button>
+            <Button variant="ghost" className="zoom-btn" disabled={z.s >= ZOOM_MAX} onClick={() => step(1.5)} aria-label="Phóng to ảnh" title="Phóng to (phím +, lăn chuột, nhấp đúp vào ảnh)">
+              <Icon name="plus" />
+            </Button>
             <Button variant="ghost" disabled={at === 0} onClick={() => setAt(at - 1)}>
               <Icon name="left" />
             </Button>
@@ -287,9 +317,10 @@ export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = f
               <Icon name="x" />
             </Button>
           </div>
-          <div className="lightbox-img" onClick={(e) => e.stopPropagation()}>
+          <ZoomStage z={z} setZ={setZ} stageRef={stage} className="lightbox-img" onClick={(e) => e.stopPropagation()}>
             <AuthImage key={p.id} path={`/photos/${p.id}${masked ? '?masked=1' : ''}`} alt={`Ảnh ${at + 1}`} />
-          </div>
+            {hd && <AuthImage key={`hd-${p.id}`} path={`/photos/${p.id}?original=1`} alt={`Ảnh ${at + 1}, ảnh gốc`} className="zoom-hd" />}
+          </ZoomStage>
           {info && (
           <div className="lightbox-info" onClick={(e) => e.stopPropagation()}>
             <span className="inline"><Icon name="clock" size={15} /> <span className="mono">{p.exif_time || p.ai_time || 'Không đọc được giờ chụp'}</span>
