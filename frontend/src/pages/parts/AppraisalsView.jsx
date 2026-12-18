@@ -17,12 +17,14 @@ export default function AppraisalsView({ id, hideEmpty = false, title = 'Thẩm 
   if (!rows.length && hideEmpty) return null
   const criteria = d.criteria || []
   const max = d.max_stars || 4
-  const maxTotal = d.max_total || criteria.length * max
   // sao trung bình từng tiêu chí (chỉ tính phiếu đã chấm tiêu chí đó)
   const avg = (k) => {
     const v = rows.map((r) => r.scores?.[k] || 0).filter((x) => x > 0)
     return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0
   }
+  // slide (Mai) 18/12: điểm theo thang trung bình 4 (vd 3,2/4) = trung bình sao các tiêu chí đã chấm
+  const avgs = criteria.map((c) => avg(c.key)).filter((x) => x > 0)
+  const mean = avgs.length ? avgs.reduce((s, x) => s + x, 0) / avgs.length : 0
   const notes = rows.filter((r) => (r.note || '').trim())
 
   return (
@@ -34,7 +36,7 @@ export default function AppraisalsView({ id, hideEmpty = false, title = 'Thẩm 
         </div>
         {rows.length > 0 && (
           <span className="td-count">
-            {num(d.total || 0)}/{maxTotal} sao
+            {num(mean)}/{max}
           </span>
         )}
       </div>
@@ -49,7 +51,7 @@ export default function AppraisalsView({ id, hideEmpty = false, title = 'Thẩm 
                   <span className="td-stars td-ro" role="img" aria-label={`${c.label}: ${a ? `${num(a)} sao` : 'chưa chấm'}`}>
                     {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
                       <span key={n} className={n <= Math.round(a) ? 'on' : ''}>
-                        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24">
+                        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24">
                           <path d={STAR} />
                         </svg>
                       </span>

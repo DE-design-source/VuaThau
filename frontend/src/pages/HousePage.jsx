@@ -571,14 +571,12 @@ function RemovePhoto({ id, pid, n, status, act, busy, onClose }) {
 function Mosaic({ ps, videos, masked, onRemove }) {
   const [all, setAll] = useState(false)
   const [at, setAt] = useState(null) // ảnh đang xem lớn
-  const [ratio, setRatio] = useState({}) // khoá ô -> rộng/cao
   const [play, setPlay] = useState(null) // id video đang phát
   const items = [
     ...ps.slice(0, 1).map((p) => ({ key: `p${p.id}`, p, k: 0 })),
     ...videos.map((v, i) => ({ key: `v${v.id}`, v, i })),
     ...ps.slice(1).map((p, i) => ({ key: `p${p.id}`, p, k: i + 1 })),
   ]
-  const measure = (key, w, h) => w && h && setRatio((r) => (r[key] ? r : { ...r, [key]: Math.min(2, Math.max(0.5, w / h)) }))
   const shown = all ? items : items.slice(0, ROW * SHOW_ROWS)
   const rows = []
   for (let i = 0; i < shown.length; i += ROW) rows.push(shown.slice(i, i + ROW))
@@ -588,13 +586,13 @@ function Mosaic({ ps, videos, masked, onRemove }) {
       {rows.map((row, r) => (
         <div key={r} className="hp-mrow">
           {row.map((it) => {
-            const rt = ratio[it.key] || (it.v ? 9 / 16 : 4 / 3)
+            const rt = 3 / 2 // slide (Mai) 18/12: mọi ảnh, video cùng tỉ lệ 3:2
             const bad = it.p?.problems?.length > 0
             return (
               <div key={it.key} className="hp-tile" style={{ flex: `${rt} 1 0`, aspectRatio: rt }}>
                 {it.p ? (
                   <button type="button" onClick={() => setAt(it.k)} aria-label={`Xem ảnh ${it.k + 1}`}>
-                    <AuthImage path={`/photos/${it.p.id}${masked ? '?masked=1' : ''}`} alt={`Ảnh ${it.k + 1}`} onLoad={(e) => measure(it.key, e.target.naturalWidth, e.target.naturalHeight)} />
+                    <AuthImage path={`/photos/${it.p.id}${masked ? '?masked=1' : ''}`} alt={`Ảnh ${it.k + 1}`} />
                   </button>
                 ) : (
                   <video
@@ -603,7 +601,6 @@ function Mosaic({ ps, videos, masked, onRemove }) {
                     playsInline
                     controls={play === it.v.id}
                     autoPlay={play === it.v.id}
-                    onLoadedMetadata={(e) => measure(it.key, e.target.videoWidth, e.target.videoHeight)}
                     onClick={() => play !== it.v.id && setPlay(it.v.id)}
                   />
                 )}

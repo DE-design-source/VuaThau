@@ -2157,7 +2157,7 @@ details summary {
   position: relative;
 }
 .ex-img {
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 3 / 2; /* slide (Mai) 18/12: ảnh tỉ lệ 3:2 */
   border-radius: 12px;
   overflow: hidden;
   background: var(--color-border);
@@ -3492,10 +3492,14 @@ a {
 /* Kết quả thẩm định chỉ xem (admin, sale) */
 .td-ro {
   align-items: center;
-  gap: 2px;
 }
+/* sao chỉ xem cùng cỡ, cùng khoảng cách với sao chấm (slide Mai 18/12) */
 .td-ro > span {
+  width: 30px;
+  height: 32px;
   display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .td-ro > .on svg {
   fill: var(--amber);
@@ -5811,6 +5815,23 @@ html.no-scroll body {
   width: 100%;
   max-width: 900px;
 }
+/* bộ lọc đã lưu nằm ngay cạnh ô tìm: ô tìm giữ bề rộng, không bị bóp; nút Lưu bộ lọc không trôi giữa khoảng trống */
+.ex-bar:has(> .sf) {
+  justify-content: flex-start;
+}
+.ex-bar:has(> .sf) > .ex-search {
+  flex: 1 1 480px;
+}
+.ex-bar > .sf {
+  flex: 0 1 auto;
+  width: auto;
+  justify-content: flex-start;
+}
+@media (max-width: 760px) {
+  .ex-bar > .sf {
+    flex-basis: 100%;
+  }
+}
 .sf-label {
   font-size: 12.5px;
   color: var(--color-muted);
@@ -6316,5 +6337,43 @@ html.no-scroll body {
 @media (max-width: 600px) {
   .lightbox-bar .zoom-btn {
     display: none;
+  }
+}
+
+/* Số liệu trang /map cạnh ô tìm (góp ý 18/12/2026): 1 hàng 6 ô gọn, màn hẹp xuống hàng riêng */
+.ex-bar:has(> .ex-bar-kpis) {
+  justify-content: flex-start;
+}
+.ex-bar:has(> .ex-bar-kpis) > .ex-search {
+  flex: 1 1 340px;
+  max-width: 520px;
+}
+.ex-bar-kpis {
+  flex: 2 1 560px;
+  min-width: 0;
+}
+.ex-bar-kpis .ex-kpis {
+  margin: 0;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.ex-bar-kpis .ex-kpis .kpi {
+  padding: 6px 10px 7px;
+  gap: 0;
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+.ex-bar-kpis .ex-kpis .kpi strong {
+  font-size: 17px;
+  line-height: 1.2;
+}
+.ex-bar-kpis .ex-kpis .kpi small {
+  font-size: 11px;
+}
+@media (max-width: 760px) {
+  .ex-bar-kpis {
+    flex-basis: 100%;
+  }
+  .ex-bar-kpis .ex-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

@@ -28,7 +28,8 @@ function Form({ id, d, reload }) {
   const max = d.max_stars || 4
   const criteria = d.criteria || []
   const done = criteria.filter((c) => scores[c.key] > 0).length
-  const total = criteria.reduce((s, c) => s + (scores[c.key] || 0), 0)
+  // slide (Mai) 18/12: điểm theo thang trung bình 4 (vd 3,2/4) = trung bình sao các tiêu chí đã chấm
+  const mean = done ? criteria.reduce((s, c) => s + (scores[c.key] || 0), 0) / done : 0
   // bấm lại đúng số sao đang chọn: bỏ chấm tiêu chí đó
   const rate = (k, n) => setScores({ ...scores, [k]: scores[k] === n ? 0 : n })
 
@@ -75,9 +76,9 @@ function Form({ id, d, reload }) {
         />
         <div className="td-total">
           <span>
-            Tổng điểm:{' '}
+            Điểm trung bình:{' '}
             <strong>
-              {total}/{criteria.length * max}
+              {(Math.round(mean * 10) / 10).toString().replace('.', ',')}/{max}
             </strong>
           </span>
           <Button
