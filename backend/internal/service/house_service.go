@@ -1872,13 +1872,15 @@ func (s *houseService) EditInfo(ctx context.Context, by *model.User, id int64, f
 	return "Đã sửa: " + strings.Join(changed, ", ") + "." + more, nil
 }
 
+// SetAmount: admin / kiểm duyệt sửa tay tiền hồ sơ chờ duyệt hoặc đã duyệt, chưa thanh toán (chờ duyệt: góp ý 18/12/2026,
+// vd hồ sơ thiếu ảnh đạt đang 0đ). Duyệt không tính lại tiền; AI đọc lại, thêm / xoá ảnh giữ tiền sửa tay (handPriced).
 func (s *houseService) SetAmount(ctx context.Context, by *model.User, id int64, amount int64, reason string) (string, error) {
 	h, err := s.load(ctx, by, id)
 	if err != nil {
 		return "", err
 	}
-	if h.Status != model.StatusApproved {
-		return "", fail(ErrForbidden, "Chỉ sửa được số tiền của hồ sơ đã duyệt, chưa thanh toán.")
+	if h.Status != model.StatusPending && h.Status != model.StatusApproved {
+		return "", fail(ErrForbidden, "Chỉ sửa được số tiền của hồ sơ đang chờ duyệt hoặc đã duyệt, chưa thanh toán.")
 	}
 	reason = truncate(reason, 300)
 	if amount < 0 || amount > 10_000_000 || reason == "" {

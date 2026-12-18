@@ -261,7 +261,7 @@ function House({ id, d, reload, order }) {
             </div>
           </div>
 
-          {admin && h.status === 'da_duyet' && <AmountForm key={h.amount} id={id} act={act} busy={busy} amount={h.amount} />}
+          {admin && ['cho_duyet', 'da_duyet'].includes(h.status) && <AmountForm key={h.amount} id={id} act={act} busy={busy} amount={h.amount} />}
 
           {d.logs?.length > 0 && (
             <div className="hp-logs">
@@ -949,7 +949,7 @@ function AmountForm({ id, act, busy, amount }) {
       }}
     >
       <h3 className="hp-h3">Sửa số tiền hồ sơ</h3>
-      <p className="muted">Chỉ hồ sơ đã duyệt, chưa thanh toán. Bắt buộc ghi lý do.</p>
+      <p className="muted">Hồ sơ chờ duyệt hoặc đã duyệt, chưa thanh toán. Bắt buộc ghi lý do.</p>
       <div className="grid-2 tight">
         <input className="input" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value)} aria-label="Số tiền" />
         <input className="input" placeholder="Lý do" value={reason} onChange={(e) => setReason(e.target.value)} />
