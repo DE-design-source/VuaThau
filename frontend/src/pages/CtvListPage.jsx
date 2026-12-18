@@ -33,7 +33,7 @@ function AddCtv({ reload, onClose }) {
   const phoneOk = /^(0|\+84)\d{9,10}$/.test(f.phone.replace(/[\s.-]/g, ''))
 
   if (done) {
-    const text = `Tài khoản app Vua Thầu Map của ${done.name}:\n- Tải app (Android): ${APP_URL}\n- Đăng nhập: SĐT ${done.phone}\n- Mật khẩu: ${done.password}\nĐăng nhập xong vào Tài khoản để thêm / kiểm tra tài khoản ngân hàng nhận tiền.`
+    const text = `Tài khoản app Vua Thầu Map của ${done.name}:\n- Tải app (Android): ${APP_URL}\n- Đăng nhập: SĐT ${done.phone} (không cần mật khẩu)\nĐăng nhập xong vào Tài khoản để thêm / kiểm tra tài khoản ngân hàng nhận tiền.`
     return (
       <div className="card stack">
         <h2>Đã tạo tài khoản CTV {done.name}</h2>
@@ -86,7 +86,7 @@ function AddCtv({ reload, onClose }) {
           <Icon name="x" />
         </Button>
       </div>
-      <p className="muted">CTV đăng nhập app bằng số điện thoại và mật khẩu này. Ngân hàng có thể để trống, CTV tự thêm trong app.</p>
+      <p className="muted">CTV mở app, nhập SĐT này là vào, không cần mật khẩu. Ngân hàng có thể để trống, CTV tự thêm trong app.</p>
       <div className="grid-2 tight">
         <label className="field">
           <span>Họ tên</span>

@@ -357,9 +357,9 @@ func (r *paymentRepository) Payouts(ctx context.Context, ctvID int64) ([]model.P
 	rows, err := r.db.Query(ctx, `
 		SELECT b.id, b.created_at, b.ref, COUNT(h.id),
 			COALESCE(SUM(h.amount), 0) + COALESCE((SELECT SUM(a.amount) FROM adjustments a WHERE a.batch_id = b.id AND a.ctv_id = $1), 0)
-		FROM batches b JOIN houses h ON h.batch_id = b.id
-		WHERE h.ctv_id = $1 AND b.status = 'da_chi'
-		GROUP BY b.id ORDER BY b.id DESC`, ctvID)
+		FROM batches b LEFT JOIN houses h ON h.batch_id = b.id AND h.ctv_id = $1
+		WHERE b.status = 'da_chi' AND (b.ctv_id = $1 OR h.id IS NOT NULL)
+		GROUP BY b.id ORDER BY b.id DESC`, ctvID) // phiếu chỉ có thưởng / trừ (không hồ sơ): lọc theo chủ phiếu
 	if err != nil {
 		return nil, err
 	}

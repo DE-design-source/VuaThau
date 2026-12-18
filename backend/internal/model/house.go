@@ -299,7 +299,7 @@ type Log struct {
 	BatchID  *int64 `json:"batch_id"`
 	UserID   *int64 `json:"-"`
 	UserName string `json:"user_name"`
-	// UserRole: vai trò người làm, chỉ có ở Nhật ký thao tác (admin)
+	// UserRole: vai trò người làm (Nhật ký thao tác, lịch sử hồ sơ / phiếu chi): web chỉ che tên CTV, nhà thầu khi bật ẩn thông tin
 	UserRole string    `json:"user_role,omitempty"`
 	Action   string    `json:"action"`
 	Note     string    `json:"note"`

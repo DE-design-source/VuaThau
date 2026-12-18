@@ -79,7 +79,8 @@ export default function ActivityPage() {
   const all = d?.rows || []
   const acts = [...new Set(all.map((r) => r.action).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'))
   const actOpts = [{ value: '', label: 'Tất cả' }, ...acts.map((a) => ({ value: a, label: a }))]
-  const rows = act ? all.filter((r) => r.action === act) : all
+  const cur = acts.includes(act) ? act : '' // ngày mới không có thao tác đang chọn: coi như Tất cả (không kẹt bộ lọc)
+  const rows = cur ? all.filter((r) => r.action === cur) : all
   const sum = byPerson(rows)
   // bấm thẻ 1 người: lọc theo người đó (tìm mã nhân viên theo tên + vai trò)
   const staffId = (p) => String((staff || []).find((u) => u.name === p.name && (u.role === p.role || (p.role === 'ctv' && u.appraiser)))?.id || '')
@@ -89,7 +90,7 @@ export default function ActivityPage() {
       <PageHead title="Nhật ký thao tác" sub="Thao tác của nhân viên trong ngày: duyệt, trả lại, sửa giá, lập phiếu chi... Mới nhất ở trên." />
       <div className="card act-flt">
         <Select label="Nhân viên" value={who} options={people} onChange={setWho} />
-        <Select label="Thao tác" value={acts.includes(act) ? act : ''} options={actOpts} onChange={setAct} />
+        <Select label="Thao tác" value={cur} options={actOpts} onChange={setAct} />
         <label className="field">
           <span>Ngày</span>
           <input className="input" type="date" value={day} max={today()} onChange={(e) => setDay(e.target.value || today())} />

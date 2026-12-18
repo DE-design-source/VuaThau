@@ -47,11 +47,12 @@ function code(s) {
 
 const ntAlias = (s) => (s && String(s).trim() ? `Nhà thầu NT-${code(s)}` : s)
 const ctvAlias = (id) => (id ? `CTV #${id}` : 'CTV (đã ẩn)')
+const STAFF_ROLES = new Set(['admin', 'kiemduyet', 'ketoan', 'sale'])
 const hidePhone = (s) => (s ? PHONE : s)
 const hideText = (s) => (s ? '(đã ẩn)' : s)
 
 /** Che chuỗi SĐT lẫn trong chữ (ghi chú, mô tả...): 9-11 chữ số, có thể cách bằng dấu chấm / cách / gạch */
-const phoneInText = /(?:\+?84|0)(?:[\s.-]?\d){8,10}/g
+const phoneInText = /(?:\+?84|0)(?:[\s.-]?\d){8,10}?(?!\d)/g // ngắn nhất: không nuốt số đứng sau ("0900000010 2 HS")
 const hideInText = (s) => (typeof s === 'string' ? s.replace(phoneInText, PHONE) : s)
 
 // Khoá luôn che, ở bất kỳ đâu trong dữ liệu
@@ -74,6 +75,7 @@ const ALWAYS = {
   contractor_url: () => '',
   alt_phones: (v) => (Array.isArray(v) ? v.map(() => PHONE) : v),
   note: hideInText,
+  memo: hideInText, // nội dung chuyển khoản có SĐT CTV
 }
 
 /** Đối tượng là 1 người (CTV / nhà thầu): che tên, tên đăng nhập (SĐT), SĐT, email, ngân hàng. */
@@ -116,7 +118,8 @@ function walk(v, parentKey, url) {
   }
   if ('ctv_name' in v) v.ctv_name = ctvAlias(v.ctv_id)
   if ('ctv_label' in v) v.ctv_label = ctvAlias(v.ctv_id)
-  if ('user_name' in v) v.user_name = ctvAlias(v.user_id)
+  // người làm trong lịch sử / nhật ký: chỉ che CTV, nhà thầu; nhân viên và "Hệ thống" giữ tên (máy chủ gửi user_role)
+  if ('user_name' in v && v.user_name !== 'Hệ thống' && !STAFF_ROLES.has(v.user_role)) v.user_name = ctvAlias(v.user_id)
   const kind = personKind(v, parentKey, url)
   if (kind) maskPerson(v, kind)
   for (const k of Object.keys(v)) {

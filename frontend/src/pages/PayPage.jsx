@@ -98,7 +98,7 @@ export default function PayPage() {
           {!payable && <p className="muted">Chưa trả được: cần có hồ sơ hoặc thưởng/trừ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
         </div>
         {/* thêm / xoá thưởng, trừ: người kiểm duyệt (kế toán chỉ xem, phân quyền v0.5) */}
-        <AdjustBox ctvId={ctv.id} adjs={adjs} act={act} busy={busy} editable={role === 'kiemduyet'} />
+        <AdjustBox ctvId={ctv.id} adjs={adjs} act={act} busy={busy} editable={role === 'admin' || role === 'kiemduyet'} />
       </div>
 
       <div className="card stack">

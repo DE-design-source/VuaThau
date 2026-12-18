@@ -78,7 +78,7 @@ func (r *logRepository) Add(ctx context.Context, userID int64, action string, ho
 
 func (r *logRepository) list(ctx context.Context, where string, args ...any) ([]model.Log, error) {
 	rows, err := r.db.Query(ctx, `SELECT l.id, l.house_id, l.batch_id, l.user_id,
-		CASE WHEN l.user_id IS NULL THEN 'Hệ thống' ELSE COALESCE(u.name, '') END, l.action, l.note, l.at
+		CASE WHEN l.user_id IS NULL THEN 'Hệ thống' ELSE COALESCE(u.name, '') END, COALESCE(u.role, ''), l.action, l.note, l.at
 		FROM house_logs l LEFT JOIN users u ON u.id = l.user_id WHERE `+where+` ORDER BY l.at, l.id`, args...)
 	if err != nil {
 		return nil, err
@@ -87,7 +87,7 @@ func (r *logRepository) list(ctx context.Context, where string, args ...any) ([]
 	out := []model.Log{}
 	for rows.Next() {
 		var l model.Log
-		if err := rows.Scan(&l.ID, &l.HouseID, &l.BatchID, &l.UserID, &l.UserName, &l.Action, &l.Note, &l.At); err != nil {
+		if err := rows.Scan(&l.ID, &l.HouseID, &l.BatchID, &l.UserID, &l.UserName, &l.UserRole, &l.Action, &l.Note, &l.At); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

@@ -485,7 +485,8 @@ func (r *userRepository) InboxInfo(ctx context.Context, id int64) ([]byte, *time
 }
 
 func (r *userRepository) SetLogin(ctx context.Context, id int64, login string) error {
-	err := r.exec(ctx, `UPDATE users SET username = $2 WHERE id = $1 AND role = 'ctv'`, id, login)
+	// đổi SĐT (gán nhầm số người khác): phiên đang mở bằng số cũ hết hiệu lực
+	err := r.exec(ctx, `UPDATE users SET username = $2, token_version = token_version + 1 WHERE id = $1 AND role = 'ctv'`, id, login)
 	if pgErrCode(err) == pgUniqueViolation {
 		return ErrDuplicate
 	}

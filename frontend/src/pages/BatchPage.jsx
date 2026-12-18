@@ -1,6 +1,6 @@
 // 1 phiếu chi (/batches/:id): số tiền, tài khoản nhận, mã giao dịch, biên lai, hồ sơ + thưởng/trừ, lịch sử.
 // Kế toán: sửa mã giao dịch, tải ảnh biên lai (CTV thấy trên app), huỷ phiếu ghi nhầm.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
@@ -25,7 +25,7 @@ function Batch({ id, d, reload }) {
   const kt = ['admin', 'ketoan', 'kiemduyet'].includes(role) && b.status === 'da_chi'
   const [ref, setRef] = useState(b.ref || '')
   const [why, setWhy] = useState('')
-  const [file, setFile] = useState(null)
+  const pick = useRef(null) // ô chọn ảnh ẩn: không hiện nút mặc định của trình duyệt (Choose File)
 
   return (
     <section className="stack">
@@ -81,18 +81,22 @@ function Batch({ id, d, reload }) {
             <p className="muted">Chưa có ảnh biên lai.</p>
           )}
           {kt && (
-            <form
-              className="row-wrap"
-              onSubmit={(e) => {
-                e.preventDefault()
-                act('up', () => accountingApi.uploadReceipt(id, file)).then((j) => j && setFile(null))
-              }}
-            >
-              <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-              <Button type="submit" variant="secondary" disabled={!file} loading={busy === 'up'}>
+            <div className="row-wrap">
+              <input
+                ref={pick}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (file) act('up', () => accountingApi.uploadReceipt(id, file))
+                }}
+              />
+              <Button variant="secondary" loading={busy === 'up'} onClick={() => pick.current?.click()}>
                 {b.has_receipt ? 'Thay ảnh biên lai' : 'Tải ảnh biên lai'}
               </Button>
-            </form>
+            </div>
           )}
         </div>
       </div>
