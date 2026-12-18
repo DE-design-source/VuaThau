@@ -22,7 +22,7 @@ function Batch({ id, d, reload }) {
   const [act, busy] = useAct(reload)
   const b = d.batch
   // sửa mã giao dịch, huỷ phiếu, đính kèm biên lai: kế toán + người kiểm duyệt
-  const kt = (role === 'ketoan' || role === 'kiemduyet') && b.status === 'da_chi'
+  const kt = ['admin', 'ketoan', 'kiemduyet'].includes(role) && b.status === 'da_chi'
   const [ref, setRef] = useState(b.ref || '')
   const [why, setWhy] = useState('')
   const [file, setFile] = useState(null)

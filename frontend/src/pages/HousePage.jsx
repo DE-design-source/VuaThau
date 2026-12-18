@@ -312,7 +312,7 @@ function House({ id, d, reload, order }) {
               </div>
             )}
             {!admin && <StatusBadge status={h.status} />}
-            {(role === 'ketoan' || role === 'kiemduyet') && h.status === 'da_duyet' && (
+            {['admin', 'ketoan', 'kiemduyet'].includes(role) && h.status === 'da_duyet' && (
               <Link
                 className="btn btn-primary"
                 to={`/payouts/${h.ctv_id}`}

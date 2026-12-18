@@ -255,18 +255,18 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/reports/export", role(p.ReportExport, admin, ketoan))
 
 	// Kế toán
-	// Lập phiếu chi: kế toán, người kiểm duyệt (không cần kế toán / admin xác nhận, quyết định 14/12). Tải Excel: kế toán
-	mux.Handle("GET /api/v1/accounting", role(p.Accounting, ketoan, kd))
+	// Lập phiếu chi: admin, kế toán, người kiểm duyệt (không cần người khác xác nhận, quyết định 14/12; admin thêm 18/12). Tải Excel: kế toán
+	mux.Handle("GET /api/v1/accounting", role(p.Accounting, admin, ketoan, kd))
 	mux.Handle("GET /api/v1/accounting/export", role(p.Export, ketoan))
 	// Đối chiếu Messenger: người kiểm duyệt xem để khớp tiền đã trả
 	mux.Handle("GET /api/v1/accounting/messenger", role(h.MessengerPaid, admin, ketoan, kd))
 	mux.Handle("GET /api/v1/accounting/messenger/image", role(h.MessengerPaidImage, admin, ketoan, kd))
-	mux.Handle("POST /api/v1/accounting/pay", role(p.PayMany, ketoan, kd))
-	mux.Handle("GET /api/v1/payouts/{ctv_id}", role(p.Payout, ketoan, kd))
-	mux.Handle("POST /api/v1/payouts/{ctv_id}", role(p.Pay, ketoan, kd))
-	mux.Handle("PUT /api/v1/batches/{id}", role(p.SetRef, ketoan, kd))
-	mux.Handle("POST /api/v1/batches/{id}/cancel", role(p.Cancel, ketoan, kd))
-	mux.Handle("POST /api/v1/batches/{id}/receipt", role(p.UploadReceipt, ketoan, kd))
+	mux.Handle("POST /api/v1/accounting/pay", role(p.PayMany, admin, ketoan, kd))
+	mux.Handle("GET /api/v1/payouts/{ctv_id}", role(p.Payout, admin, ketoan, kd))
+	mux.Handle("POST /api/v1/payouts/{ctv_id}", role(p.Pay, admin, ketoan, kd))
+	mux.Handle("PUT /api/v1/batches/{id}", role(p.SetRef, admin, ketoan, kd))
+	mux.Handle("POST /api/v1/batches/{id}/cancel", role(p.Cancel, admin, ketoan, kd))
+	mux.Handle("POST /api/v1/batches/{id}/receipt", role(p.UploadReceipt, admin, ketoan, kd))
 
 	// API lạ: envelope JSON. Còn lại: web React (nếu STATIC_DIR) hoặc 404.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

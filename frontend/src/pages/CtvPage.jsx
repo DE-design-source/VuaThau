@@ -40,7 +40,7 @@ export default function CtvPage() {
             Lọc hồ sơ của CTV này
           </Link>
         )}
-        {(role === 'ketoan' || role === 'kiemduyet') && (
+        {['admin', 'ketoan', 'kiemduyet'].includes(role) && (
           <Link className="btn btn-primary" to={`/payouts/${ctv.id}`}>
             Thanh toán
           </Link>
@@ -121,7 +121,7 @@ export default function CtvPage() {
           <div className="card stack">
             <h2>Hồ sơ ({d.found ?? d.rows?.length ?? 0})</h2>
             <LoadErr err={err} busy={loading} retry={reload} />
-            <HouseTable rows={d.rows || []} showCtv={false} pay={role === 'ketoan' || role === 'kiemduyet'} />
+            <HouseTable rows={d.rows || []} showCtv={false} pay={['admin', 'ketoan', 'kiemduyet'].includes(role)} />
             <Pager
               page={d.page || page}
               pages={d.pages || 1}

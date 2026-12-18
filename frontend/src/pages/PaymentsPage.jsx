@@ -1,12 +1,12 @@
 // Phiếu chi đã lập (/batches): mỗi lần trả cho 1 CTV, kể cả phiếu đã huỷ.
-// Phiếu chi do kế toán lập ở trang Thanh toán (/accounting, /payouts/:ctvId); trang này chỉ đường sang đó
-// và báo số hồ sơ / tiền đang chờ thanh toán (owed) để không chỉ thấy "chưa có phiếu".
+// Phiếu chi do admin, kế toán, người kiểm duyệt lập ở trang Thanh toán (/accounting, /payouts/:ctvId); trang này chỉ đường sang đó
+// và báo số hồ sơ / tiền đang chờ thanh toán (owed). Chưa có phiếu nào: hiện luôn các CTV đủ điều kiện trả ngay (slide Mai mục 65).
 import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import useAuth from '@/hooks/useAuth'
 import accountingApi from '@/api/accountingApi'
-import { BarChart, DateRange, Empty, Filters, Kpi, PageHead, PageState, Pill, Select } from '@/components/ui'
+import { BarChart, DateRange, Empty, Filters, Kpi, LoadErr, PageHead, PageState, Pill, Select } from '@/components/ui'
 import { money, vnTime } from '@/utils/format'
 import { fold } from '@/utils/mapLayers'
 
@@ -60,6 +60,53 @@ function Overview({ s, err, retry }) {
   )
 }
 
+/** CTV đủ điều kiện trả ngay (GET /accounting), mỗi dòng mở trang lập phiếu cho CTV đó. */
+function ReadyList() {
+  const { data: a, err, busy, reload } = usePage(() => accountingApi.overview())
+  if (!a) return <LoadErr err={err} busy={busy} retry={reload} />
+  const ready = a.ready || []
+  if (!ready.length) return null
+  const SHOW = 10
+  return (
+    <div className="stack">
+      <h2>
+        Đủ điều kiện trả ngay: {ready.length} CTV · {money(a.total)}
+      </h2>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>CTV</th>
+              <th className="num">Số tiền</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ready.slice(0, SHOW).map((r) => (
+              <tr key={r.ctv_id}>
+                <td>
+                  <Link to={`/payouts/${r.ctv_id}`}>
+                    <strong className="ctv-name">{r.name}</strong>
+                  </Link>
+                  <small className="muted d-block">
+                    {r.house_count} hồ sơ · {r.phone || 'Chưa có SĐT'}
+                  </small>
+                </td>
+                <td className="num">
+                  <strong className="d-block">{money(r.total)}</strong>
+                  <Link className="btn btn-secondary" style={{ marginTop: 6 }} to={`/payouts/${r.ctv_id}`}>
+                    Lập phiếu
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {ready.length > SHOW && <Link to="/accounting">Xem đủ {ready.length} CTV ở trang Thanh toán</Link>}
+    </div>
+  )
+}
+
 export default function PaymentsPage() {
   const { data: d, err, reload } = usePage(() => accountingApi.batches())
   const { role } = useAuth()
@@ -82,7 +129,7 @@ export default function PaymentsPage() {
   })
   const active = [cur.q, cur.status, cur.from || cur.to].filter(Boolean).length
   const owed = d.owed || {}
-  const canPay = role === 'ketoan' || role === 'kiemduyet' // máy chủ chỉ cho kế toán, người kiểm duyệt lập phiếu chi
+  const canPay = ['admin', 'ketoan', 'kiemduyet'].includes(role) // máy chủ: admin, kế toán, người kiểm duyệt lập phiếu chi
   const waitingLink = '/houses?status=da_duyet'
   const owedText = owed.houses
     ? `Chờ thanh toán ${money(owed.amount)}: ${owed.houses} hồ sơ đã duyệt của ${owed.ctvs} CTV, đã cộng thưởng/trừ. Đủ điều kiện trả ngay: ${owed.ready_ctvs || 0} CTV, ${money(owed.ready_amount)}.`
@@ -174,7 +221,7 @@ export default function PaymentsPage() {
               text={
                 (owedText || 'Chưa có hồ sơ nào chờ thanh toán.') +
                 (canPay
-                  ? ' Bấm Tạo phiếu chi để chọn CTV đủ điều kiện, chuyển khoản rồi xác nhận: mỗi CTV có 1 phiếu chi.'
+                  ? ' Chuyển khoản cho CTV rồi bấm Lập phiếu (hoặc Tạo phiếu chi để trả nhiều CTV một lần): mỗi CTV có 1 phiếu chi.'
                   : ' Phiếu chi do kế toán lập ở trang Thanh toán sau khi chuyển khoản cho CTV.')
               }
             />
@@ -190,6 +237,7 @@ export default function PaymentsPage() {
                 </Link>
               </div>
             )}
+            {canPay && owed.ready_ctvs > 0 && <ReadyList />}
           </div>
         )}
       </div>

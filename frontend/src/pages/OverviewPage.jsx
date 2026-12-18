@@ -115,7 +115,7 @@ export default function OverviewPage() {
       <div className="card">
         <LoadErr err={err} busy={busy} retry={reload} />
         <p className="muted">{d.found} hồ sơ</p>
-        <HouseTable rows={d.rows || []} pay={role === 'ketoan' || role === 'kiemduyet'} noMoney={td} />
+        <HouseTable rows={d.rows || []} pay={['admin', 'ketoan', 'kiemduyet'].includes(role)} noMoney={td} />
         <Pager page={d.page} pages={d.pages} onGo={(p) => go({ page: p })} />
       </div>
     </section>

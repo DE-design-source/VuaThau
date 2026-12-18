@@ -6,7 +6,7 @@ import { hsId } from '@/utils/format'
 // Phân quyền v0.5: thêm Người kiểm duyệt (kiemduyet); kế toán bỏ Bản đồ, Xem quy hoạch, Nhà thầu.
 const navLinks = [
   { to: '/queue', label: 'Duyệt công trình', icon: 'queue', roles: ['admin', 'kiemduyet'], badge: true, group: 'Vận hành' },
-  { to: '/accounting', label: 'Thanh toán', icon: 'wallet', roles: ['ketoan', 'kiemduyet'], badge: ['ketoan'], group: 'Vận hành' },
+  { to: '/accounting', label: 'Thanh toán', icon: 'wallet', roles: ['admin', 'ketoan', 'kiemduyet'], badge: ['ketoan'], group: 'Vận hành' },
   { to: '/houses', label: 'Công trình', icon: 'houses', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Vận hành' },
   // Góp ý 17/12/2026: menu Thẩm định chỉ hiện công trình đã chấm phiếu (admin: của mọi thẩm định viên); chấm ở trang Công trình
   { to: '/tham-dinh', label: 'Thẩm định', icon: 'check', roles: ['admin'], group: 'Vận hành' },

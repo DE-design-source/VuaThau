@@ -84,6 +84,10 @@ func TestPhanQuyenRoutes(t *testing.T) {
 		// admin xem điểm thẩm định, nhật ký thao tác
 		{"admin", admin, fmt.Sprintf("/api/v1/houses/%d/appraisals", hid), http.StatusOK},
 		{"admin", admin, "/api/v1/admin/activity", http.StatusOK},
+		// 18/12/2026: admin xem và lập phiếu chi như kế toán; tải file chuyển khoản chỉ kế toán
+		{"admin", admin, "/api/v1/accounting", http.StatusOK},
+		{"admin", admin, fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID), http.StatusOK},
+		{"admin", admin, "/api/v1/accounting/export", http.StatusForbidden},
 	}
 	for _, c := range cases {
 		if r := e.do(t, http.MethodGet, c.path, c.who.AccessToken, nil); r.Status != c.want {

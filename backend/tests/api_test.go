@@ -598,7 +598,7 @@ func TestRoles(t *testing.T) {
 		{ctv, "/api/v1/accounting", http.StatusForbidden},
 		{ctv, "/api/v1/houses", http.StatusForbidden},
 		{admin, "/api/v1/admin/queue", http.StatusOK},
-		{admin, "/api/v1/accounting", http.StatusForbidden},
+		{admin, "/api/v1/accounting", http.StatusOK}, // 18/12/2026: admin cũng lập phiếu chi
 		{admin, "/api/v1/ctv/home", http.StatusForbidden},
 		{kt, "/api/v1/accounting", http.StatusOK},
 		{kt, "/api/v1/admin/queue", http.StatusForbidden},
@@ -805,7 +805,7 @@ func TestNghiemThuFlow(t *testing.T) {
 	if len(acc.Ready) != 0 || len(acc.Waiting) != 1 {
 		t.Fatalf("accounting before: %s", r.Raw)
 	}
-	// Trả ngoại lệ khi chưa đủ hồ sơ: chỉ kế toán, phải có lý do, lý do vào lịch sử phiếu chi; huỷ thì về chờ thanh toán
+	// Trả ngoại lệ khi chưa đủ hồ sơ: người lập phiếu (kế toán, kiểm duyệt, admin từ 18/12), phải có lý do, lý do vào lịch sử phiếu chi; huỷ thì về chờ thanh toán
 	payURL := fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID)
 	early := func(ex bool, reason string) map[string]any {
 		return map[string]any{"house_ids": []int64{hid}, "adjustment_ids": []int64{}, "exception": ex, "reason": reason}
@@ -813,7 +813,7 @@ func TestNghiemThuFlow(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodPost, payURL, kt.AccessToken, early(false, "")), http.StatusBadRequest)
 	expectStatus(t, e.do(t, http.MethodPost, payURL, kt.AccessToken, early(false, "quên bật ngoại lệ")), http.StatusBadRequest)
 	expectStatus(t, e.do(t, http.MethodPost, payURL, kt.AccessToken, early(true, "   ")), http.StatusBadRequest)
-	expectStatus(t, e.do(t, http.MethodPost, payURL, admin.AccessToken, early(true, "CTV nghỉ")), http.StatusForbidden)
+	expectStatus(t, e.do(t, http.MethodPost, payURL, admin.AccessToken, early(true, "")), http.StatusBadRequest)
 	// không có hồ sơ nào thì ngoại lệ cũng không trả được
 	expectStatus(t, e.do(t, http.MethodPost, fmt.Sprintf("/api/v1/payouts/%d", other.User.ID), kt.AccessToken,
 		map[string]any{"house_ids": []int64{}, "adjustment_ids": []int64{}, "exception": true, "reason": "x"}), http.StatusBadRequest)

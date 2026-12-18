@@ -104,7 +104,7 @@ const ADMIN = ['admin']
 // Duyệt công trình, Bản đồ đầy đủ, Cấu hình
 const REVIEW = ['admin', 'kiemduyet']
 // Lập phiếu chi / thanh toán CTV
-const PAY = ['ketoan', 'kiemduyet']
+const PAY = ['admin', 'ketoan', 'kiemduyet']
 // Phiếu chi, Đối chiếu Messenger
 const MONEY = ['admin', 'ketoan', 'kiemduyet']
 // Công trình: thẩm định viên xem để chấm điểm (không duyệt, không sửa); kế toán không thấy thông tin nhà thầu
