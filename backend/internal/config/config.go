@@ -33,6 +33,10 @@ type Config struct {
 	// Đăng nhập / đăng ký: mỗi IP được AuthRateLimitBurst lần liền, sau đó AuthRateLimitPerMin lần / phút. 0: tắt (test)
 	AuthRateLimitBurst  int
 	AuthRateLimitPerMin float64
+	// App báo mở / rời app (POST /public/app-usage, công khai): mỗi IP được AppUsageRateLimitBurst lần liền, sau đó
+	// AppUsageRateLimitPerMin lần / phút (APP_USAGE_RATE_LIMIT_BURST mặc định 10, APP_USAGE_RATE_LIMIT_PER_MIN mặc định 30). 0: tắt (test)
+	AppUsageRateLimitBurst  int
+	AppUsageRateLimitPerMin float64
 
 	// ---- Nghiệm thu ----
 
@@ -72,6 +76,15 @@ type Config struct {
 	LarkNTReportHook string
 	// LarkDownloadHook: bot nhóm Lark nhận lời báo mỗi lượt tải app (địa chỉ bí mật). Trống: không báo.
 	LarkDownloadHook string
+	// LarkUsageHook: bot nhóm Lark nhận báo cáo dùng app hằng ngày và thẻ "Máy bỏ app" (LARK_APP_USAGE_WEBHOOK;
+	// trống: dùng LARK_APP_DOWNLOAD_WEBHOOK; cả hai trống: không báo).
+	LarkUsageHook string
+	// FCMCredentials: đường dẫn file JSON khoá service account Firebase (ping máy để biết đã gỡ app). Trống: tắt Firebase.
+	FCMCredentials string
+	// AppGoneDays: máy không mở app quá số ngày này thì coi là đã bỏ app (APP_GONE_DAYS, mặc định 14).
+	AppGoneDays int
+	// AppReportHour: giờ VN gửi báo cáo dùng app hằng ngày (APP_REPORT_HOUR, mặc định 8).
+	AppReportHour int
 
 	// Đăng nhập / đăng ký bằng Google trong app: OAuth client loại Web (id đầu tiên gửi cho app).
 	GoogleClientIDs []string
@@ -143,6 +156,9 @@ func Load() (*Config, error) {
 		LarkNTTable:        getEnv("LARK_NT_TABLE", "tblTwViWQQB2gLcG"),
 		LarkNTForm:         getEnv("LARK_NT_FORM", "https://decox-design-center.sg.larksuite.com/share/base/form/shrlg2APTfAQsFZuDwtuG9vNjmf"),
 		LarkDownloadHook:   getEnv("LARK_APP_DOWNLOAD_WEBHOOK", ""),
+		FCMCredentials:     strings.TrimSpace(getEnv("FCM_CREDENTIALS", "")),
+		AppGoneDays:        intEnv("APP_GONE_DAYS", 14, 1, 365),
+		AppReportHour:      intEnv("APP_REPORT_HOUR", 8, 0, 23),
 		LarkNTExportBase:   getEnv("LARK_NT_EXPORT_BASE", "RnwEb8JVxa1pbDs8JT0lz8JAgce"),
 		LarkNTExportTable:  getEnv("LARK_NT_EXPORT_TABLE", "tbl18zGiAqPy0iyg"),
 		LarkNTReportHook:   getEnv("LARK_NT_REPORT_WEBHOOK", ""),
@@ -161,6 +177,9 @@ func Load() (*Config, error) {
 		InboxS3Secret:      getEnv("INBOX_S3_SECRET_KEY", ""),
 		InboxS3Region:      getEnv("INBOX_S3_REGION", "us-east-1"),
 	}
+	cfg.LarkUsageHook = getEnv("LARK_APP_USAGE_WEBHOOK", cfg.LarkDownloadHook)
+	cfg.AppUsageRateLimitBurst = intEnv("APP_USAGE_RATE_LIMIT_BURST", 10, 1, 1000)
+	cfg.AppUsageRateLimitPerMin = float64(intEnv("APP_USAGE_RATE_LIMIT_PER_MIN", 30, 1, 6000))
 	if cfg.InboxSyncEvery, err = time.ParseDuration(getEnv("INBOX_SYNC_EVERY", "5m")); err != nil {
 		return nil, fmt.Errorf("INBOX_SYNC_EVERY: %w", err)
 	}
@@ -205,6 +224,14 @@ func (c *Config) DriveEnabled() bool {
 func getEnv(key, fallback string) string {
 	if v, ok := os.LookupEnv(key); ok && v != "" {
 		return v
+	}
+	return fallback
+}
+
+// intEnv: số nguyên trong [lo, hi]; trống hoặc sai thì dùng mặc định (không chặn khởi động).
+func intEnv(key string, fallback, lo, hi int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key))); err == nil && n >= lo && n <= hi {
+		return n
 	}
 	return fallback
 }

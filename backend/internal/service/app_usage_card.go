@@ -1,0 +1,159 @@
+package service
+
+import (
+	"cmp"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"vuathau/backend/internal/integration/lark"
+	"vuathau/backend/internal/model"
+	"vuathau/backend/internal/repository"
+)
+
+// usageGoneTop: số máy liệt kê trong thẻ "Máy bỏ app".
+const usageGoneTop = 15
+
+var usageRoles = map[string]string{
+	model.RoleCTV: "Cộng tác viên", model.RoleNhaThau: "Nhà thầu", model.RoleAdmin: "Quản trị", model.RoleKetoan: "Kế toán",
+	model.RoleSale: "Sale", model.RoleThamDinh: "Thẩm định viên", model.RoleKiemDuyet: "Người kiểm duyệt", "": "Chưa đăng nhập",
+}
+
+var usagePlatformNames = map[string]string{"android": "Android", "ios": "iOS", "web": "Web", "": "Không rõ"}
+
+var usagePhoneRE = regexp.MustCompile(`^\+?\d{9,12}$`)
+
+// larkName: tên người dùng tự đặt, đưa vào thẻ Lark: giữ chữ (cả tiếng Việt có dấu), số, dấu cách, gạch nối;
+// bỏ mọi ký tự khác để không chèn được link, @all hay markdown.
+func larkName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsLetter(r), unicode.IsDigit(r), unicode.Is(unicode.Mn, r), r == '-':
+			return r
+		case unicode.IsSpace(r):
+			return ' '
+		}
+		return -1
+	}, s)
+	s = truncate(strings.Join(strings.Fields(s), " "), 40)
+	if s == "" {
+		return "Không tên"
+	}
+	return s
+}
+
+func usageRole(role string) string {
+	if l, ok := usageRoles[role]; ok {
+		return l
+	}
+	return larkName(role)
+}
+
+// usageText: thời gian dùng app.
+func usageText(sec int64) string {
+	switch {
+	case sec < 60:
+		return fmt.Sprintf("%d giây", max(sec, 0))
+	case sec < 3600 && sec%60 == 0:
+		return fmt.Sprintf("%d phút", sec/60)
+	case sec < 3600:
+		return fmt.Sprintf("%d phút %d giây", sec/60, sec%60)
+	}
+	return fmt.Sprintf("%d giờ %d phút", sec/3600, sec%3600/60)
+}
+
+// goneWho: tài khoản trên máy: "Tên · SĐT · vai trò", hoặc "Chưa đăng nhập".
+func goneWho(g repository.AppGoneInstall) string {
+	if g.Role == "" {
+		return usageRoles[""]
+	}
+	parts := []string{larkName(g.Name)}
+	if usagePhoneRE.MatchString(g.Username) {
+		parts = append(parts, g.Username)
+	}
+	return strings.Join(append(parts, usageRole(g.Role)), " · ")
+}
+
+// goneCard: thẻ "Máy bỏ app", mỗi máy 1 ô, tối đa usageGoneTop máy; total: tổng số máy mới bỏ.
+func goneCard(list []repository.AppGoneInstall, total int64, goneDays int) (string, []lark.CardField) {
+	fields := make([]lark.CardField, 0, min(len(list), usageGoneTop)+1)
+	for i, g := range list[:min(len(list), usageGoneTop)] {
+		reason := fmt.Sprintf("Không mở app %d ngày", goneDays)
+		if g.Reason == "push" {
+			reason = "Đã gỡ app (Firebase báo)"
+		}
+		ver := usagePlatformNames[g.Platform]
+		if g.AppVersion != "" {
+			ver += " · bản " + g.AppVersion
+		}
+		fields = append(fields, lark.CardField{Name: fmt.Sprintf("%d. %s", i+1, goneWho(g)), Value: strings.Join([]string{
+			ver,
+			"Cài " + g.FirstSeen.In(VN).Format("02/01/2006") + " · mở cuối " + g.LastSeen.In(VN).Format("15:04 02/01/2006"),
+			Number(g.Opens) + " lần mở · dùng " + usageText(g.Seconds),
+			reason,
+		}, "\n")})
+	}
+	if n := total - int64(min(len(list), usageGoneTop)); n > 0 {
+		fields = append(fields, lark.CardField{Name: "Còn nữa", Value: "và " + Number(n) + " máy khác"})
+	}
+	return "Máy bỏ app", fields
+}
+
+func percentText(a, b int64) string {
+	return strings.Replace(fmt.Sprintf("%.1f%%", float64(a)*100/float64(b)), ".", ",", 1)
+}
+
+// usageReportCard: thẻ "Báo cáo dùng app ngày DD/MM/YYYY".
+func usageReportCard(day time.Time, st repository.AppUsageStats, goneDays int) (string, []lark.CardField) {
+	machines := func(n int64) string { return Number(n) + " máy" }
+	avg := "Chưa có máy dùng"
+	if st.ActiveDay > 0 {
+		avg = usageText(st.SecondsDay/st.ActiveDay) + " / máy"
+	}
+	opened := "Chưa có lượt tải"
+	if st.DownloadsTotal > 0 {
+		opened = fmt.Sprintf("%s (%s máy Android / %s lượt tải)", percentText(st.AndroidInstalls, st.DownloadsTotal),
+			Number(st.AndroidInstalls), Number(st.DownloadsTotal))
+	}
+	roles := make([]string, 0, len(st.ByRole))
+	for r := range st.ByRole {
+		roles = append(roles, r)
+	}
+	slices.SortFunc(roles, func(a, b string) int { // nhiều máy trước, "Chưa đăng nhập" cuối
+		switch {
+		case a == "" || b == "":
+			return strings.Compare(b, a)
+		case st.ByRole[a] != st.ByRole[b]:
+			return cmp.Compare(st.ByRole[b], st.ByRole[a])
+		}
+		return strings.Compare(a, b)
+	})
+	lines := make([]string, 0, len(roles))
+	for _, r := range roles {
+		lines = append(lines, usageRole(r)+": "+Number(st.ByRole[r]))
+	}
+	if len(lines) == 0 {
+		lines = append(lines, "Chưa có máy")
+	}
+	return "Báo cáo dùng app ngày " + day.Format("02/01/2006"), []lark.CardField{
+		{Name: "Lượt tải hôm qua", Value: Number(st.DownloadsDay)},
+		{Name: "Tổng lượt tải", Value: Number(st.DownloadsTotal)},
+		{Name: "Mở app lần đầu hôm qua", Value: machines(st.NewInstalls)},
+		{Name: "Tổng máy từng mở app", Value: machines(st.TotalInstalls)},
+		{Name: "Dùng hôm qua", Value: machines(st.ActiveDay)},
+		{Name: "Dùng trong 7 ngày", Value: machines(st.Active7)},
+		{Name: "Dùng trong 30 ngày", Value: machines(st.Active30)},
+		{Name: "Thời gian dùng TB hôm qua", Value: avg},
+		{Name: "Máy còn dùng", Value: machines(st.Alive)},
+		{Name: "Máy đã bỏ", Value: machines(st.Gone)},
+		{Name: "Mới phát hiện bỏ app", Value: machines(st.GoneRecent)},
+		{Name: "Tải về rồi có mở app", Value: opened},
+		{Name: "Máy đã đăng nhập còn dùng", Value: machines(st.LoggedInAlive)},
+		{Name: "Máy còn dùng theo tài khoản", Value: strings.Join(lines, "\n")},
+		{Name: "Ghi chú", Value: fmt.Sprintf("Chỉ tính máy cài bản app có báo hoạt động. Lượt tải có thể lặp (1 người tải nhiều lần). "+
+			"Bỏ app: Firebase báo đã gỡ, hoặc không mở app %d ngày.", goneDays)},
+	}
+}

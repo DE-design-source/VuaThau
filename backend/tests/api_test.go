@@ -169,7 +169,9 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		UserLookup:     userRepo.GetByID,
 		HealthChecks:   settings.healthChecks,
 		AppDownloads:   service.NewAppDownloadService(repository.NewAppDownloadRepository(db), lark.NewWebhook(settings.appHook)),
-		Contractors:    handler.NewContractorHandler(ntSvc, "https://form.test").WithLogin(authSvc.PhoneLogin),
+		AppUsage: handler.NewAppUsageHandler(service.NewAppUsageService(repository.NewAppUsageRepository(db), repository.NewSyncRepository(db),
+			nil, nil, service.AppUsageOptions{}), cfg.JWTSecret, userRepo.GetByID),
+		Contractors: handler.NewContractorHandler(ntSvc, "https://form.test").WithLogin(authSvc.PhoneLogin),
 	}
 
 	srv := httptest.NewServer(router.New(deps))

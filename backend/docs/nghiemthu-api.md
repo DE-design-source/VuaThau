@@ -69,7 +69,60 @@ Trạng thái hồ sơ: `nhap` (đang soạn), `tra_lai` (trả lại, CTV sửa
 | POST | `/auth/google` | `{id_token}` → `AuthResult` hoặc `{registered:false, google:{email,name}}` |
 
 Trang tải app `GET /tai-app` (HTML, ngoài `/api/v1`). Mỗi lần `/tai-app/buildmap.apk` hoặc `/tai-app/vuathau.apk` gửi tới byte cuối của file thì tính 1 lượt tải; tải dở, `HEAD`, hoặc chỉ xin phần cuối dưới 5% file không tính.
-Mỗi lượt cộng vào `app_downloads` (theo file APK) và `app_download_days` (theo ngày), rồi báo vào nhóm Lark qua webhook ở biến `LARK_APP_DOWNLOAD_WEBHOOK` (địa chỉ bí mật, chỉ đặt trong `.env`; trống: chỉ đếm). Lời báo gồm giờ tải, phiên bản, số lượt, dung lượng, thiết bị, trình duyệt, thời gian tải (chỉ khi tải liền một mạch); không gồm IP. Trang tự gắn tên máy vào link tải (`?may=&android=`) vì Chrome không gửi sẵn. Tải dồn dập thì báo 5 tin liền rồi 10 giây 1 tin; lượt chưa báo riêng hoặc gửi Lark không được thì tin sau nhắc lại. Bot Lark phải tắt "Signature verification"; bật từ khoá thì dùng chữ "vừa tải app".
+Mỗi lượt cộng vào `app_downloads` (theo file APK) và `app_download_days` (theo ngày), rồi báo vào nhóm Lark qua webhook ở biến `LARK_APP_DOWNLOAD_WEBHOOK` (địa chỉ bí mật, chỉ đặt trong `.env`; trống: chỉ đếm). Lời báo gồm giờ tải, phiên bản, số lượt, dung lượng, thiết bị, trình duyệt, thời gian tải (chỉ khi tải liền một mạch); không gồm IP. Trang tự gắn tên máy vào link tải (`?may=&android=`) vì Chrome không gửi sẵn. Tải dồn dập thì báo 5 tin liền rồi 10 giây 1 tin; lượt chưa báo riêng hoặc gửi Lark không được thì tin sau nhắc lại. Bot Lark phải tắt "Signature verification"; bật từ khoá thì dùng chữ "app" (bot có thể dùng chung cho báo cáo dùng app, xem dưới).
+
+### `POST /public/app-usage`: máy cài app có thật sự dùng app không (18/12/2026)
+
+App báo mỗi lần mở app (`open`) và rời app (`close`). Công khai; ngoài giới hạn chung còn giới hạn riêng theo IP (bỏ qua token):
+10 lần liền, sau đó 30 lần / phút (`APP_USAGE_RATE_LIMIT_BURST`, `APP_USAGE_RATE_LIMIT_PER_MIN`), vượt: 429.
+```jsonc
+{ "install_id": "3f2b8c1e-9a4d-4b6f-8e2a-1c3d5e7f9a0b", // bắt buộc: UUID v4 chữ thường, app tự sinh 1 lần, lưu trên máy
+  "event": "open",            // bắt buộc: "open" | "close"
+  "seconds": 125,             // chỉ với close: số giây ở màn hình app; máy chủ kẹp 0..86400
+  "platform": "android",      // "android" | "ios" | "web" (khác: bỏ qua)
+  "app_version": "1.0.24",    // <= 20 ký tự
+  "os_version": "Android 14", // tuỳ chọn, <= 30 ký tự
+  "push_token": "..." }       // tuỳ chọn, <= 4096: mã FCM; trống = giữ mã cũ
+```
+→ `{"ok": true}`. 400: `install_id` hoặc `event` sai (câu báo tiếng Việt). Không có 401: `Authorization: Bearer` đúng và tài khoản
+không khoá thì gắn tài khoản cho máy (lần sau đè lần trước); token sai / hết hạn / không có vẫn nhận, chỉ không gắn.
+`open`: tạo máy nếu chưa có, `last_seen`, cộng 1 lần mở vào máy và ngày hôm nay (giờ VN), cập nhật nền tảng / phiên bản /
+mã FCM / tài khoản. `close`: như `open` nhưng không cộng lần mở, cộng `seconds` (mỗi máy mỗi ngày tối đa 86400 giây; tổng của máy
+chỉ cộng phần được nhận). Máy đang bị coi là đã bỏ app mà báo lại: xoá dấu bỏ,
+cộng `returns`. Bảng `app_installs`, `app_usage_days` (migration 052). Không lưu IP, User-Agent.
+
+Việc hằng ngày (nền, kiểm mỗi 10 phút; tới `APP_REPORT_HOUR` giờ VN mà hôm nay chưa chạy thì chạy; dấu ngày ở `sync_state`
+`app_usage_scan`, `app_usage_report` nên khởi động lại không chạy trùng):
+1. Có Firebase: gửi tin ngầm `{type: "ping"}` (FCM HTTP v1) tới mọi máy còn dùng có mã FCM (lấy theo lô 500 máy), 5 máy song song.
+   FCM báo mã đã hết (404 / `UNREGISTERED`, 400 `INVALID_ARGUMENT` về token): máy đã gỡ app (`gone_reason = 'push'`), xoá mã FCM;
+   máy đã đổi mã trong lúc ping thì không đánh dấu. Từ 10 máy ping có kết quả trở lên (không tính máy lỗi tạm) mà máy nào cũng báo
+   đã gỡ: nghi sai cấu hình Firebase, không đánh dấu.
+2. Máy còn dùng mà lần báo cuối cũ hơn `APP_GONE_DAYS` ngày: đã bỏ app (`gone_reason = 'inactive'`).
+3. Có máy mới bỏ chưa báo: thẻ Lark "Máy bỏ app" (tối đa 15 máy, mỗi máy: tên · SĐT · vai trò hoặc "Chưa đăng nhập", nền tảng,
+   phiên bản, ngày cài, lần mở cuối, số lần mở, tổng thời gian dùng, lý do; còn lại ghi "và X máy khác"). Gửi được mới đánh dấu đã báo
+   (mọi máy chưa báo tới mốc bỏ app muộn nhất lúc đọc).
+4. Thẻ "Báo cáo dùng app ngày DD/MM/YYYY" cho ngày hôm qua: lượt tải hôm qua / tổng (`app_download_days`, `app_downloads`), máy mở
+   app lần đầu hôm qua / tổng máy, máy dùng hôm qua / 7 ngày / 30 ngày, thời gian dùng trung bình mỗi máy hôm qua, máy còn dùng / đã
+   bỏ / "Mới phát hiện bỏ app" (lượt kiểm sáng nay mới phát hiện), tỉ lệ "Tải về rồi có mở app" = máy Android từng báo / tổng lượt tải
+   (lượt tải có thể lặp), "Máy đã đăng nhập còn dùng" (máy còn dùng có gắn tài khoản), "Máy còn dùng theo tài khoản" (theo vai trò).
+   Chỉ tính máy cài bản app có báo hoạt động.
+Gửi Lark lỗi: ghi log, thử lại ở lượt kiểm sau, tối đa 4 lượt lỗi mỗi ngày; thẻ đã gửi được không gửi lại.
+
+Biến môi trường (thiếu hoặc sai: dùng mặc định, không chặn khởi động):
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `LARK_APP_USAGE_WEBHOOK` | `LARK_APP_DOWNLOAD_WEBHOOK` | bot nhóm Lark nhận 2 thẻ trên (bí mật, chỉ đặt trong `.env`); cả hai trống: không báo. Dùng chung bot với lượt tải app (khởi động ghi log): bật từ khoá thì dùng chữ "app" (thẻ tải app, báo cáo dùng app, máy bỏ app đều có) |
+| `FCM_CREDENTIALS` | trống (tắt Firebase) | đường dẫn file JSON khoá service account Firebase (quyền gửi FCM); không đọc được: tắt Firebase |
+| `APP_GONE_DAYS` | 14 | không mở app quá số ngày này thì coi là đã bỏ (1..365) |
+| `APP_REPORT_HOUR` | 8 | giờ VN chạy việc hằng ngày (0..23) |
+| `APP_USAGE_RATE_LIMIT_BURST` | 10 | số lần báo liền mỗi IP (1..1000) |
+| `APP_USAGE_RATE_LIMIT_PER_MIN` | 30 | số lần báo mỗi phút mỗi IP sau khi hết lượt liền (1..6000) |
+
+Bật Firebase: tạo khoá service account trong Firebase console (dự án `app-vuathau`, cùng dự án với `google-services.json` của app),
+chép file vào volume dữ liệu (`docker cp fcm.json vtnt-api:/data/fcm.json`), đặt `FCM_CREDENTIALS=/data/fcm.json` trong `.env`
+rồi khởi động lại API (khoá chỉ đọc lúc khởi động). Đọc khoá lỗi: log `Firebase: ... (tắt ping máy)`, các việc khác vẫn chạy.
+Khoá là bí mật: không commit, không ghi vào log; lộ thì tạo khoá mới, chép đè, khởi động lại, rồi xoá khoá cũ trong console.
 
 `GET /config`:
 ```jsonc

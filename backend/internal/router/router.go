@@ -36,6 +36,7 @@ type Deps struct {
 	Feedback       *handler.FeedbackHandler    // đánh giá app (CTV / nhà thầu); nil: tắt
 	InboxNotify    *handler.InboxNotifyHandler // UniInbox báo có hồ sơ Messenger mới; nil: tắt
 	AppDownloads   *service.AppDownloadService // đếm lượt tải app ở /tai-app + báo Lark; nil: tắt
+	AppUsage       *handler.AppUsageHandler    // app báo mở / rời app (máy còn dùng app không); nil: tắt
 	Appraisal      *handler.AppraisalHandler   // phiếu thẩm định công trình; nil: tắt
 	SavedFilters   *handler.SavedFilterHandler // bộ lọc đã lưu (bản đồ...); nil: tắt
 }
@@ -82,6 +83,10 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /tai-app/buildmap.apk", dl.NewAPK)
 	mux.HandleFunc("GET /tai-app/phien-ban", dl.Version)
 	mux.HandleFunc("GET /app.json", dl.LegacyConfig)
+	// App báo mở / rời app: công khai (giới hạn riêng theo IP, xem dưới), token đúng thì gắn tài khoản
+	if au := d.AppUsage; au != nil {
+		mux.HandleFunc("POST /api/v1/public/app-usage", au.Report)
+	}
 	mux.HandleFunc("POST /api/v1/auth/register", a.Register)
 	mux.HandleFunc("POST /api/v1/auth/login", a.Login)
 	mux.HandleFunc("POST /api/v1/auth/google", a.Google)
@@ -282,9 +287,19 @@ func New(d Deps) http.Handler {
 	if c := d.Config; c.AuthRateLimitBurst > 0 && c.AuthRateLimitPerMin > 0 {
 		authLimited = middleware.RateLimitIP(c.AuthRateLimitPerMin/60, c.AuthRateLimitBurst)(mux)
 	}
+	// App báo mở / rời app: giới hạn riêng theo IP, chặt hơn API thường (mặc định 10 lần liền, sau đó 30 lần / phút),
+	// chống thổi số máy / thời gian dùng. 0: tắt (test)
+	var usageLimited http.Handler = mux
+	if c := d.Config; c.AppUsageRateLimitBurst > 0 && c.AppUsageRateLimitPerMin > 0 {
+		usageLimited = middleware.RateLimitIP(c.AppUsageRateLimitPerMin/60, c.AppUsageRateLimitBurst)(mux)
+	}
 	hd = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/v1/auth/") {
 			authLimited.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == "/api/v1/public/app-usage" {
+			usageLimited.ServeHTTP(w, r)
 			return
 		}
 		mux.ServeHTTP(w, r)

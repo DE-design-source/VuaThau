@@ -97,6 +97,24 @@ func Session(lookup UserLookup, roles ...string) func(http.Handler) http.Handler
 	}
 }
 
+// OptionalUserID: id người đăng nhập nếu request kèm token hợp lệ (như Auth + Session) và tài khoản không khoá; không thì 0.
+// Không bao giờ trả 401: dùng cho API nhận cả người chưa đăng nhập (app gặp 401 là tự đăng xuất).
+func OptionalUserID(r *http.Request, jwtSecret string, lookup UserLookup) int64 {
+	tok := bearerToken(r)
+	if tok == "" || len(tok) > 4096 || lookup == nil {
+		return 0
+	}
+	claims, err := token.Parse(jwtSecret, tok)
+	if err != nil {
+		return 0
+	}
+	u, err := lookup(r.Context(), claims.UserID)
+	if err != nil || u == nil || u.TokenVersion != claims.Ver || u.Locked != model.LockedNone {
+		return 0
+	}
+	return u.ID
+}
+
 func UserIDFromContext(ctx context.Context) (int64, bool) {
 	id, ok := ctx.Value(userIDKey).(int64)
 	return id, ok

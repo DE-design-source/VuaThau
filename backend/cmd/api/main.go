@@ -16,6 +16,7 @@ import (
 	"vuathau/backend/internal/integration/ai"
 	"vuathau/backend/internal/integration/dezon"
 	"vuathau/backend/internal/integration/dezontech"
+	"vuathau/backend/internal/integration/fcm"
 	"vuathau/backend/internal/integration/gdrive"
 	"vuathau/backend/internal/integration/geo"
 	"vuathau/backend/internal/integration/google"
@@ -149,6 +150,23 @@ func run() error {
 	})
 	dlSvc := service.NewAppDownloadService(repository.NewAppDownloadRepository(db), lark.NewWebhook(cfg.LarkDownloadHook))
 	log.Printf("Báo lượt tải app vào Lark: %v", cfg.LarkDownloadHook != "")
+	// Máy cài app có thật sự dùng không: app báo mở / rời app; mỗi ngày ping Firebase, báo cáo vào nhóm Lark
+	var pusher service.AppPusher
+	if cfg.FCMCredentials != "" {
+		if c, err := fcm.Load(cfg.FCMCredentials); err != nil {
+			log.Printf("Firebase: %v (tắt ping máy)", err)
+		} else {
+			pusher = c
+		}
+	}
+	usageSvc := service.NewAppUsageService(repository.NewAppUsageRepository(db), repository.NewSyncRepository(db),
+		lark.NewWebhook(cfg.LarkUsageHook), pusher, service.AppUsageOptions{GoneDays: cfg.AppGoneDays, ReportHour: cfg.AppReportHour})
+	usageSvc.Start(ctx)
+	log.Printf("Báo cáo dùng app: Lark %v, Firebase %v, bỏ app sau %d ngày, gửi lúc %dh", cfg.LarkUsageHook != "", pusher != nil,
+		cfg.AppGoneDays, cfg.AppReportHour)
+	if cfg.LarkUsageHook != "" && cfg.LarkUsageHook == cfg.LarkDownloadHook {
+		log.Printf("Báo cáo dùng app: dùng chung webhook Lark với lượt tải app (bot bật từ khoá thì dùng chữ \"app\")")
+	}
 	paySvc := service.NewPaymentService(payRepo, houseRepo, photoRepo, userRepo, logRepo, settingsRepo, files)
 	ntApp.WithSites(houseSvc) // app nhà thầu thấy công trình CTV đã chụp có SĐT của mình
 
@@ -224,6 +242,7 @@ func run() error {
 			UserLookup:     userRepo.GetByID,
 			HealthChecks:   checks,
 			AppDownloads:   dlSvc,
+			AppUsage:       handler.NewAppUsageHandler(usageSvc, cfg.JWTSecret, userRepo.GetByID),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Tải tới 20 ảnh x 20MB qua 4G, và AI kiểm ảnh: cần thời gian dài
@@ -252,5 +271,6 @@ func run() error {
 	err = srv.Shutdown(shutdownCtx)
 	houseSvc.Wait() // chờ AI / Drive đang chạy dở
 	dlSvc.Wait()    // chờ lời báo Lark đang gửi dở
+	usageSvc.Wait() // việc báo cáo dùng app dừng theo ctx
 	return err
 }
