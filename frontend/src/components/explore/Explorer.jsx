@@ -10,7 +10,8 @@ import SiteCard from './SiteCard'
 import FilterPill from './FilterPill'
 import SearchBox from './SearchBox'
 import ActiveFilters from './ActiveFilters'
-import SavedFilters from './SavedFilters'
+import { SaveButton, SavedList } from './SavedFilters'
+import { useSavedFilters } from './useSavedFilters'
 import useFullscreen from '@/hooks/useFullscreen'
 import useKeep from '@/hooks/useKeep'
 import { DateRange } from '@/components/ui'
@@ -72,6 +73,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
   const [sp, setSp] = useSearchParams()
   const sale = role === 'sale'
   const staff = role === 'admin' || role === 'kiemduyet' || role === 'ketoan'
+  const saved = useSavedFilters(!!role)
   const layered = Array.isArray(ctvPins) // trang quản lý: có CTV, khách hàng
   const verDefault = sale ? 'yes' : '' // sale mặc định chỉ thấy công trình đã xác minh (slide 89)
   const read = (x) => readFilter(x, { verDefault, ctvNames })
@@ -359,7 +361,6 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
         </form>
         {/* ô số liệu (trang /map) nằm cạnh ô tìm (góp ý 18/12/2026): danh sách công trình lên cao hơn */}
         {top && <div className="ex-bar-kpis">{typeof top === 'function' ? top(listArgs) : top}</div>}
-        {role && <SavedFilters query={filterQuery} any={chips.some((c) => c.key !== 'bb')} canShare={role === 'admin'} onApply={applySaved} />}
       </div>
 
       <div className="ex-body">
@@ -470,7 +471,9 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
                     {(sale || staff) && <FilterPill label="Xác minh" single value={f.ver} options={verOpts} hideZero={false} onChange={(v) => setF({ ver: v })} />}
                   </div>
                 )}
-                <ActiveFilters chips={chips} onClear={clearAll} />
+                {/* góp ý 18/12/2026: không để hàng trống. Bộ lọc đã lưu chỉ hiện khi có; nút Lưu bộ lọc nằm trong hàng Đang lọc */}
+                {role && <SavedList sf={saved} query={filterQuery} canShare={role === 'admin'} onApply={applySaved} />}
+                <ActiveFilters chips={chips} onClear={clearAll} action={role && chips.some((c) => c.key !== 'bb') ? <SaveButton sf={saved} query={filterQuery} canShare={role === 'admin'} /> : null} />
               </div>
               {scopes.length > 0 && (
                 <div className="ex-scopes">

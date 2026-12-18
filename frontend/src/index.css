@@ -2411,6 +2411,22 @@ details summary {
     height: 60vh;
     order: -1;
   }
+  /* màn hẹp: tab + khung bộ lọc lên trước bản đồ, danh sách hồ sơ sau bản đồ (góp ý 18/12/2026) */
+  .ex-body {
+    gap: 0;
+  }
+  .ex-list {
+    display: contents;
+  }
+  .ex-list > .ex-tabs-row,
+  .ex-list > .ex-fbox,
+  .ex-list > .ex-filters,
+  .ex-list > .ex-scopes {
+    order: -2;
+  }
+  .ex-map {
+    margin-bottom: 16px;
+  }
 }
 @media (max-width: 760px) {
   .ex-search {
@@ -5815,22 +5831,16 @@ html.no-scroll body {
   width: 100%;
   max-width: 900px;
 }
-/* bộ lọc đã lưu nằm ngay cạnh ô tìm: ô tìm giữ bề rộng, không bị bóp; nút Lưu bộ lọc không trôi giữa khoảng trống */
-.ex-bar:has(> .sf) {
+/* bộ lọc đã lưu: chỉ hiện khi đã lưu ít nhất 1 bộ; nút Lưu bộ lọc nằm cuối hàng Đang lọc (góp ý 18/12/2026) */
+.ex-fbox > .sf {
   justify-content: flex-start;
+  max-width: none;
+  padding-top: 10px;
+  border-top: 1px dashed var(--color-border-strong);
 }
-.ex-bar:has(> .sf) > .ex-search {
-  flex: 1 1 480px;
-}
-.ex-bar > .sf {
-  flex: 0 1 auto;
-  width: auto;
-  justify-content: flex-start;
-}
-@media (max-width: 760px) {
-  .ex-bar > .sf {
-    flex-basis: 100%;
-  }
+.af .sf-save {
+  margin-left: auto;
+  background: var(--color-surface);
 }
 .sf-label {
   font-size: 12.5px;
@@ -6221,7 +6231,9 @@ html.no-scroll body {
   gap: 4px;
   padding: 5px 10px;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.94);
+  border: 1px solid var(--color-border-strong);
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  color: var(--color-text);
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
   font-size: 12px;
   cursor: pointer;
@@ -6341,9 +6353,6 @@ html.no-scroll body {
 }
 
 /* Số liệu trang /map cạnh ô tìm (góp ý 18/12/2026): 1 hàng 6 ô gọn, màn hẹp xuống hàng riêng */
-.ex-bar:has(> .ex-bar-kpis) {
-  justify-content: flex-start;
-}
 .ex-bar:has(> .ex-bar-kpis) > .ex-search {
   flex: 1 1 340px;
   max-width: 520px;
@@ -6375,5 +6384,178 @@ html.no-scroll body {
   }
   .ex-bar-kpis .ex-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* =====================================================================
+   Đầu trang Bản đồ gọn lại (góp ý 18/12/2026): ô tìm + số liệu cùng cao 52px, tab và ô lọc thấp hơn,
+   bỏ khung nền xám quanh bộ lọc (chỉ còn vạch ngăn với danh sách), chú thích 1 dòng chữ nhỏ.
+   Dùng chung admin /map, sale, bản đồ công khai.
+   ===================================================================== */
+.ex {
+  gap: 16px;
+}
+.ex-bar {
+  align-items: stretch;
+}
+.ex-bar:has(> .ex-bar-kpis) > .ex-search {
+  flex: 1 1 300px;
+  max-width: 420px;
+}
+.ex-bar .ex-search {
+  padding: 3px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.ex-bar .ex-seg {
+  align-content: center;
+  padding: 4px 16px;
+}
+.ex-bar .ex-seg span {
+  font-size: 11.5px;
+}
+.ex-bar .ex-seg input {
+  font-size: 13.5px;
+}
+/* số liệu: nhãn 1 dòng, số + chú thích cùng 1 dòng */
+.ex-bar-kpis .ex-kpis .kpi {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 6px;
+  align-content: center;
+  padding: 6px 10px;
+}
+.ex-bar-kpis .ex-kpis .kpi::before {
+  left: 10px;
+}
+.ex-bar-kpis .ex-kpis .kpi .kpi-label {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.ex-bar-kpis .ex-kpis .kpi .kpi-hint {
+  margin-left: auto;
+  flex: none;
+}
+.ex-bar-kpis .ex-kpis .kpi strong {
+  font-size: 18px;
+}
+.ex-bar-kpis .ex-kpis .kpi small {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.25;
+}
+/* tab Công trình / CTV / Khách hàng: thấp, chữ 13px */
+.ex-tabs-row {
+  margin-bottom: 10px;
+}
+.ex-tabs {
+  padding: 3px;
+  border-radius: 9px;
+}
+.ex-tabs button {
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+/* bộ lọc: không khung nền; ô cao 34px; vạch mảnh ngăn với danh sách */
+.ex-fbox {
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-strong);
+  border-radius: 0;
+  background: none;
+}
+.ex-fbox .ex-filters:has(> .fp) {
+  gap: 6px;
+}
+.ex-fbox .ex-filters > .fp,
+.ex-fbox .ex-filters > .ex-filter-btn {
+  height: 34px;
+  border-color: var(--color-field);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  font-size: 12.5px;
+}
+.ex-fbox .ex-filters > .fp:hover,
+.ex-fbox .ex-filters > .ex-filter-btn:hover {
+  border-color: var(--color-text);
+}
+.ex-fbox .ex-filters-more {
+  padding-top: 8px;
+  border-top: 1px dashed var(--color-border-strong);
+}
+/* khung, nét rõ hơn (góp ý 18/12/2026: nét bị chìm) */
+.ex-bar .ex-search,
+.ex-bar-kpis .ex-kpis {
+  border-color: var(--color-field);
+}
+.ex-bar-kpis .ex-kpis .kpi {
+  border-right-color: var(--color-border-strong);
+}
+.ex-tabs {
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-sunken);
+}
+.ex-tabs button {
+  color: var(--color-muted);
+}
+.ex-tabs button.on {
+  color: var(--color-text);
+}
+.ex-fbox > .sf,
+.ex-fbox .af {
+  padding-top: 0;
+  border-top: 0;
+  gap: 6px;
+}
+.ex-fbox .af-chip > span,
+.ex-fbox .af-chip button,
+.ex-fbox .sf-chip > button,
+.ex-fbox .af-clear,
+.ex-fbox .sf-save {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.ex-fbox .sf-label,
+.ex-fbox .af-label {
+  font-size: 12px;
+}
+/* dòng tổng số + chú thích ghim */
+.ex-head.ex-head-tight {
+  gap: 4px 14px;
+  margin-bottom: 10px;
+}
+.ex-head.ex-head-tight .ex-head-sub {
+  font-size: 13px !important;
+}
+.ex-head .ex-legend {
+  gap: 4px 10px;
+  font-size: 12px;
+}
+.ex-head .ex-key {
+  margin-right: 0;
+  gap: 4px;
+}
+
+/* khổ vừa: số liệu xuống hàng riêng đủ 6 ô; điện thoại: tab không xuống dòng */
+@media (max-width: 1320px) {
+  .ex-bar:has(> .ex-bar-kpis) > .ex-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .ex-bar-kpis {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 480px) {
+  .ex-tabs button {
+    padding: 6px 4px;
+    white-space: nowrap;
   }
 }

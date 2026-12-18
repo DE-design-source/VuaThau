@@ -1,26 +1,15 @@
 // Bộ lọc đã lưu (góp ý slide 79, 12/12/2026): sale khỏi phải chọn lại 3–4 ô mỗi ngày. Chip đầu danh sách: bấm là áp
 // dụng ngay; "Lưu bộ lọc" đặt tên (vd "Phần thô HCM 7 ngày", "Khu vực phụ trách: Thủ Đức"); admin lưu được bộ mẫu cho sale.
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import savedFilterApi from '@/api/savedFilterApi'
 import Popover from '@/components/ui/Popover'
 import { toast } from '@/services/toast'
+import { SAVED_PAGE as PAGE } from './useSavedFilters'
 
-const PAGE = 'map'
-
-/** query: chuỗi bộ lọc đang bật (URL, không có ?); onApply(query); canShare: admin; any: đang có bộ lọc */
-export default function SavedFilters({ query, onApply, canShare = false, any }) {
-  const [rows, setRows] = useState(null)
-  const [open, setOpen] = useState(false)
-  const btn = useRef(null)
-  const load = () =>
-    savedFilterApi.list(PAGE).then(
-      (r) => setRows(r?.data?.rows || []),
-      () => setRows([]), // chưa có API / lỗi mạng: chỉ ẩn phần này
-    )
-  useEffect(() => {
-    load()
-  }, [])
-  if (rows == null) return null
+/** Hàng chip bộ lọc đã lưu; chưa lưu bộ nào thì không hiện (không để hàng trống, góp ý 18/12/2026). */
+export function SavedList({ sf, query, onApply, canShare = false }) {
+  const { rows, setRows } = sf
+  if (!rows?.length) return null
   const del = async (r) => {
     // hỏi lại trước khi xoá (không hoàn tác được); bộ mẫu dùng chung: nói rõ mọi sale cùng mất
     const ask = r.shared
@@ -37,7 +26,7 @@ export default function SavedFilters({ query, onApply, canShare = false, any }) 
   }
   return (
     <div className="sf">
-      {rows.length > 0 && <span className="sf-label">Bộ lọc đã lưu:</span>}
+      <span className="sf-label">Bộ lọc đã lưu:</span>
       {rows.map((r) => (
         <span key={r.id} className={`sf-chip ${r.query === query ? 'on' : ''} ${r.shared ? 'shared' : ''}`}>
           <button type="button" onClick={() => onApply(r.query)} title={r.shared ? 'Bộ mẫu admin tạo cho sale' : 'Bộ lọc bạn đã lưu'}>
@@ -51,7 +40,19 @@ export default function SavedFilters({ query, onApply, canShare = false, any }) 
           )}
         </span>
       ))}
-      <button ref={btn} type="button" className="sf-save" disabled={!any} title={any ? 'Lưu các bộ lọc đang bật để lần sau bấm 1 lần' : 'Chọn bộ lọc trước rồi lưu'} onClick={() => setOpen(true)}>
+    </div>
+  )
+}
+
+/** Nút "+ Lưu bộ lọc": nằm trong hàng Đang lọc (chỉ hiện khi đang có bộ lọc). */
+export function SaveButton({ sf, query, canShare = false }) {
+  const [open, setOpen] = useState(false)
+  const btn = useRef(null)
+  const { rows, setRows, load } = sf
+  if (rows == null) return null
+  return (
+    <>
+      <button ref={btn} type="button" className="sf-save" title="Lưu các bộ lọc đang bật để lần sau bấm 1 lần" onClick={() => setOpen(true)}>
         + Lưu bộ lọc
       </button>
       {open && (
@@ -72,7 +73,7 @@ export default function SavedFilters({ query, onApply, canShare = false, any }) 
           />
         </Popover>
       )}
-    </div>
+    </>
   )
 }
 
