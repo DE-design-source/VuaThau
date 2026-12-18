@@ -12,7 +12,7 @@ import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
 import houseApi from '@/api/houseApi'
-import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId } from '@/components/ui'
+import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId, photoPath } from '@/components/ui'
 import AppraisalBox from './parts/AppraisalBox'
 import AppraisalsView from './parts/AppraisalsView'
 import { isMasked, privacyOn } from '@/utils/privacy'
@@ -155,7 +155,7 @@ function House({ id, d, reload, order }) {
           )}
 
           {/* ảnh + video: khảm theo hàng 3 ô (ô rộng theo tỉ lệ ảnh), 2 hàng đầu; bấm nút xem tất cả */}
-          {ps.length + (d.videos || []).length === 0 ? <p className="muted">Chưa có ảnh.</p> : <Mosaic ps={ps} videos={d.videos || []} masked={asMasked} onRemove={admin && ps.length > 1 ? setDel : null} />}
+          {ps.length + (d.videos || []).length === 0 ? <p className="muted">Chưa có ảnh.</p> : <Mosaic ps={ps} videos={d.videos || []} masked={asMasked} onRemove={admin && ps.length > 1 ? setDel : null} onRotate={admin ? (pid) => act('rot', () => houseApi.rotatePhoto(id, pid, 90)) : null} />}
           {admin && <AddPhotos id={id} n={ps.length} status={h.status} act={act} busy={busy} />}
           {admin && del && ps.some((p) => p.id === del) && (
             <RemovePhoto key={del} id={id} pid={del} n={ps.findIndex((p) => p.id === del) + 1} status={h.status} act={act} busy={busy} onClose={() => setDel(null)} />
@@ -424,7 +424,7 @@ function Split({ id, ps, videos, act, busy, onMade }) {
         {ps.map((p, i) => (
           <label key={p.id} className={`hp-split-tile${pick[`p${p.id}`] ? ' on' : ''}`}>
             <input type="checkbox" checked={!!pick[`p${p.id}`]} onChange={() => toggle(`p${p.id}`)} />
-            <AuthImage path={`/photos/${p.id}`} alt={`Ảnh ${i + 1}`} />
+            <AuthImage path={photoPath(p)} alt={`Ảnh ${i + 1}`} />
             <span>{i + 1}</span>
             <button type="button" className="hp-split-zoom" aria-label={`Xem lớn ảnh ${i + 1}`} onClick={(e) => (e.preventDefault(), setAt(i))}>
               ⌕
@@ -568,7 +568,7 @@ function RemovePhoto({ id, pid, n, status, act, busy, onClose }) {
   )
 }
 
-function Mosaic({ ps, videos, masked, onRemove }) {
+function Mosaic({ ps, videos, masked, onRemove, onRotate }) {
   const [all, setAll] = useState(false)
   const [at, setAt] = useState(null) // ảnh đang xem lớn
   const [play, setPlay] = useState(null) // id video đang phát
@@ -592,7 +592,7 @@ function Mosaic({ ps, videos, masked, onRemove }) {
               <div key={it.key} className="hp-tile" style={{ flex: `${rt} 1 0`, aspectRatio: rt }}>
                 {it.p ? (
                   <button type="button" onClick={() => setAt(it.k)} aria-label={`Xem ảnh ${it.k + 1}`}>
-                    <AuthImage path={`/photos/${it.p.id}${masked ? '?masked=1' : ''}`} alt={`Ảnh ${it.k + 1}`} />
+                    <AuthImage path={photoPath(it.p, masked ? 'masked=1' : '')} alt={`Ảnh ${it.k + 1}`} />
                   </button>
                 ) : (
                   <video
@@ -603,6 +603,11 @@ function Mosaic({ ps, videos, masked, onRemove }) {
                     autoPlay={play === it.v.id}
                     onClick={() => play !== it.v.id && setPlay(it.v.id)}
                   />
+                )}
+                {it.p && onRotate && (
+                  <button type="button" className="hp-rot" title="Xoay ảnh" aria-label={`Xoay ảnh ${it.k + 1}`} onClick={() => onRotate(it.p.id)}>
+                    <Icon name="rotate" size={15} />
+                  </button>
                 )}
                 {it.p && onRemove && (
                   <button type="button" className="hp-del" title="Xoá ảnh không đạt" aria-label={`Xoá ảnh ${it.k + 1}`} onClick={() => onRemove(it.p.id)}>

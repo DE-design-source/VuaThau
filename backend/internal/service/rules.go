@@ -298,6 +298,7 @@ const (
 	ActAmount        = "Sửa số tiền"
 	ActScope         = "Chọn loại chụp"
 	ActRemovePhoto   = "Admin xoá ảnh không đạt"
+	ActRotatePhoto   = "Admin xoay ảnh"
 	ActAdminAdd      = "Admin thêm ảnh"
 	ActAdminAddVideo = "Admin thêm video"
 	ActSplit         = "Tách hồ sơ"

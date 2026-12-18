@@ -42,6 +42,8 @@ type PhotoRepository interface {
 	// FileInUse: file ảnh / video còn nơi nào dùng không (draft.go)
 	FileInUse(ctx context.Context, sha string) (bool, error)
 	Count(ctx context.Context, houseID int64) (int, error)
+	// SetRotate: lưu góc xoay ảnh (0, 90, 180, 270) của ảnh thuộc hồ sơ houseID. Không thấy: ErrNotFound.
+	SetRotate(ctx context.Context, houseID, id int64, deg int) error
 	// SetPhoneMask: lưu vùng SĐT cần che (JSON, [] = không có).
 	SetPhoneMask(ctx context.Context, id int64, mask []byte) error
 	// SetMasks: lưu cả vùng SĐT và vùng chữ (1 lượt OCR)
@@ -78,12 +80,12 @@ func NewPhotoRepository(db *pgxpool.Pool) PhotoRepository {
 	return &photoRepository{db: db}
 }
 
-const photoCols = `id, house_id, sha256, dhash, exif_time, ai_time, lat, lng, address, is_site, dup_of, mime, phone_mask, text_mask, cover_score, cover_at IS NOT NULL`
+const photoCols = `id, house_id, sha256, dhash, exif_time, ai_time, lat, lng, address, is_site, dup_of, mime, phone_mask, text_mask, cover_score, cover_at IS NOT NULL, rotate`
 
 func scanPhoto(row pgx.Row) (*model.Photo, error) {
 	var p model.Photo
 	err := row.Scan(&p.ID, &p.HouseID, &p.SHA256, &p.DHash, &p.ExifTime, &p.AITime, &p.Lat, &p.Lng, &p.Address,
-		&p.IsSite, &p.DupOf, &p.Mime, &p.PhoneMask, &p.TextMask, &p.CoverScore, &p.CoverScored)
+		&p.IsSite, &p.DupOf, &p.Mime, &p.PhoneMask, &p.TextMask, &p.CoverScore, &p.CoverScored, &p.Rotate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -195,6 +197,14 @@ type MaskTodo struct {
 	ID              int64
 	SHA256          string
 	ContractorPhone string
+}
+
+func (r *photoRepository) SetRotate(ctx context.Context, houseID, id int64, deg int) error {
+	tag, err := r.db.Exec(ctx, `UPDATE photos SET rotate = $3 WHERE id = $1 AND house_id = $2`, id, houseID, deg)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 func (r *photoRepository) SetPhoneMask(ctx context.Context, id int64, mask []byte) error {

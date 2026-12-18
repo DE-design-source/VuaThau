@@ -237,6 +237,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("PUT /api/v1/houses/{id}/amount", role(h.SetAmount, admin, kd))
 	mux.Handle("PUT /api/v1/houses/{id}/scope", role(h.SetScope, admin, kd))
 	mux.Handle("POST /api/v1/houses/{id}/photos/{pid}/remove", role(h.RemovePhoto, admin, kd))
+	mux.Handle("POST /api/v1/houses/{id}/photos/{pid}/rotate", role(h.RotatePhoto, admin, kd))
 	mux.Handle("POST /api/v1/houses/{id}/photos/admin", role(h.AdminAddPhotos, admin, kd))
 	mux.Handle("POST /api/v1/houses/{id}/videos/admin", role(h.AdminAddVideos, admin, kd))
 	mux.Handle("POST /api/v1/houses/{id}/split", role(h.Split, admin, kd))

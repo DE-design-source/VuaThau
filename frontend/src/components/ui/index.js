@@ -6,7 +6,7 @@ export { default as Select } from './Select'
 export { default as DateRange } from './DateRange'
 export { default as Filters } from './Filters'
 export { default as BackLink } from './BackLink'
-export { hsId } from '@/utils/format'
+export { hsId, photoPath } from '@/utils/format'
 export {
   AuthImage,
   Cover,

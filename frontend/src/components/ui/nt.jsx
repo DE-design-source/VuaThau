@@ -5,7 +5,7 @@ import { getBlob } from '@/api/axiosClient'
 import houseApi from '@/api/houseApi'
 import { clearToast, currentToast, subscribeToast, toast } from '@/services/toast'
 import { saveBlob } from '@/utils/download'
-import { aiDiffText, gmapUrl, hsId, vnDate } from '@/utils/format'
+import { aiDiffText, gmapUrl, hsId, photoPath, vnDate } from '@/utils/format'
 import { boxOf, Z0, ZOOM_MAX, zoomAt } from '@/utils/zoom'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
@@ -242,7 +242,7 @@ export function PhotoGrid({ ps, checks = true, info = true }) {
       <div className="photo-grid">
         {ps.map((x, k) => (
           <button key={x.id} type="button" className={`photo ${x.problems?.length ? 'photo-bad' : ''}`} onClick={() => setAt(k)}>
-            <AuthImage path={`/photos/${x.id}`} alt={`Ảnh ${k + 1}`} />
+            <AuthImage path={photoPath(x)} alt={`Ảnh ${k + 1}`} />
             {checks && <span className={`photo-mark ${x.problems?.length ? 'bad' : 'ok'}`}><Icon name={x.problems?.length ? 'x' : 'check'} size={13} /></span>}
             <span className="photo-n">{k + 1}</span>
           </button>
@@ -318,8 +318,8 @@ export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = f
             </Button>
           </div>
           <ZoomStage z={z} setZ={setZ} stageRef={stage} className="lightbox-img" onClick={(e) => e.stopPropagation()}>
-            <AuthImage key={p.id} path={`/photos/${p.id}${masked ? '?masked=1' : ''}`} alt={`Ảnh ${at + 1}`} />
-            {hd && <AuthImage key={`hd-${p.id}`} path={`/photos/${p.id}?original=1`} alt={`Ảnh ${at + 1}, ảnh gốc`} className="zoom-hd" />}
+            <AuthImage key={p.id} path={photoPath(p, masked ? 'masked=1' : '')} alt={`Ảnh ${at + 1}`} />
+            {hd && <AuthImage key={`hd-${p.id}`} path={photoPath(p, 'original=1')} alt={`Ảnh ${at + 1}, ảnh gốc`} className="zoom-hd" />}
           </ZoomStage>
           {info && (
           <div className="lightbox-info" onClick={(e) => e.stopPropagation()}>

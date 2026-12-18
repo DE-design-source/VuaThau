@@ -193,3 +193,9 @@ export const displayCompanyName = (s) => {
 
 /** Tên cũ của displayCompanyName (thẻ bản đồ, trang nhà thầu đang dùng). */
 export const nameCase = displayCompanyName
+
+/** Đường dẫn ảnh hồ sơ; ảnh admin đã xoay thêm r=góc để không lấy lại bản cũ trong bộ nhớ đệm. q: 'masked=1', 'original=1'. */
+export function photoPath(p, q = '') {
+  const qs = [q, p.rotate ? `r=${p.rotate}` : ''].filter(Boolean).join('&')
+  return `/photos/${p.id}${qs ? '?' + qs : ''}`
+}

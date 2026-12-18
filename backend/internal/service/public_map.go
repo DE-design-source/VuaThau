@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"vuathau/backend/internal/integration/geo"
+	"vuathau/backend/internal/pkg/imaging"
 	"vuathau/backend/internal/province"
 	"vuathau/backend/internal/repository"
 	"vuathau/backend/internal/storage"
@@ -151,12 +152,16 @@ func (s *houseService) PublicPhoto(ctx context.Context, pid int64, sig, size str
 	if err != nil {
 		return nil, fail(ErrNotFound, "Không tìm thấy ảnh.")
 	}
-	if mb != nil {
-		return mb, nil
+	b := mb
+	if b == nil {
+		if b, err = s.files.ReadSized(p.SHA256, size); err != nil {
+			return nil, fail(ErrNotFound, "Không tìm thấy file ảnh.")
+		}
 	}
-	b, err := s.files.ReadSized(p.SHA256, size)
-	if err != nil {
-		return nil, fail(ErrNotFound, "Không tìm thấy file ảnh.")
+	if p.Rotate != 0 {
+		if r, err := imaging.RotateJPEG(b, p.Rotate); err == nil {
+			return r, nil
+		}
 	}
 	return b, nil
 }

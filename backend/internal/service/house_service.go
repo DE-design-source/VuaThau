@@ -246,6 +246,7 @@ type HouseService interface {
 	SetScope(ctx context.Context, by *model.User, id int64, scope string) (string, error)
 	// RemovePhoto: admin xoá 1 ảnh không đạt tiêu chuẩn khỏi hồ sơ (có lý do), tính lại tiền nếu chưa chi.
 	RemovePhoto(ctx context.Context, by *model.User, id, pid int64, reason string) (string, error)
+	RotatePhoto(ctx context.Context, by *model.User, id, pid int64, deg int) (string, error)
 	AdminAddPhotos(ctx context.Context, by *model.User, id int64, files []Upload, meta string) (*UploadResult, error)
 	AdminAddVideos(ctx context.Context, by *model.User, id int64, next func() (*VideoPart, error)) (*UploadResult, error)
 	Split(ctx context.Context, by *model.User, id int64, in SplitInput) (*SplitResult, error)
@@ -1342,32 +1343,44 @@ func (s *houseService) appraiserSees(ctx context.Context, u *model.User, hid int
 	return s.houses.SaleCanSeeHouse(ctx, hid, false)
 }
 
+// PhotoFile: file ảnh theo cỡ, đã xoay theo góc admin chọn (file gốc không đổi; che SĐT tính trên ảnh chưa xoay).
 func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, size string) ([]byte, string, error) {
+	b, mime, rot, err := s.photoFile(ctx, u, pid, size)
+	if err != nil || rot == 0 {
+		return b, mime, err
+	}
+	if r, err := imaging.RotateJPEG(b, rot); err == nil {
+		return r, "image/jpeg", nil
+	}
+	return b, mime, nil
+}
+
+func (s *houseService) photoFile(ctx context.Context, u *model.User, pid int64, size string) ([]byte, string, int, error) {
 	p, err := s.photos.Get(ctx, pid)
 	if errors.Is(err, repository.ErrNotFound) {
-		return nil, "", fail(ErrNotFound, "Không tìm thấy ảnh.")
+		return nil, "", 0, fail(ErrNotFound, "Không tìm thấy ảnh.")
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, "", 0, err
 	}
 	if u.Role == model.RoleSale {
 		if ok, err := s.houses.SaleCanSeeHouse(ctx, p.HouseID, true); err != nil || !ok {
-			return nil, "", fail(ErrNotFound, "Không tìm thấy ảnh.")
+			return nil, "", 0, fail(ErrNotFound, "Không tìm thấy ảnh.")
 		}
 	} else if ok, err := s.appraiserSees(ctx, u, p.HouseID); err != nil {
-		return nil, "", err
+		return nil, "", 0, err
 	} else if !ok {
 		if _, err := s.load(ctx, u, p.HouseID); err != nil {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 	}
 	// web đang bật "Ẩn thông tin CTV, nhà thầu" (mọi vai trò): che SĐT + mọi dòng chữ, ảnh chưa quét thì làm mờ
 	if hs, ok := strings.CutPrefix(size, "hide"); ok {
 		b, err := s.hiddenPhoto(p, strings.TrimPrefix(hs, "-"))
 		if err != nil {
-			return nil, "", fail(ErrNotFound, "Không tìm thấy file ảnh.")
+			return nil, "", 0, fail(ErrNotFound, "Không tìm thấy file ảnh.")
 		}
-		return b, "image/jpeg", nil
+		return b, "image/jpeg", p.Rotate, nil
 	}
 	// sale, CTV: ảnh có SĐT thì trả bản đã che; admin xem thử bản che: size "masked"
 	if !seesOriginal(u) || size == "masked" {
@@ -1379,7 +1392,7 @@ func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, 
 			log.Printf("che SĐT ảnh #%d: %v", p.ID, err)
 			_ = s.photos.SetPhoneMask(ctx, p.ID, []byte("[]")) // ảnh không quét được: không chặn xem mãi
 		} else if mb != nil {
-			return mb, "image/jpeg", nil
+			return mb, "image/jpeg", p.Rotate, nil
 		}
 	}
 	var b []byte
@@ -1392,13 +1405,13 @@ func (s *houseService) PhotoFile(ctx context.Context, u *model.User, pid int64, 
 		b, err = s.files.ReadPhoto(p.SHA256, true)
 	}
 	if err != nil {
-		return nil, "", fail(ErrNotFound, "Không tìm thấy file ảnh.")
+		return nil, "", 0, fail(ErrNotFound, "Không tìm thấy file ảnh.")
 	}
 	mime := "image/jpeg"
 	if size == "original" {
 		mime = p.Mime
 	}
-	return b, mime, nil
+	return b, mime, p.Rotate, nil
 }
 
 // ---------- AI đọc ảnh (chạy nền) ----------
@@ -1928,6 +1941,33 @@ func (s *houseService) SetScope(ctx context.Context, by *model.User, id int64, s
 	label := map[string]string{model.ScopeOut: "Chỉ chụp ngoài", model.ScopeBoth: "Chụp trong + ngoài"}[scope]
 	s.note(ctx, by, ActScope, id, fmt.Sprintf("%s, tiền %s → %s", label, Money(h.Amount), Money(amount)))
 	return fmt.Sprintf("Hồ sơ #%d: %s, %s.", id, label, Money(amount)), nil
+}
+
+// RotatePhoto: admin xoay ảnh chụp ngang/ngược (deg 90, -90, 180 cộng dồn). Chỉ lưu góc, ảnh trả ra được xoay khi
+// đọc; file gốc, mã ảnh, vùng che SĐT giữ nguyên. Hồ sơ ở trạng thái nào cũng xoay được.
+func (s *houseService) RotatePhoto(ctx context.Context, by *model.User, id, pid int64, deg int) (string, error) {
+	if deg != 90 && deg != -90 && deg != 180 {
+		return "", fail(ErrInvalidInput, "Góc xoay không hợp lệ.")
+	}
+	if _, err := s.load(ctx, by, id); err != nil {
+		return "", err
+	}
+	p, err := s.photos.Get(ctx, pid)
+	if errors.Is(err, repository.ErrNotFound) || (err == nil && p.HouseID != id) {
+		return "", fail(ErrNotFound, "Không tìm thấy ảnh, có thể đã bị xoá. Tải lại trang nhé.")
+	}
+	if err != nil {
+		return "", err
+	}
+	n := ((p.Rotate+deg)%360 + 360) % 360
+	if err := s.photos.SetRotate(ctx, id, pid, n); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return "", fail(ErrNotFound, "Không tìm thấy ảnh, có thể đã bị xoá. Tải lại trang nhé.")
+		}
+		return "", err
+	}
+	s.note(ctx, by, ActRotatePhoto, id, fmt.Sprintf("Xoay ảnh (mã ảnh %d) %d°", pid, n))
+	return "Đã xoay ảnh.", nil
 }
 
 // RemovePhoto: admin xoá 1 ảnh không đạt tiêu chuẩn (mờ, không phải công trình, lộ thông tin...) khỏi hồ sơ, ở mọi

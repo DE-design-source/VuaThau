@@ -664,6 +664,30 @@ func (h *HouseHandler) RemovePhoto(w http.ResponseWriter, r *http.Request) {
 	msg(w, m)
 }
 
+// RotatePhoto handles POST /api/v1/houses/{id}/photos/{pid}/rotate (admin): {deg: 90|-90|180} -> xoay ảnh.
+func (h *HouseHandler) RotatePhoto(w http.ResponseWriter, r *http.Request) {
+	id, valid := idOr400(w, r, "id")
+	if !valid {
+		return
+	}
+	pid, valid := idOr400(w, r, "pid")
+	if !valid {
+		return
+	}
+	var in struct {
+		Deg int `json:"deg"`
+	}
+	if !bodyOr400(w, r, &in) {
+		return
+	}
+	m, err := h.svc.RotatePhoto(r.Context(), me(r), id, pid, in.Deg)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	msg(w, m)
+}
+
 // AdminAddPhotos handles POST /api/v1/houses/{id}/photos/admin (admin, multipart files + meta): thêm ảnh vào hồ sơ.
 func (h *HouseHandler) AdminAddPhotos(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")

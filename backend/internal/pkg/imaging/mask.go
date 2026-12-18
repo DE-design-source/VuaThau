@@ -101,6 +101,24 @@ func MaskJPEG(data []byte, boxes []RelBox) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// RotateJPEG: xoay ảnh deg độ theo chiều kim đồng hồ (90, 180, 270; góc khác trả nguyên ảnh). Ảnh có thẻ EXIF
+// Orientation (ảnh gốc) được dựng đúng chiều trước rồi mới xoay; kết quả là JPEG không còn EXIF.
+func RotateJPEG(data []byte, deg int) ([]byte, error) {
+	o := map[int]int{90: 6, 180: 3, 270: 8}[deg]
+	if o == 0 {
+		return data, nil
+	}
+	img, _, _, err := Open(data)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, orient8(img, o), &jpeg.Options{Quality: 90}); err != nil {
+		return nil, fmt.Errorf("encode jpeg: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
 // ShrinkJPEG: thu nhỏ ảnh (cạnh dài <= max) rồi nén JPEG chất lượng quality. Dùng cho ảnh nhỏ (thẻ bản đồ):
 // ảnh vào đã nhỏ (cỡ thẻ 640px) nên dùng CatmullRom cho nét, vẫn nhanh.
 func ShrinkJPEG(data []byte, max, quality int) ([]byte, error) {

@@ -290,6 +290,8 @@ type Photo struct {
 	CoverScore int `json:"cover_score"`
 	// CoverScored: AI đã chấm (cover_at, migration 032); chưa chấm thì CoverScore = 0 không có nghĩa là ảnh xấu
 	CoverScored bool `json:"-"`
+	// Rotate: góc admin xoay ảnh khi hiện (0, 90, 180, 270 theo chiều kim đồng hồ; migration 053). File gốc không đổi.
+	Rotate int `json:"rotate"`
 }
 
 // Log: 1 dòng lịch sử thao tác trên hồ sơ / phiếu chi.
