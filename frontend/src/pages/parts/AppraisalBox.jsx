@@ -4,7 +4,7 @@ import { useState } from 'react'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import houseApi from '@/api/houseApi'
-import { Button, PageState } from '@/components/ui'
+import { Button, Icon, PageState } from '@/components/ui'
 import VoiceNote from './VoiceNote'
 
 const STAR = 'M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'
@@ -32,6 +32,9 @@ function Form({ id, d, reload }) {
   const mean = done ? criteria.reduce((s, c) => s + (scores[c.key] || 0), 0) / done : 0
   // bấm lại đúng số sao đang chọn: bỏ chấm tiêu chí đó
   const rate = (k, n) => setScores({ ...scores, [k]: scores[k] === n ? 0 : n })
+  // góp ý 18/12/2026: phiếu đã lưu, chưa sửa gì thêm thì nút đổi màu xanh lá "Đã lưu"; sửa sao / ghi chú thì về nút Lưu
+  const same = (a, b) => criteria.every((c) => (a[c.key] || 0) === (b[c.key] || 0))
+  const isSaved = !!d.updated_at && same(scores, d.scores || {}) && note.trim() === (d.note || '').trim()
 
   return (
     <section className="td" aria-labelledby="td-title">
@@ -82,13 +85,19 @@ function Form({ id, d, reload }) {
             </strong>
           </span>
           <Button
-            variant="secondary"
-            className="td-save"
+            variant={isSaved ? 'secondary' : 'primary'}
+            className={`td-save${isSaved ? ' is-saved' : ''}`}
             loading={busy === 'save'}
             disabled={!done && !note.trim()}
             onClick={() => act('save', () => houseApi.saveAppraisal(id, { scores, note }))}
           >
-            Lưu thẩm định
+            {isSaved ? (
+              <>
+                <Icon name="check" size={15} /> Đã lưu thẩm định
+              </>
+            ) : (
+              'Lưu thẩm định'
+            )}
           </Button>
         </div>
       </div>

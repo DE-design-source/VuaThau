@@ -3635,6 +3635,12 @@ a {
   padding: 0 14px;
   font-size: 13px;
 }
+.td .td-save.is-saved {
+  gap: 6px;
+  color: var(--tone-ok);
+  background: var(--tone-ok-bg);
+  border-color: var(--tone-ok);
+}
 @media (max-width: 960px) {
   .hp-right {
     border-left: 0;
