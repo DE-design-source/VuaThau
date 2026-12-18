@@ -109,7 +109,7 @@ type HouseRepository interface {
 	SiteDates(ctx context.Context) ([]SiteDate, error)
 	Journal(ctx context.Context, lat, lng, deg float64, self, ctvID int64) ([]JournalHouse, error)
 	Covers(ctx context.Context, ids []int64) (map[int64]Cover, error)
-	SearchSites(ctx context.Context, q string, ctvID int64) ([]SiteHit, error)
+	SearchSites(ctx context.Context, q string, ctvID int64, approved bool) ([]SiteHit, error)
 	CountSource(ctx context.Context, source string) (int, error)
 	SetProvince(ctx context.Context, id int64, code string) error
 	// WardTodo / SetWard: việc nền điền phường / xã mới (ward_repository.go, service/ward_fill.go)

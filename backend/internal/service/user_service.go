@@ -380,7 +380,10 @@ func (s *userService) AddCTV(ctx context.Context, by *model.User, in AddCTVInput
 	if name == "" || !ValidPhone(phone) {
 		return nil, "", fail(ErrInvalidInput, "Chưa tạo: cần họ tên và SĐT hợp lệ (10-11 số, bắt đầu bằng 0).")
 	}
-	if utf8.RuneCountInString(in.Password) < 6 || len(in.Password) > 72 {
+	// CTV đăng nhập app bằng SĐT, không cần mật khẩu: bỏ trống thì máy chủ tự đặt mật khẩu ngẫu nhiên (18/12/2026)
+	if in.Password == "" {
+		in.Password = randomSecret()
+	} else if utf8.RuneCountInString(in.Password) < 6 || len(in.Password) > 72 {
 		return nil, "", fail(ErrInvalidInput, "Chưa tạo: mật khẩu cần ít nhất 6 ký tự.")
 	}
 	bank := ""

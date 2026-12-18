@@ -49,7 +49,7 @@ function Batch({ id, d, reload }) {
             <dd>{b.ctv_bank || '—'}</dd>
             <dt>Mã giao dịch</dt>
             <dd>{b.ref || <span className="muted">Không ghi</span>}</dd>
-            <dt>Kế toán</dt>
+            <dt>Người lập</dt>
             <dd>{b.by_name || '—'}</dd>
           </dl>
           {kt && (

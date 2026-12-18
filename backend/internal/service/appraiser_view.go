@@ -16,6 +16,9 @@ const hiddenPhone = "•••• ••• •••"
 
 func isAppraiser(u *model.User) bool { return u != nil && u.Role == model.RoleThamDinh }
 
+// appraiserStatuses: hồ sơ thẩm định viên được thấy (như saleVisible của bản đồ / app).
+var appraiserStatuses = []string{model.StatusPending, model.StatusReturned, model.StatusApproved, model.StatusPaid}
+
 // appraiserHouse: bỏ ngân hàng, SĐT CTV, tiền; che SĐT nhà thầu (cả giá trị AI đọc khác).
 func appraiserHouse(h *model.House) {
 	h.CTVBank, h.CTVPhone, h.Amount = "", "", 0

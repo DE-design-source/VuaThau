@@ -45,9 +45,27 @@ func appraisalView(a *model.Appraisal) *AppraisalView {
 	return &AppraisalView{Criteria: model.AppraisalCriteria, MaxStars: model.AppraisalMaxStars, Appraisal: a}
 }
 
+// visible: thẩm định viên chỉ chấm hồ sơ chờ duyệt, trả lại, đã duyệt, đã chi (như app, bản đồ); admin chấm mọi hồ sơ.
+func (s *AppraisalService) visible(ctx context.Context, u *model.User, hid int64) error {
+	if u.Role == model.RoleAdmin {
+		return nil
+	}
+	ok, err := s.repo.Visible(ctx, hid)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fail(ErrNotFound, "Không tìm thấy hồ sơ.")
+	}
+	return nil
+}
+
 func (s *AppraisalService) Get(ctx context.Context, u *model.User, hid int64) (*AppraisalView, error) {
 	if !canAppraise(u) { // CTV chưa được bật quyền thẩm định
 		return nil, ErrForbidden
+	}
+	if err := s.visible(ctx, u, hid); err != nil {
+		return nil, err
 	}
 	a, err := s.repo.Get(ctx, hid, u.ID)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -62,6 +80,9 @@ func (s *AppraisalService) Get(ctx context.Context, u *model.User, hid int64) (*
 func (s *AppraisalService) Save(ctx context.Context, u *model.User, hid int64, in AppraisalInput) (*AppraisalView, string, error) {
 	if !canAppraise(u) {
 		return nil, "", ErrForbidden
+	}
+	if err := s.visible(ctx, u, hid); err != nil {
+		return nil, "", err
 	}
 	scores := map[string]int{}
 	for k, v := range in.Scores {

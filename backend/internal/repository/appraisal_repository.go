@@ -20,6 +20,8 @@ type AppraisalRepository interface {
 	// ForHouse: mọi phiếu đã lưu của hồ sơ hid kèm tên thẩm định viên, mới nhất trước. saleOnly: hồ sơ phải là hồ sơ sale
 	// được xem (saleApproved: đã duyệt), không thì ErrNotFound. Không có hồ sơ: ErrNotFound.
 	ForHouse(ctx context.Context, hid int64, saleOnly bool) ([]model.AppraisalBy, error)
+	// Visible: hồ sơ thẩm định viên được chấm (saleVisible: chờ duyệt, trả lại, đã duyệt, đã chi).
+	Visible(ctx context.Context, hid int64) (bool, error)
 }
 
 type appraisalRepository struct{ db *pgxpool.Pool }
@@ -73,4 +75,10 @@ func (r *appraisalRepository) Save(ctx context.Context, a *model.Appraisal) erro
 		return ErrNotFound
 	}
 	return err
+}
+
+func (r *appraisalRepository) Visible(ctx context.Context, hid int64) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM houses h WHERE h.id = $1 AND `+saleVisible+`)`, hid).Scan(&ok)
+	return ok, err
 }

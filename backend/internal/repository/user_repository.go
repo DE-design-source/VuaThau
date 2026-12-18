@@ -243,16 +243,22 @@ func (r *userRepository) Anonymize(ctx context.Context, id int64, hash string) e
 	// CTV ghép Messenger: gỡ ghép để hồ sơ gửi sau này không vào tài khoản đã xoá, ghi dấu cả mã khách để đọc lùi
 	// bản ghi cũ không tạo lại tài khoản (DeletedSince)
 	// nhà thầu: bỏ SĐT phụ (công trình CTV ghi số đó không còn hiện cho tài khoản đã xoá)
+	// nhà thầu: xoá tên công ty, nhãn in ảnh; dòng tự đăng ký trong app (contractors "app-<SĐT>") bỏ tên, SĐT, ghi chú
 	return r.exec(ctx, `
 		WITH mark AS (
 			INSERT INTO deleted_phones (phone_hash) SELECT encode(sha256(convert_to(k, 'UTF8')), 'hex')
 			FROM users, unnest(ARRAY[username, inbox_contact]) k WHERE id = $1 AND k IS NOT NULL
 			ON CONFLICT (phone_hash) DO UPDATE SET deleted_at = NOW()
 		), alt AS (
-			UPDATE nt_profiles SET alt_phones = '{}' WHERE user_id = $1
+			UPDATE nt_profiles SET alt_phones = '{}', company = '', brand = '', logo_sha = '', updated_at = NOW() WHERE user_id = $1
+		), reg AS (
+			UPDATE contractors SET name = $6, contact = '', phone = '', email = '', note = '', verified = false,
+				lark_record = 'xoa-u' || id_of.id, updated_at = NOW()
+			FROM (SELECT id, username FROM users WHERE id = $1) id_of WHERE lark_record = 'app-' || id_of.username
 		)
 		UPDATE users SET name = CASE WHEN role = 'nhathau' THEN $6 ELSE $2 END, username = $3, email = NULL, google_sub = NULL,
-			bank = '', inbox_contact = NULL, password_hash = $4, locked = $5, token_version = token_version + 1
+			bank = '', inbox_contact = NULL, inbox_info = NULL, inbox_at = NULL, note = '', region = '',
+			password_hash = $4, locked = $5, token_version = token_version + 1
 		WHERE id = $1`,
 		id, fmt.Sprintf("CTV đã xoá #%d", id), fmt.Sprintf("xoa-%d", id), hash, model.LockedDeleted, fmt.Sprintf("Nhà thầu đã xoá #%d", id))
 }

@@ -59,6 +59,7 @@ function House({ id, d, reload, order }) {
   const [del, setDel] = useState(null) // id ảnh admin đang chọn xoá
   const [sheets, setSheets] = useState(0) // admin vừa lưu phiếu: tải lại khung Phiếu đã chấm
   const [made, setMade] = useState(null) // mã hồ sơ vừa tách (giữ ở đây: khối Tách hồ sơ dựng lại khi số ảnh đổi)
+  const [infoDirty, setInfoDirty] = useState(false) // thông tin công trình sửa chưa lưu: khoá Duyệt, Hồ sơ kế tiếp
   const h = d.house
   const ps = d.photos || []
   // thẩm định viên: máy chủ không gửi tiền, tài khoản, SĐT CTV (appraiser_view.go), không hiện các ô này; chấm phiếu thẩm định
@@ -287,7 +288,7 @@ function House({ id, d, reload, order }) {
         {/* ---------------- cột phải ---------------- */}
         <div className="hp-right">
           <div className="hp-actions">
-            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} />}
+            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} unsaved={infoDirty} />}
             {admin && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
               <div className="hp-done">
                 <div>
@@ -323,7 +324,7 @@ function House({ id, d, reload, order }) {
             )}
           </div>
 
-          <InfoForm id={id} h={h} act={act} busy={busy} stages={stages} aiTag={d.ai_fields || []} editable={admin && h.status !== 'da_chi'} />
+          <InfoForm id={id} h={h} act={act} busy={busy} stages={stages} aiTag={d.ai_fields || []} editable={admin && h.status !== 'da_chi'} onDirty={setInfoDirty} />
           {/* góp ý 17/12/2026: admin và thẩm định viên chấm phiếu ngay ở trang công trình; admin xem thêm phiếu của mọi người */}
           {(td || role === 'admin') && <AppraisalBox id={id} onSaved={() => setSheets((n) => n + 1)} />}
           {role === 'admin' && <AppraisalsView key={sheets} id={id} title="Phiếu đã chấm" />}
@@ -728,7 +729,7 @@ function AIRead({ v, use }) {
   )
 }
 
-function Review({ id, act, busy, left, next, order, reasons, mediaSig }) {
+function Review({ id, act, busy, left, next, order, reasons, mediaSig, unsaved }) {
   const [mode, setMode] = useState('') // '' | tra_lai | tu_choi
   const [reason, setReason] = useState('')
   // Duyệt xong sang hồ sơ chờ duyệt kế tiếp theo đúng thứ tự đang duyệt ở hàng chờ (next_id), hết thì về hàng chờ
@@ -747,12 +748,19 @@ function Review({ id, act, busy, left, next, order, reasons, mediaSig }) {
         <Button variant="secondary" className="btn-danger" onClick={() => setMode(mode === 'tu_choi' ? '' : 'tu_choi')}>
           Từ chối
         </Button>
-        <Button onClick={() => send('duyet')} loading={busy === 'duyet'} disabled={!!busy}>
+        <Button onClick={() => send('duyet')} loading={busy === 'duyet'} disabled={!!busy || unsaved}>
           Duyệt hồ sơ
         </Button>
         <div className="hp-next">
-          <small>{left > 0 ? `Còn ${left} hồ sơ chờ duyệt khác` : 'Hồ sơ chờ duyệt cuối cùng'}</small>
-          <Link to={next ? to(next) : '/queue'}>
+          <small className={unsaved ? 'text-bad' : undefined}>
+            {unsaved ? 'Lưu hoặc huỷ thông tin vừa sửa trước khi duyệt' : left > 0 ? `Còn ${left} hồ sơ chờ duyệt khác` : 'Hồ sơ chờ duyệt cuối cùng'}
+          </small>
+          <Link
+            to={next ? to(next) : '/queue'}
+            aria-disabled={unsaved || undefined}
+            tabIndex={unsaved ? -1 : undefined}
+            style={unsaved ? { opacity: 0.4, pointerEvents: 'none' } : undefined}
+          >
             {next ? 'Hồ sơ kế tiếp' : 'Về hàng chờ'}
             <svg width="12" height="12" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true">
               <path d="M12 4l12 12-12 12" />
@@ -780,7 +788,7 @@ function Review({ id, act, busy, left, next, order, reasons, mediaSig }) {
 }
 
 /** Thông tin công trình: khung ô kiểu Airbnb; admin sửa được (ghi lịch sử), vai trò khác chỉ xem. */
-function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
+function InfoForm({ id, h, act, busy, stages, aiTag, editable, onDirty }) {
   const init = {
     address: h.address || '',
     floors: h.floors ?? '',
@@ -803,6 +811,10 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable }) {
   const [more, setMore] = useState(() => h.ai_diff?.floors != null || h.ai_diff?.stage != null)
   const changed = Object.keys(init).filter((k) => String(f[k]) !== String(init[k]))
   const dirty = changed.length > 0
+  useEffect(() => {
+    onDirty?.(dirty)
+    return () => onDirty?.(false)
+  }, [dirty, onDirty])
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const ai = (k) => aiTag.includes(k) && <em className="hp-aitag">AI đọc</em>
   // AI đọc khác giá trị đang lưu; ẩn khi ô đã được sửa thành đúng giá trị AI

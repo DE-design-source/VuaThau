@@ -71,9 +71,9 @@ type SiteHit struct {
 }
 
 // SearchSites: tìm công trình (đã gửi, không bị từ chối, có toạ độ) theo tên / SĐT nhà thầu, địa chỉ, mã.
-// ctvID > 0: chỉ công trình của CTV đó (CTV không được xem chi tiết công trình người khác).
-func (r *houseRepository) SearchSites(ctx context.Context, q string, ctvID int64) ([]SiteHit, error) {
-	where, args := SaleFilter{Q: q, CTVID: ctvID}.where()
+// ctvID > 0: chỉ công trình của CTV đó (CTV không được xem chi tiết công trình người khác). approved: chỉ đã duyệt (sale).
+func (r *houseRepository) SearchSites(ctx context.Context, q string, ctvID int64, approved bool) ([]SiteHit, error) {
+	where, args := SaleFilter{Q: q, CTVID: ctvID, Approved: approved}.where()
 	rows, err := r.db.Query(ctx, `SELECT h.id, h.contractor_name, h.address, h.lat, h.lng FROM houses h WHERE `+where+
 		` AND h.lat IS NOT NULL AND h.lng IS NOT NULL ORDER BY COALESCE(h.submitted_at, h.created_at) DESC LIMIT 6`, args...)
 	if err != nil {

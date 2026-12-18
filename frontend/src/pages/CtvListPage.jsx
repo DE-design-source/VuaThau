@@ -15,20 +15,14 @@ import { Button, DateRange, Empty, Filters, Icon, PageHead, PageState, Pager, Pi
 import { bankParts, money, vnDate } from '@/utils/format'
 
 const APP_URL = 'https://map.vuathau.com.vn/tai-app'
-const EMPTY = { name: '', phone: '', password: '', bank_name: '', bank_no: '', bank_owner: '' }
+const EMPTY = { name: '', phone: '', bank_name: '', bank_no: '', bank_owner: '' }
 
-// Mật khẩu 6 số, dễ đọc qua điện thoại / Zalo
-function randomPin() {
-  const a = new Uint32Array(1)
-  crypto.getRandomValues(a)
-  return String(a[0] % 1000000).padStart(6, '0')
-}
 
 function AddCtv({ reload, onClose }) {
   const [act, busy] = useAct(reload)
   const cfg = useCfg()
-  const [f, setF] = useState(() => ({ ...EMPTY, password: randomPin() }))
-  const [done, setDone] = useState(null) // { id, name, phone, password }
+  const [f, setF] = useState(EMPTY)
+  const [done, setDone] = useState(null) // { id, name, phone }
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const phoneOk = /^(0|\+84)\d{9,10}$/.test(f.phone.replace(/[\s.-]/g, ''))
 
@@ -57,7 +51,7 @@ function AddCtv({ reload, onClose }) {
             variant="ghost"
             onClick={() => {
               setDone(null)
-              setF({ ...EMPTY, password: randomPin() })
+              setF(EMPTY)
             }}
           >
             Tạo thêm CTV khác
@@ -76,7 +70,7 @@ function AddCtv({ reload, onClose }) {
       onSubmit={(e) => {
         e.preventDefault()
         act('add', () => ctvApi.add(f)).then(
-          (j) => j?.user && setDone({ id: j.user.id, name: j.user.name, phone: j.user.username, password: f.password }),
+          (j) => j?.user && setDone({ id: j.user.id, name: j.user.name, phone: j.user.username }),
         )
       }}
     >
@@ -96,15 +90,6 @@ function AddCtv({ reload, onClose }) {
           <span>Số điện thoại (dùng để đăng nhập)</span>
           <input className="input" inputMode="tel" value={f.phone} onChange={set('phone')} autoComplete="off" />
           {f.phone && !phoneOk && <small className="text-bad">SĐT 10-11 số, bắt đầu bằng 0 hoặc +84</small>}
-        </label>
-        <label className="field">
-          <span>Mật khẩu (từ 6 ký tự)</span>
-          <span className="row-wrap">
-            <input className="input mono" value={f.password} onChange={set('password')} autoComplete="new-password" />
-            <Button variant="ghost" type="button" onClick={() => setF({ ...f, password: randomPin() })}>
-              Tạo mật khẩu khác
-            </Button>
-          </span>
         </label>
       </div>
       <details>
@@ -129,7 +114,7 @@ function AddCtv({ reload, onClose }) {
           </label>
         </div>
       </details>
-      <Button type="submit" loading={busy === 'add'} disabled={!f.name.trim() || !phoneOk || f.password.length < 6}>
+      <Button type="submit" loading={busy === 'add'} disabled={!f.name.trim() || !phoneOk}>
         Tạo tài khoản
       </Button>
     </form>

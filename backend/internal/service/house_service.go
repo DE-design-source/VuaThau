@@ -434,6 +434,10 @@ func (s *houseService) load(ctx context.Context, u *model.User, id int64) (*mode
 	if err != nil {
 		return nil, err
 	}
+	// thẩm định viên (web) thấy như trên app: chờ duyệt, trả lại, đã duyệt, đã chi (không thấy nháp, hồ sơ bị từ chối)
+	if isAppraiser(u) && !slices.Contains(appraiserStatuses, h.Status) {
+		return nil, fail(ErrNotFound, "Không tìm thấy hồ sơ.")
+	}
 	h.CTVPhone = ctvPhone(h.CTVLogin, h.CTVInboxTel)
 	return h, nil
 }
@@ -524,7 +528,7 @@ func (s *houseService) SearchPlace(ctx context.Context, u *model.User, q string)
 	if u.Role == model.RoleCTV {
 		ctv = u.ID // CTV: chỉ công trình của mình
 	}
-	sites, err := s.houses.SearchSites(ctx, q, ctv)
+	sites, err := s.houses.SearchSites(ctx, q, ctv, u.Role == model.RoleSale) // sale: chỉ công trình đã duyệt, như bản đồ sale
 	if err != nil {
 		return nil, err
 	}
@@ -2229,6 +2233,17 @@ func (s *houseService) Overview(ctx context.Context, u *model.User, q OverviewQu
 	res.Counts = res.Chips
 	if res.Amounts, err = s.houses.AmountByStatusIn(ctx, f); err != nil {
 		return nil, err
+	}
+	if isAppraiser(u) { // chỉ 4 trạng thái được thấy, cả trên chip
+		for k := range res.Chips {
+			if !slices.Contains(appraiserStatuses, k) {
+				delete(res.Chips, k)
+			}
+		}
+		f.Statuses = appraiserStatuses
+		if !slices.Contains(appraiserStatuses, q.Status) {
+			q.Status, res.Filter.Status = "", ""
+		}
 	}
 	if q.Status != "" {
 		f.Statuses = []string{q.Status}
