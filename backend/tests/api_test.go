@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -58,6 +59,7 @@ type testEnv struct {
 	nt    *service.ContractorService
 	data  string // DATA_DIR của máy chủ test
 	seq   atomic.Int64
+	tdApp sync.Map // token CTV đăng nhập app bằng ô Thẩm định viên: gửi X-App-Role
 }
 
 type envSettings struct {
@@ -253,6 +255,9 @@ func (e *testEnv) send(t *testing.T, req *http.Request) apiResp {
 // sendRaw: không đòi JSON (ảnh, Excel).
 func (e *testEnv) sendRaw(t *testing.T, req *http.Request) apiResp {
 	t.Helper()
+	if _, ok := e.tdApp.Load(strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")); ok && req.Header.Get("X-Web-Role") == "" {
+		req.Header.Set("X-App-Role", model.RoleThamDinh)
+	}
 	res, err := e.srv.Client().Do(req)
 	if err != nil {
 		t.Fatalf("%s %s: %v", req.Method, req.URL.Path, err)

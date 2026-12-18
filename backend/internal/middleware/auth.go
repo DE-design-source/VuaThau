@@ -51,6 +51,10 @@ func Auth(jwtSecret string) func(http.Handler) http.Handler {
 // WebRoleHeader: web quản lý gửi vai trò muốn dùng (hiện chỉ "thamdinh" cho CTV có quyền thẩm định).
 const WebRoleHeader = "X-Web-Role"
 
+// AppRoleHeader: app gửi "thamdinh" khi đăng nhập bằng ô Thẩm định viên. Không gửi (đăng nhập ô Cộng tác viên) thì CTV
+// có quyền thẩm định vẫn chỉ là CTV: không thấy mục Thẩm định, không chấm phiếu (góp ý 18/12/2026).
+const AppRoleHeader = "X-App-Role"
+
 // UserLookup đọc người dùng theo id (repository; không có: repository.ErrNotFound).
 type UserLookup func(ctx context.Context, id int64) (*model.User, error)
 
@@ -81,6 +85,10 @@ func Session(lookup UserLookup, roles ...string) func(http.Handler) http.Handler
 				web := *u
 				web.Role = model.RoleThamDinh
 				u = &web
+			} else if u.Role == model.RoleCTV && u.Appraiser && r.Header.Get(AppRoleHeader) != model.RoleThamDinh {
+				ctv := *u
+				ctv.Appraiser = false
+				u = &ctv
 			}
 			if len(roles) > 0 {
 				allowed := false

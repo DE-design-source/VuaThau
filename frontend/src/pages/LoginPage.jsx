@@ -10,7 +10,7 @@ import { toast } from '@/services/toast'
 
 // Đăng nhập (góp ý 24/11/2026): chọn vai trò trước.
 //   Cộng tác viên / Nhà thầu: nhập SĐT -> kiểm tra trên máy chủ (đúng vai trò, đã có tài khoản) -> mở app web /app/
-//     đăng nhập sẵn (link /app/?as=...&phone=...). CTV chưa có tài khoản đăng ký trong app; nhà thầu chưa có thì
+//     đăng nhập sẵn (link /app/?as=..., SĐT qua sessionStorage). CTV chưa có tài khoản đăng ký trong app; nhà thầu chưa có thì
 //     mở form Đăng ký nhà thầu.
 //   Quản lý (admin, kế toán, sale, người kiểm duyệt): tên đăng nhập + mật khẩu.
 //   Thẩm định (16/12/2026): thẩm định viên là CTV được admin bật quyền thẩm định; nhập SĐT, vào web quản lý (giao diện
@@ -80,7 +80,15 @@ export default function LoginPage() {
     }
   }
 
-  const goApp = (as, p) => window.location.assign(`/app/?as=${as}&phone=${encodeURIComponent(p)}`)
+  // SĐT gửi sang app qua sessionStorage (cùng tab), không đặt trong link: không lộ trên thanh địa chỉ, lịch sử (18/12/2026)
+  const goApp = (as, p) => {
+    try {
+      sessionStorage.setItem('vuathau.appPhone', p)
+    } catch {
+      /* trình duyệt chặn lưu: app mở trang đăng nhập, nhập lại SĐT */
+    }
+    window.location.assign(`/app/?as=${as}`)
+  }
 
   const submitPhone = async (e, as = role) => {
     e?.preventDefault()

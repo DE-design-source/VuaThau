@@ -207,7 +207,7 @@ func (s *houseService) SaleProjects(ctx context.Context, f repository.SaleFilter
 }
 
 // AppraiserProjects: dự án cho CTV có quyền thẩm định (mục Thẩm định trên app). SĐT nhà thầu hiện như thẩm định viên
-// (appraiserHouse, góp ý 18/12/2026); Appraised: mình đã lưu phiếu. Vai trò khác: không đổi gì.
+// (góp ý 18/12/2026; chỉ phiên đăng nhập ô Thẩm định viên mới tới đây, xem middleware.AppRoleHeader); Appraised: mình đã lưu phiếu. Vai trò khác: không đổi gì.
 func (s *houseService) AppraiserProjects(ctx context.Context, u *model.User, rows []repository.SaleProject) error {
 	if u == nil || u.Role != model.RoleCTV || len(rows) == 0 {
 		return nil

@@ -50,6 +50,18 @@ func TestCTVThamDinh(t *testing.T) {
 	toggle(td, td.User.ID, true, http.StatusForbidden)
 	toggle(admin, kt.User.ID, true, http.StatusBadRequest)
 	toggle(kd, td.User.ID, true, http.StatusOK)
+	// góp ý 18/12/2026: đăng nhập ô Cộng tác viên (app không gửi X-App-Role) thì không có mục Thẩm định
+	for _, p := range []string{list, project, sheet} {
+		expectStatus(t, e.do(t, http.MethodGet, p, td.AccessToken, nil), http.StatusForbidden)
+	}
+	var asCTV struct {
+		User model.User `json:"user"`
+	}
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/me", td.AccessToken, nil), &asCTV)
+	if asCTV.User.Appraiser {
+		t.Fatal("đăng nhập ô Cộng tác viên vẫn có quyền thẩm định")
+	}
+	e.tdApp.Store(td.AccessToken, true) // từ đây: app đăng nhập ô Thẩm định viên
 	// ô Thẩm định trên app: đăng nhập SĐT như CTV, chỉ CTV đã bật quyền
 	phoneLogin := func(p string, want int) {
 		t.Helper()
@@ -146,6 +158,7 @@ func TestCTVThamDinh(t *testing.T) {
 		t.Fatalf("migration 049: %s %v", role, on)
 	}
 	again := e.login(t, old.User.Username, testPass)
+	e.tdApp.Store(again.AccessToken, true)
 	var v service.AppraisalView
 	decodeData(t, e.do(t, http.MethodGet, sheet, again.AccessToken, nil), &v)
 	if v.Scores["be_tong"] != 2 {
@@ -226,6 +239,7 @@ func TestThamDinhVienKhongBiChanTrung(t *testing.T) {
 	td := e.register(t, "Thẩm định viên chụp lại")
 	admin := e.staff(t, model.RoleAdmin)
 	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/ctvs/%d/appraiser", td.User.ID), admin.AccessToken, map[string]bool{"on": true}), http.StatusOK)
+	e.tdApp.Store(td.AccessToken, true)
 	h1 := e.newHouseP(t, ctv, 5, 7000, 10.90, "0901 234 567")
 	h2, r := e.uploadAndSave(t, td, 5, 7100, 10.9001, "0901234567")
 	var saved struct {
