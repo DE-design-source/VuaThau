@@ -8,8 +8,8 @@ import (
 )
 
 // Thẩm định viên (rà lỗi 15/12/2026, slide 28): chỉ cần ảnh + thông tin công trình để chấm phiếu thẩm định. Không nhận
-// số tài khoản, SĐT CTV, tiền hồ sơ / chờ thanh toán, lịch sử chi; SĐT nhà thầu che như trên ảnh (ảnh của vai trò này đã
-// là bản che SĐT, xem seesOriginal). Admin, kế toán giữ nguyên dữ liệu đầy đủ.
+// số tài khoản, SĐT CTV, tiền hồ sơ / chờ thanh toán, lịch sử chi. SĐT nhà thầu: mở lại (góp ý 18/12/2026) để gọi nhà
+// thầu khi thẩm định; ảnh vẫn là bản che SĐT (xem seesOriginal). Admin, kế toán giữ nguyên dữ liệu đầy đủ.
 
 // hiddenPhone: SĐT đã che (cùng dạng chữ che của web, frontend/src/utils/privacy.js; isMasked chặn lưu ngược lên).
 const hiddenPhone = "•••• ••• •••"
@@ -19,15 +19,9 @@ func isAppraiser(u *model.User) bool { return u != nil && u.Role == model.RoleTh
 // appraiserStatuses: hồ sơ thẩm định viên được thấy (như saleVisible của bản đồ / app).
 var appraiserStatuses = []string{model.StatusPending, model.StatusReturned, model.StatusApproved, model.StatusPaid}
 
-// appraiserHouse: bỏ ngân hàng, SĐT CTV, tiền; che SĐT nhà thầu (cả giá trị AI đọc khác).
+// appraiserHouse: bỏ ngân hàng, SĐT CTV, tiền; SĐT nhà thầu giữ nguyên.
 func appraiserHouse(h *model.House) {
 	h.CTVBank, h.CTVPhone, h.Amount = "", "", 0
-	if h.ContractorPhone != "" {
-		h.ContractorPhone = hiddenPhone
-	}
-	if _, ok := h.AIDiff["contractor_phone"]; ok {
-		h.AIDiff["contractor_phone"] = hiddenPhone
-	}
 	h.Note = hideInNote(h.Note)
 }
 

@@ -119,8 +119,7 @@ func TestAppraiserGetsRedactedHouse(t *testing.T) {
 	}
 	money := regexp.MustCompile(`\d{1,3}(\.\d{3})+đ`)
 	d := raGet(t, e, td.AccessToken, id)
-	if d.House.CTVBank != "" || d.House.CTVPhone != "" || d.House.Amount != 0 || strings.Contains(d.House.ContractorPhone, "0901") ||
-		d.House.ContractorPhone == "" {
+	if d.House.CTVBank != "" || d.House.CTVPhone != "" || d.House.Amount != 0 || d.House.ContractorPhone != "0901234567" {
 		t.Fatalf("thẩm định viên nhận dữ liệu riêng: %+v", d.House)
 	}
 	if d.Pay != 0 || len(d.PayScope) != 0 {
@@ -156,7 +155,7 @@ func TestAppraiserGetsRedactedHouse(t *testing.T) {
 		}
 	}
 	for _, h := range ov.Rows {
-		if h.CTVBank != "" || h.CTVPhone != "" || h.Amount != 0 || strings.Contains(h.ContractorPhone, "0901") {
+		if h.CTVBank != "" || h.CTVPhone != "" || h.Amount != 0 || !strings.HasPrefix(h.ContractorPhone, "0901") {
 			t.Fatalf("dòng danh sách thẩm định: %+v", h)
 		}
 	}

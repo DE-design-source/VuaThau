@@ -73,11 +73,11 @@ func TestCTVThamDinh(t *testing.T) {
 		t.Fatalf("danh sách CTV chưa có quyền thẩm định: %+v", rows.Rows)
 	}
 
-	// CTV thẩm định: danh sách (SĐT nhà thầu che), chi tiết, ảnh, phiếu; vẫn dùng trang CTV như cũ
+	// CTV thẩm định: danh sách (SĐT nhà thầu hiện, góp ý 18/12/2026), chi tiết, ảnh, phiếu; vẫn dùng trang CTV như cũ
 	var l service.SaleProjectList
 	decodeData(t, e.do(t, http.MethodGet, list, td.AccessToken, nil), &l)
 	i := slices.IndexFunc(l.Rows, func(p repository.SaleProject) bool { return p.ID == hid })
-	if i < 0 || l.Rows[i].Appraised || l.Rows[i].ContractorPhone == phone {
+	if i < 0 || l.Rows[i].Appraised || l.Rows[i].ContractorPhone == "" || strings.Contains(l.Rows[i].ContractorPhone, "•") {
 		t.Fatalf("danh sách thẩm định: %+v", l.Rows)
 	}
 	expectStatus(t, e.do(t, http.MethodGet, project, td.AccessToken, nil), http.StatusOK)

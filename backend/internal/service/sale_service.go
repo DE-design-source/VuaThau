@@ -206,8 +206,8 @@ func (s *houseService) SaleProjects(ctx context.Context, f repository.SaleFilter
 	return &SaleProjectList{Rows: rows, Found: total, Page: page, Pages: max(1, (total+salePageSize-1)/salePageSize)}, nil
 }
 
-// AppraiserProjects: dự án cho CTV có quyền thẩm định (mục Thẩm định trên app). SĐT nhà thầu che như thẩm định viên
-// (appraiserHouse); Appraised: mình đã lưu phiếu. Vai trò khác: không đổi gì.
+// AppraiserProjects: dự án cho CTV có quyền thẩm định (mục Thẩm định trên app). SĐT nhà thầu hiện như thẩm định viên
+// (appraiserHouse, góp ý 18/12/2026); Appraised: mình đã lưu phiếu. Vai trò khác: không đổi gì.
 func (s *houseService) AppraiserProjects(ctx context.Context, u *model.User, rows []repository.SaleProject) error {
 	if u == nil || u.Role != model.RoleCTV || len(rows) == 0 {
 		return nil
@@ -215,9 +215,6 @@ func (s *houseService) AppraiserProjects(ctx context.Context, u *model.User, row
 	ids := make([]int64, len(rows))
 	for i := range rows {
 		ids[i] = rows[i].ID
-		if rows[i].ContractorPhone != "" {
-			rows[i].ContractorPhone = hiddenPhone
-		}
 	}
 	mine, err := s.houses.AppraisedBy(ctx, u.ID, ids)
 	if err != nil {
