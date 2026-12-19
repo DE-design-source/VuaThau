@@ -92,3 +92,28 @@ func TestNormalizeContractorNames(t *testing.T) {
 		t.Fatal("trigger giờ cập nhật chưa bật lại")
 	}
 }
+
+// Gemini hết tiền (402) làm hồ sơ nháp "AI lỗi": máy chủ khởi động lại thì AI đọc lại; hồ sơ đã gửi không đọc lại.
+func TestFailedAIDraftsReadAgain(t *testing.T) {
+	t.Parallel()
+	fa := &roAI{}
+	e := newTestEnv(t, func(s *envSettings) { s.ai = fa })
+	ctv := e.register(t, "CTV AI lỗi")
+	r := e.upload(t, "/api/v1/houses", ctv.AccessToken, "files", [][]byte{photo(t, 62000), photo(t, 62001)}, map[string]string{"meta": cameraMeta(2, 10.80)})
+	var up uploadRes
+	decodeData(t, r, &up)
+	e.house.Wait()
+	sent := e.roHouseAI(t, ctv, 5, 62100, 11.80)
+	e.roExec(t, `UPDATE houses SET ai_state = 'loi'`)
+
+	if err := e.house.ResumeAI(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.house.Wait()
+	if s := roOne[string](t, e, `SELECT ai_state FROM houses WHERE id = $1`, *up.HouseID); s != model.AIDone {
+		t.Fatalf("hồ sơ nháp AI lỗi chưa được đọc lại: %q", s)
+	}
+	if s := roOne[string](t, e, `SELECT ai_state FROM houses WHERE id = $1`, sent); s != model.AIFailed {
+		t.Fatalf("hồ sơ đã gửi bị đọc lại: %q", s)
+	}
+}

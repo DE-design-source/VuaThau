@@ -139,7 +139,8 @@ func run() error {
 		noteAI, _ = ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, "").(ai.Transcriber)
 		// so công trình trùng (chặn chụp trùng) vẫn dùng Claude nếu có khoá
 		cmp, _ := photoAI.(ai.Comparer)
-		photoAI, photoAIModel = ai.WithComparer(ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, ""), cmp), cfg.GeminiModel
+		// Gemini lỗi (hết tiền, quá tải) thì đọc bằng Claude, hồ sơ không kẹt "AI lỗi" (19/12/2026)
+		photoAI, photoAIModel = ai.WithComparer(ai.WithFallback(ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, ""), photoAI), cmp), cfg.GeminiModel
 	}
 	houseSvc := service.NewHouseService(service.HouseDeps{
 		Houses: houseRepo, Photos: photoRepo, Logs: logRepo, Users: userRepo, Payments: payRepo, Settings: settingsRepo,
@@ -195,6 +196,11 @@ func run() error {
 	if lc := lark.New(cfg.LarkAPI, cfg.LarkAppID, cfg.LarkAppSecret, "", cfg.LarkNTExportBase, cfg.LarkNTExportTable); lc != nil {
 		go ntSvc.RunLarkExport(maskCtx, lc)
 	}
+	// Máy chủ mất mạng ra ngoài quá 5 phút (bản đồ app xám): báo nhóm Lark, có mạng lại báo tiếp (19/12/2026)
+	if wh := lark.NewWebhook(cfg.LarkNetHook); wh != nil {
+		go service.NewNetWatch(wh).Run(maskCtx)
+	}
+	log.Printf("Canh mạng ra ngoài, báo Lark: %v", cfg.LarkNetHook != "")
 	if wh := lark.NewWebhook(cfg.LarkNTReportHook); wh != nil {
 		go ntSvc.RunNTReport(maskCtx, wh, cfg.PublicURL)
 	}

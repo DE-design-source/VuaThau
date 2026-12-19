@@ -791,7 +791,10 @@ func (r *houseRepository) ApplyAIPart(ctx context.Context, id int64, got model.H
 }
 
 func (r *houseRepository) AIReading(ctx context.Context) ([]model.House, error) {
-	return r.listWhere(ctx, `h.ai_state = 'dang_doc'`)
+	// kèm hồ sơ nháp / trả lại của app AI đọc lỗi trong 7 ngày: khởi động lại thì đọc lại (19/12/2026: Gemini hết
+	// tiền 402, hồ sơ kẹt "AI lỗi" không có tên, SĐT nhà thầu)
+	return r.listWhere(ctx, `h.ai_state = 'dang_doc' OR (h.ai_state = 'loi' AND h.status IN ('nhap', 'tra_lai')
+		AND h.source <> 'inbox' AND h.updated_at > NOW() - INTERVAL '7 days')`)
 }
 
 func (r *houseRepository) DriveQueue(ctx context.Context) ([]model.House, error) {

@@ -79,6 +79,9 @@ type Config struct {
 	// LarkUsageHook: bot nhóm Lark nhận báo cáo dùng app hằng ngày và thẻ "Máy bỏ app" (LARK_APP_USAGE_WEBHOOK;
 	// trống: dùng LARK_APP_DOWNLOAD_WEBHOOK; cả hai trống: không báo).
 	LarkUsageHook string
+	// LarkNetHook: bot nhóm Lark nhận báo máy chủ mất mạng ra ngoài quá 5 phút và lúc có mạng lại
+	// (LARK_NET_ALERT_WEBHOOK; trống: dùng LarkUsageHook; cả hai trống: không báo).
+	LarkNetHook string
 	// FCMCredentials: đường dẫn file JSON khoá service account Firebase (ping máy để biết đã gỡ app). Trống: tắt Firebase.
 	FCMCredentials string
 	// AppGoneDays: máy không mở app quá số ngày này thì coi là đã bỏ app (APP_GONE_DAYS, mặc định 14).
@@ -178,6 +181,7 @@ func Load() (*Config, error) {
 		InboxS3Region:      getEnv("INBOX_S3_REGION", "us-east-1"),
 	}
 	cfg.LarkUsageHook = getEnv("LARK_APP_USAGE_WEBHOOK", cfg.LarkDownloadHook)
+	cfg.LarkNetHook = getEnv("LARK_NET_ALERT_WEBHOOK", cfg.LarkUsageHook)
 	cfg.AppUsageRateLimitBurst = intEnv("APP_USAGE_RATE_LIMIT_BURST", 10, 1, 1000)
 	cfg.AppUsageRateLimitPerMin = float64(intEnv("APP_USAGE_RATE_LIMIT_PER_MIN", 30, 1, 6000))
 	if cfg.InboxSyncEvery, err = time.ParseDuration(getEnv("INBOX_SYNC_EVERY", "5m")); err != nil {
