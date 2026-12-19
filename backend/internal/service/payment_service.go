@@ -50,7 +50,10 @@ type PayoutPage struct {
 }
 
 type PayInput struct {
-	HouseIDs      []int64 `json:"house_ids"`
+	HouseIDs []int64 `json:"house_ids"`
+	// Pick: trả lẻ (19/12/2026): HouseIDs là các hồ sơ kế toán chọn (1 phần hồ sơ chờ thanh toán); không có thì HouseIDs
+	// phải đủ mọi hồ sơ chờ thanh toán như trước.
+	Pick          bool    `json:"pick"`
 	AdjustmentIDs []int64 `json:"adjustment_ids"`
 	Ref           string  `json:"ref"`
 	// Trả ngoại lệ khi CTV chưa đủ số hồ sơ tối thiểu: bắt buộc ghi lý do (vào lịch sử phiếu chi)
@@ -444,7 +447,7 @@ func (s *paymentService) Pay(ctx context.Context, by *model.User, ctvID int64, i
 		in.AdjustmentIDs = []int64{}
 	}
 	bid, total, err := s.payments.Pay(ctx, repository.PayInput{CTVID: ctvID, By: by.ID, Ref: truncate(in.Ref, 100),
-		PayMin: st.PayMin, HouseIDs: in.HouseIDs, AdjIDs: in.AdjustmentIDs, Reason: reason, SeenTotal: in.Total})
+		PayMin: st.PayMin, HouseIDs: in.HouseIDs, Pick: in.Pick, AdjIDs: in.AdjustmentIDs, Reason: reason, SeenTotal: in.Total})
 	if err != nil {
 		if errors.Is(err, repository.ErrStale) && in.Total != nil {
 			return "", 0, fail(ErrConflict, "Số liệu vừa đổi, tải lại trang rồi kiểm lại.")
@@ -620,7 +623,7 @@ func (s *paymentService) Cancel(ctx context.Context, by *model.User, id int64, r
 		_ = s.logs.Add(ctx, by.ID, ActUnpay, &hids[i], nil, fmt.Sprintf("phiếu chi #%d: %s", id, reason))
 	}
 	s.logBatch(ctx, by, ActCancel, id, reason+" · hồ sơ "+strings.Join(tags, ", "))
-	return fmt.Sprintf("Đã huỷ phiếu chi #%d. %d hồ sơ về lại Chờ thanh toán.", id, len(hids)), nil
+	return fmt.Sprintf("Đã huỷ phiếu chi #%d. %d hồ sơ về lại chờ thanh toán.", id, len(hids)), nil
 }
 
 func (s *paymentService) UploadReceipt(ctx context.Context, by *model.User, id int64, data []byte) (string, error) {

@@ -217,6 +217,11 @@ func run() error {
 		} else if n > 0 {
 			log.Printf("đã chuẩn hoá khu vực của %d CTV", n)
 		}
+		if n, err := houseSvc.NormalizeContractorNames(context.Background()); err != nil {
+			log.Printf("chuẩn hoá tên nhà thầu: %v", err)
+		} else if n > 0 {
+			log.Printf("đã chuẩn hoá cách viết %d tên nhà thầu", n)
+		}
 		if n, err := houseSvc.FixRepeatedProvince(context.Background()); err != nil {
 			log.Printf("dọn địa chỉ lặp tên tỉnh: %v", err)
 		} else if n > 0 {

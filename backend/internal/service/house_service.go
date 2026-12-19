@@ -297,6 +297,8 @@ type HouseService interface {
 	BackfillProvinces(ctx context.Context) (int, error)
 	// FixRepeatedProvince: bỏ tên tỉnh lặp ở cuối địa chỉ các hồ sơ cũ (chạy lúc khởi động).
 	FixRepeatedProvince(ctx context.Context) (int, error)
+	// NormalizeContractorNames: tên nhà thầu đã lưu theo luật viết hoa tên riêng (chạy lúc khởi động).
+	NormalizeContractorNames(ctx context.Context) (int, error)
 
 	// RunDriveSync đẩy các hồ sơ chờ lên Google Drive (chạy nền, gọi lúc khởi động và sau mỗi lần gửi duyệt).
 	RunDriveSync()
@@ -1156,7 +1158,7 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 		return "Đã lưu nháp.", false, nil
 	}
 	if h.AIState == model.AIReading {
-		return "AI đang kiểm tra ảnh, đợi vài giây rồi bấm Gửi duyệt.", false, nil
+		return "AI đang kiểm tra ảnh, đợi vài giây rồi bấm \"Gửi duyệt\".", false, nil
 	}
 	if h, err = s.houses.Get(ctx, id); err != nil {
 		return "", false, err
@@ -1222,7 +1224,7 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 		case errors.Is(err, repository.ErrNotFound), errors.Is(err, repository.ErrNotEditable):
 			return "", false, fail(ErrConflict, "Hồ sơ vừa đổi trạng thái, tải lại trang nhé.")
 		case errors.Is(err, repository.ErrChanged):
-			return "Ảnh hoặc video vừa thay đổi trong lúc gửi, bấm Gửi duyệt lại nhé.", false, nil
+			return "Ảnh hoặc video vừa thay đổi trong lúc gửi, bấm \"Gửi duyệt\" lại nhé.", false, nil
 		}
 		return "", false, err
 	}
@@ -1320,7 +1322,7 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 		if json.Unmarshal(h.AIJSON, &got) == nil {
 			for _, f := range model.Fields {
 				v := fmt.Sprint(got[f.Key])
-				if got[f.Key] != nil && v != "" && v != "0" && v == h.Value(f.Key) {
+				if got[f.Key] != nil && v != "" && v != "0" && (v == h.Value(f.Key) || (f.Key == "contractor_name" && CompanyName(v) == h.Value(f.Key))) {
 					d.AIFields = append(d.AIFields, f.Key)
 				}
 			}
@@ -1594,7 +1596,7 @@ func MergeReads(rs []*ai.Read) model.HouseFields {
 	}
 	out := model.HouseFields{}
 	if best != nil {
-		out.ContractorName = truncate(best.ContractorName, 200)
+		out.ContractorName = truncate(CompanyName(best.ContractorName), 200)
 		for _, r := range rs {
 			if r != nil && r.ContractorName != "" && key(r.ContractorName) == key(best.ContractorName) && r.ContractorPhone != "" {
 				out.ContractorPhone = r.ContractorPhone
@@ -1760,7 +1762,7 @@ func (s *houseService) Undo(ctx context.Context, by *model.User, id int64) (stri
 		return "", fail(ErrConflict, "Chỉ hoàn tác được hồ sơ đã duyệt, trả lại hoặc từ chối mà chưa thanh toán.")
 	}
 	s.note(ctx, by, ActUndo, id, "trước đó: "+model.Statuses[h.Status].Label)
-	return fmt.Sprintf("Hồ sơ #%d đã về lại Chờ duyệt.", id), nil
+	return fmt.Sprintf("Hồ sơ #%d đã về lại chờ duyệt.", id), nil
 }
 
 // undoReturned: hoàn tác "Trả lại". Trong lúc đó CTV có thể đã thêm / xoá ảnh, video: tiền và toạ độ tính lại theo bộ
@@ -1774,7 +1776,7 @@ func (s *houseService) undoReturned(ctx context.Context, by *model.User, h *mode
 		return "", err
 	}
 	if len(ps) == 0 {
-		return "", fail(ErrConflict, "CTV đã xoá hết ảnh của hồ sơ này, không đưa về Chờ duyệt được. Đợi CTV chụp lại rồi gửi.")
+		return "", fail(ErrConflict, "CTV đã xoá hết ảnh của hồ sơ này, không đưa về chờ duyệt được. Đợi CTV chụp lại rồi gửi.")
 	}
 	vs, err := s.photos.Videos(ctx, h.ID)
 	if err != nil {
@@ -1813,7 +1815,7 @@ func (s *houseService) undoReturned(ctx context.Context, by *model.User, h *mode
 	}
 	s.assignProvince(ctx, h.ID)
 	s.note(ctx, by, ActUndo, h.ID, "trước đó: "+model.Statuses[h.Status].Label+money)
-	return fmt.Sprintf("Hồ sơ #%d đã về lại Chờ duyệt%s.", h.ID, money), nil
+	return fmt.Sprintf("Hồ sơ #%d đã về lại chờ duyệt%s.", h.ID, money), nil
 }
 
 // firstGPS: toạ độ ảnh đạt đầu tiên có GPS (Problems đã điền); nil: không có.
@@ -2013,7 +2015,7 @@ func (s *houseService) RemovePhoto(ctx context.Context, by *model.User, id, pid 
 	case errors.Is(err, repository.ErrNotFound):
 		return "", fail(ErrNotFound, "Không tìm thấy ảnh, có thể đã bị xoá. Tải lại trang nhé.")
 	case errors.Is(err, repository.ErrLastPhoto):
-		return "", fail(ErrInvalidInput, "Hồ sơ chỉ còn 1 ảnh, không xoá được. Muốn bỏ cả hồ sơ thì bấm Từ chối.")
+		return "", fail(ErrInvalidInput, "Hồ sơ chỉ còn 1 ảnh, không xoá được. Muốn bỏ cả hồ sơ thì bấm \"Từ chối\".")
 	case err != nil:
 		return "", err
 	}

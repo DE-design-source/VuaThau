@@ -22,11 +22,13 @@ var (
 
 // PayInput: những gì kế toán nhìn thấy lúc bấm trả. Nil = không đối chiếu.
 type PayInput struct {
-	CTVID     int64
-	By        int64
-	Ref       string
-	PayMin    int
-	HouseIDs  []int64
+	CTVID    int64
+	By       int64
+	Ref      string
+	PayMin   int
+	HouseIDs []int64
+	// Pick: chỉ trả HouseIDs (phải là hồ sơ chờ thanh toán của CTV này, không trùng); còn lại vẫn chờ thanh toán
+	Pick      bool
 	AdjIDs    []int64
 	SeenTotal *int64
 	// Reason: lý do trả ngoại lệ khi CTV chưa đủ PayMin hồ sơ (phiếu vẫn cần ít nhất 1 hồ sơ hay 1 khoản thưởng/trừ).
@@ -172,6 +174,20 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 	if err != nil {
 		return 0, 0, err
 	}
+	sorted := func(s []int64) []int64 { c := slices.Clone(s); slices.Sort(c); return c }
+	if in.Pick {
+		want := sorted(in.HouseIDs)
+		owed := map[int64]bool{}
+		for _, h := range houses {
+			owed[h.ID] = true
+		}
+		for i, id := range want {
+			if !owed[id] || (i > 0 && want[i-1] == id) {
+				return 0, 0, ErrStale
+			}
+		}
+		houses = slices.DeleteFunc(houses, func(h item) bool { return !slices.Contains(want, h.ID) })
+	}
 	var total int64
 	hids, aids := []int64{}, []int64{}
 	for _, h := range houses {
@@ -182,7 +198,6 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 		total += a.Amount
 		aids = append(aids, a.ID)
 	}
-	sorted := func(s []int64) []int64 { c := slices.Clone(s); slices.Sort(c); return c }
 	if (in.HouseIDs != nil && !slices.Equal(sorted(in.HouseIDs), hids)) ||
 		(in.AdjIDs != nil && !slices.Equal(sorted(in.AdjIDs), aids)) ||
 		(in.SeenTotal != nil && *in.SeenTotal != total) {

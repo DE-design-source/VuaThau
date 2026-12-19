@@ -100,7 +100,7 @@ func TestAIFlow(t *testing.T) {
 	if state != model.AIDone {
 		t.Fatalf("AI hồ sơ: trạng thái %q", state)
 	}
-	if name != "CÔNG TY XÂY DỰNG AI ĐỌC" || phone != "0909123456" || scopeAI != model.ScopeBoth {
+	if name != "Công Ty Xây Dựng Ai Đọc" || phone != "0909123456" || scopeAI != model.ScopeBoth {
 		t.Fatalf("kết quả AI: %q %q %q", name, phone, scopeAI)
 	}
 	fa.mu.Lock()

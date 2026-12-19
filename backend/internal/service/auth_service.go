@@ -249,9 +249,9 @@ func (s *authService) PhoneLogin(ctx context.Context, raw, as string) (*PhoneRes
 	// chọn nhầm vai trò ở màn đăng nhập: báo rõ, không vào nhầm giao diện
 	switch {
 	case as == model.RoleNhaThau && u.Role == model.RoleCTV:
-		return nil, fail(ErrConflict, "Số %s là tài khoản Cộng tác viên. Chọn \"Cộng tác viên\" để đăng nhập.", phone)
+		return nil, fail(ErrConflict, "Số %s là tài khoản cộng tác viên. Chọn \"Cộng tác viên\" để đăng nhập.", phone)
 	case (as == model.RoleCTV || as == model.RoleThamDinh) && u.Role == model.RoleNhaThau:
-		return nil, fail(ErrConflict, "Số %s là tài khoản Nhà thầu. Chọn \"Nhà thầu\" để đăng nhập.", phone)
+		return nil, fail(ErrConflict, "Số %s là tài khoản nhà thầu. Chọn \"Nhà thầu\" để đăng nhập.", phone)
 	case as == model.RoleThamDinh && !u.Appraises():
 		// ô Thẩm định (16/12/2026): đăng nhập SĐT như CTV, chỉ CTV đã được admin bật quyền thẩm định
 		return nil, fail(ErrConflict, "Số %s chưa được bật quyền thẩm định. Liên hệ admin Vua Thầu hoặc chọn \"Cộng tác viên\" để đăng nhập.", phone)
@@ -271,11 +271,11 @@ func (s *authService) PhoneLogin(ctx context.Context, raw, as string) (*PhoneRes
 
 func (s *authService) Register(ctx context.Context, in RegisterInput) (*AuthResult, error) {
 	phone := normPhone(in.Phone)
-	name := truncate(in.Name, 100)
+	name := truncate(PersonName(in.Name), 100)
 	var g *google.Identity
 	if in.IDToken != "" {
 		if g = s.google.Verify(ctx, in.IDToken); g == nil {
-			return nil, fail(ErrInvalidInput, "Phiên Google đã hết hạn, bấm Đăng ký bằng Google lại nhé.")
+			return nil, fail(ErrInvalidInput, "Phiên Google đã hết hạn, bấm \"Đăng ký bằng Google\" lại nhé.")
 		}
 		if u, err := s.repo.FindByGoogle(ctx, g.Sub); err == nil {
 			return s.signIn(u, "") // Google này đã đăng ký rồi: vào luôn
@@ -405,7 +405,7 @@ func (s *authService) Issue(u *model.User) (*AuthResult, error) {
 // CTV / dự án nhà thầu vẫn giữ, chuyển lại là thấy. Trả token mới (cùng phiên) kèm người dùng đã đổi vai trò.
 func (s *authService) SwitchRole(ctx context.Context, u *model.User, in SwitchRoleInput) (*AuthResult, error) {
 	if u == nil || (u.Role != model.RoleCTV && u.Role != model.RoleNhaThau) {
-		return nil, fail(ErrForbidden, "Chỉ tài khoản Cộng tác viên hoặc Nhà thầu mới chuyển đổi được.")
+		return nil, fail(ErrForbidden, "Chỉ tài khoản cộng tác viên hoặc nhà thầu mới chuyển đổi được.")
 	}
 	to := strings.TrimSpace(in.Role)
 	label := map[string]string{model.RoleCTV: "Cộng tác viên", model.RoleNhaThau: "Nhà thầu"}
@@ -418,7 +418,7 @@ func (s *authService) SwitchRole(ctx context.Context, u *model.User, in SwitchRo
 	nu, busy, err := s.repo.SwitchRole(ctx, u.ID, u.Role, to, truncate(in.Company, 200))
 	if busy > 0 {
 		return nil, fail(ErrConflict, "Bạn còn %d hồ sơ hoặc khoản thưởng / trừ chưa xong (đang soạn, cần sửa, chờ duyệt, chờ thanh toán). "+
-			"Xử lý xong hết rồi chuyển sang Nhà thầu để không thất lạc tiền.", busy)
+			"Xử lý xong hết rồi chuyển sang nhà thầu để không thất lạc tiền.", busy)
 	}
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, fail(ErrConflict, "Tài khoản vừa thay đổi, đăng nhập lại rồi thử lại nhé.")

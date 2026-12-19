@@ -214,7 +214,7 @@ func (s *ContractorService) SyncLark(ctx context.Context) (int, error) {
 	// vì lỗi cấu hình bảng Lark
 	revokeOK := sawCol && anyVerified
 	if !revokeOK && len(byPhone) > 0 {
-		log.Printf("Nhà thầu từ form Lark: không đọc được cột Xác minh tham gia (hoặc không dòng nào được tích), bỏ qua bước khoá")
+		log.Printf("Nhà thầu từ form Lark: không đọc được cột \"Xác minh tham gia\" (hoặc không dòng nào được tích), bỏ qua bước khoá")
 	}
 	for _, c := range byPhone {
 		// lỗi 1 số (SĐT trùng kiểu lạ...) không chặn cả lượt đồng bộ

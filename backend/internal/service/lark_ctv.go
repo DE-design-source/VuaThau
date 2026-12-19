@@ -55,7 +55,7 @@ func (s *userService) SyncLarkCTVs(ctx context.Context) (created, approved int, 
 			continue
 		}
 		phone := normPhone(lark.Text(col(r.Fields, "so dien thoai", "sdt")))
-		name := truncate(lark.Text(col(r.Fields, "ho va ten", "ho ten")), 100)
+		name := truncate(PersonName(lark.Text(col(r.Fields, "ho va ten", "ho ten"))), 100)
 		if !ValidPhone(phone) || name == "" {
 			continue
 		}

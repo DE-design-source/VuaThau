@@ -143,6 +143,9 @@ type HouseRepository interface {
 	SetScope(ctx context.Context, id int64, scope string, amount int64) error
 	SetScopeAI(ctx context.Context, id int64, scope string) error
 	SetAddress(ctx context.Context, id int64, addr string) error
+	// NormalizeContractorNames: đổi tên nhà thầu đã lưu theo fix (houses.contractor_name, nt_profiles.company) và tên CTV,
+	// nhà thầu theo person (users.name), giữ nguyên giờ cập nhật. Trả số tên khác nhau đã đổi.
+	NormalizeContractorNames(ctx context.Context, fix, person func(string) string) (int, error)
 	// Addresses: id + địa chỉ các hồ sơ có địa chỉ, id > afterID (dọn địa chỉ lặp tên tỉnh lúc khởi động).
 	Addresses(ctx context.Context, afterID int64, limit int) ([]GeoRow, error)
 	// SetLatLng: toạ độ hồ sơ (tra từ địa chỉ khi ảnh không có GPS).
@@ -413,6 +416,56 @@ func (r *houseRepository) SetScope(ctx context.Context, id int64, scope string, 
 func (r *houseRepository) SetScopeAI(ctx context.Context, id int64, scope string) error {
 	_, err := r.db.Exec(ctx, `UPDATE houses SET scope_ai = $2 WHERE id = $1`, id, scope)
 	return err
+}
+
+func (r *houseRepository) NormalizeContractorNames(ctx context.Context, fix, person func(string) string) (int, error) {
+	type pair struct{ table, col, old, new string }
+	var todo []pair
+	for _, t := range [][3]string{{"houses", "contractor_name", ""}, {"nt_profiles", "company", ""}, {"users", "name", " AND role IN ('ctv', 'nhathau')"}} {
+		f := fix
+		if t[0] == "users" {
+			f = person
+		}
+		rows, err := r.db.Query(ctx, "SELECT DISTINCT "+t[1]+" FROM "+t[0]+" WHERE "+t[1]+" <> ''"+t[2])
+		if err != nil {
+			return 0, err
+		}
+		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return 0, err
+		}
+		for _, n := range names {
+			if v := f(n); v != n && v != "" {
+				todo = append(todo, pair{t[0], t[1] + "|" + t[2], n, v})
+			}
+		}
+	}
+	if len(todo) == 0 {
+		return 0, nil
+	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// đổi cách viết tên không phải "cập nhật hồ sơ": tắt trigger giờ cập nhật trong giao dịch này
+	for _, q := range []string{"ALTER TABLE houses DISABLE TRIGGER trg_houses_set_updated_at", "ALTER TABLE users DISABLE TRIGGER trg_users_set_updated_at"} {
+		if _, err := tx.Exec(ctx, q); err != nil {
+			return 0, err
+		}
+	}
+	for _, p := range todo {
+		col, where, _ := strings.Cut(p.col, "|")
+		if _, err := tx.Exec(ctx, "UPDATE "+p.table+" SET "+col+" = $2 WHERE "+col+" = $1"+where, p.old, p.new); err != nil {
+			return 0, err
+		}
+	}
+	for _, q := range []string{"ALTER TABLE houses ENABLE TRIGGER trg_houses_set_updated_at", "ALTER TABLE users ENABLE TRIGGER trg_users_set_updated_at"} {
+		if _, err := tx.Exec(ctx, q); err != nil {
+			return 0, err
+		}
+	}
+	return len(todo), tx.Commit(ctx)
 }
 
 // SetAddress: đổi địa chỉ (đồng bộ Messenger tìm được địa chỉ chi tiết hơn).

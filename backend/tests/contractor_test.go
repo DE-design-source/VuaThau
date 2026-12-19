@@ -242,7 +242,7 @@ func TestContractorLarkAccounts(t *testing.T) {
 		} `json:"profile"`
 	}
 	decodeData(t, e.do(t, http.MethodGet, "/api/v1/nt/home", lg.AccessToken, nil), &home)
-	if home.Profile.Company != "Công ty Smartcons" || home.Profile.Regions != "TP. Hồ Chí Minh" || !home.Profile.Verified {
+	if home.Profile.Company != "Công Ty Smartcons" || home.Profile.Regions != "TP. Hồ Chí Minh" || !home.Profile.Verified {
 		t.Fatalf("hồ sơ công ty: %+v", home.Profile)
 	}
 	// chưa xác minh: chưa có tài khoản, báo đang xác minh
@@ -425,13 +425,13 @@ func TestRegisterRoles(t *testing.T) {
 		} `json:"profile"`
 	}
 	decodeData(t, e.do(t, http.MethodGet, "/api/v1/nt/home", rg.AccessToken, nil), &home)
-	if home.Profile.Company != "Cty xd Hồng Phát" {
+	if home.Profile.Company != "Công Ty XD Hồng Phát" {
 		t.Fatalf("hồ sơ: %+v", home)
 	}
 	// SĐT đăng ký về bảng Lark: đúng cột, ô chọn chỉ lấy giá trị có sẵn, phần thiếu vào Ghi chú, tích xác minh
 	row := fl.waitRow(t)
 	note, _ = row["Ghi chú"].(string)
-	if row["Số điện thoại (có Zalo)"] != nt || row["Tên công ty / Cá nhân"] != "Cty xd Hồng Phát" || row["Họ tên người liên hệ"] != "Anh Bình" ||
+	if row["Số điện thoại (có Zalo)"] != nt || row["Tên công ty / Cá nhân"] != "Công Ty XD Hồng Phát" || row["Họ tên người liên hệ"] != "Anh Bình" ||
 		row["Vai trò"] != "Nhà thầu" || row["Xác minh tham gia"] != true || fmt.Sprint(row["Lĩnh vực thi công"]) != "[Biệt thự]" ||
 		fmt.Sprint(row["Tỉnh/thành phố nhận thi công"]) != "[TP. Hồ Chí Minh]" || !strings.Contains(note, "Kho xưởng") ||
 		!strings.Contains(note, "5 Lê Lợi") || row["Submitted on"] != nil {
@@ -491,7 +491,7 @@ func TestRegisterNTLarkFallback(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", reg), http.StatusCreated)
 	row := fl.waitRow(t)
 	note, _ := row["Ghi chú"].(string)
-	if row["Số điện thoại (có Zalo)"] != nt || row["Tên công ty / Cá nhân"] != "Cty Lan Anh" || row["Vai trò"] != nil ||
+	if row["Số điện thoại (có Zalo)"] != nt || row["Tên công ty / Cá nhân"] != "Công Ty Lan Anh" || row["Vai trò"] != nil ||
 		row["Xác minh tham gia"] != nil || !strings.Contains(note, "Nhà phố") || !strings.Contains(note, "TP. Hồ Chí Minh") {
 		t.Fatalf("dòng Lark rút gọn: %+v", row)
 	}

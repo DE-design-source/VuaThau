@@ -44,7 +44,7 @@ const NTKindPersonal = "ca_nhan"
 // RegisterFromApp: lưu đăng ký nhà thầu từ app và tạo tài khoản ngay. Trả câu báo cho app.
 func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterInput) (string, error) {
 	phone := normPhone(in.Phone)
-	name, company := truncate(in.Name, 100), truncate(in.Company, 200)
+	name, company := truncate(PersonName(in.Name), 100), truncate(CompanyName(in.Company), 200)
 	personal := in.Kind == NTKindPersonal
 	if personal && !ValidPhone(phone) {
 		return "", fail(ErrInvalidInput, "Số điện thoại chưa đúng (10 số).")

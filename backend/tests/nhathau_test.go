@@ -58,7 +58,7 @@ func TestNhaThau(t *testing.T) {
 		} `json:"stats"`
 	}
 	decodeData(t, e.do(t, http.MethodGet, "/api/v1/nt/home", tok, nil), &home)
-	if home.Profile.Company != "Công ty TNHH Xây dựng Hùng Phát" || home.Stats.Projects != 0 {
+	if home.Profile.Company != "Công Ty TNHH Xây Dựng Hùng Phát" || home.Stats.Projects != 0 {
 		t.Fatalf("trang chủ: %+v", home)
 	}
 

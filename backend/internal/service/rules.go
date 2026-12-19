@@ -242,7 +242,7 @@ func Steps(h *model.House, logs []model.Log, approved, payMin int) []model.Step 
 		}
 		return ""
 	}
-	aiHint := "Xem phản hồi bên dưới, bổ sung đủ rồi bấm Gửi duyệt."
+	aiHint := "Xem phản hồi bên dưới, bổ sung đủ rồi bấm \"Gửi duyệt\"."
 	if h.AIState == model.AIReading {
 		aiHint = "AI đang đọc ảnh…"
 	} else if h.Status == model.StatusReturned {
@@ -357,7 +357,7 @@ func Number(n int64) string {
 func CleanFields(f model.HouseFields) model.HouseFields {
 	out := model.HouseFields{
 		Address:         truncate(f.Address, MaxAddressLen),
-		ContractorName:  truncate(f.ContractorName, 200),
+		ContractorName:  truncate(CompanyName(f.ContractorName), 200),
 		ContractorPhone: normPhone(f.ContractorPhone), // +84... lưu thành 0...
 		Sent:            f.Sent,
 	}

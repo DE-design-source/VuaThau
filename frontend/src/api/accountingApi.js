@@ -20,8 +20,8 @@ const accountingApi = {
 
   /** { house_ids, adjustment_ids, total, ref, exception, reason } -> { message, batch_id }. exception: CTV chưa đủ hồ sơ (bắt buộc reason).
    *  total: tổng đang hiện (số kế toán đã chuyển); máy chủ so, lệch thì 409 "Số liệu vừa đổi..." */
-  pay: (ctvId, { house_ids, adjustment_ids, total, ref = '', exception = false, reason = '' }) =>
-    axiosClient.post(`/payouts/${ctvId}`, { house_ids, adjustment_ids, total, ref, exception, reason }),
+  pay: (ctvId, { house_ids, pick = false, adjustment_ids, total, ref = '', exception = false, reason = '' }) =>
+    axiosClient.post(`/payouts/${ctvId}`, { house_ids, pick, adjustment_ids, total, ref, exception, reason }),
 
   /** { rows: [Batch], total_paid } */
   batches: () => axiosClient.get('/batches'),

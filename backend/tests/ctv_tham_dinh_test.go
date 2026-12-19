@@ -104,7 +104,7 @@ func TestCTVThamDinh(t *testing.T) {
 	// admin thấy phiếu kèm tên CTV thẩm định
 	var sum service.AppraisalSummary
 	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d/appraisals", hid), admin.AccessToken, nil), &sum)
-	if len(sum.Rows) != 1 || sum.Rows[0].By != "CTV thẩm định" {
+	if len(sum.Rows) != 1 || sum.Rows[0].By != "CTV Thẩm Định" {
 		t.Fatalf("điểm thẩm định: %+v", sum.Rows)
 	}
 	// trang Chi tiết hồ sơ trên app: thẩm định viên chấm cả hồ sơ của chính mình

@@ -39,7 +39,7 @@ export default function AccountingPage() {
       .catch((e) => toast(e.message))
 
   const payMany = async () => {
-    if (!window.confirm(`Xác nhận ĐÃ chuyển khoản cho ${picked.length} CTV, tổng ${money(sum)}? Mỗi CTV sẽ có 1 phiếu chi.`)) return
+    if (!window.confirm(`Xác nhận đã chuyển khoản cho ${picked.length} CTV, tổng ${money(sum)}? Mỗi CTV sẽ có 1 phiếu chi.`)) return
     // gửi kèm đúng tổng tiền đang thấy: dữ liệu vừa đổi thì máy chủ từ chối (409), tránh trả nhầm
     const items = picked.map((r) => ({ ctv_id: r.ctv_id, total: r.total }))
     const j = await act('many', () => accountingApi.payMany({ ref, items }), { go: '/batches' })
@@ -48,7 +48,7 @@ export default function AccountingPage() {
 
   return (
     <section className="stack">
-      <PageHead title="Thanh toán cho cộng tác viên" sub={`CTV có từ ${cfg?.pay_min ?? 5} hồ sơ đã duyệt thì được trả gộp mọi hồ sơ đang chờ, kèm thưởng/trừ.`} />
+      <PageHead title="Thanh toán" sub={`CTV có từ ${cfg?.pay_min ?? 5} hồ sơ đã duyệt thì được trả gộp mọi hồ sơ đang chờ, kèm thưởng/trừ.`} />
       <div className="kpis">
         <Kpi
           label="Chờ thanh toán"

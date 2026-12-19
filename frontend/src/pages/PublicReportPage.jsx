@@ -211,7 +211,7 @@ export default function PublicReportPage() {
       </header>
 
       <section className="rp-card">
-        <div className="rp-eyebrow">CẬP NHẬT MỚI NHẤT</div>
+        <div className="rp-eyebrow">Cập nhật mới nhất</div>
         <h1>{r.project}</h1>
         <div className="rp-when">
           {fullTime(t)}

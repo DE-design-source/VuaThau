@@ -181,13 +181,17 @@ export const displayCompanyName = (s) => {
   // Bỏ mã số thuế / doanh nghiệp dính trong tên ("MSDN 3703029336"), giống app.
   const stripped = t.replace(TAX_ID, '').replace(/[\s,;:\-–(]+$/u, '').trim()
   if (/\p{L}/u.test(stripped)) t = stripped
+  // Tên không gõ kiểu viết hoa toàn bộ (quá nửa số chữ in hoa): viết tắt in hoa không dấu tới 4 chữ (ABC) và kiểu SmartCons giữ nguyên, giống máy chủ (CompanyName).
+  const words = t.match(/[\p{L}\p{M}]+/gu) || []
+  const allUp = words.filter((w) => w.length >= 2 && w === w.toLocaleUpperCase('vi') && w !== w.toLocaleLowerCase('vi')).length * 2 > words.length
   return t
     .replace(/[\p{L}\p{M}]+/gu, (w) => {
       const up = w.toLocaleUpperCase('vi')
       if (up === 'CTY') return 'Công Ty'
+      const low = w.toLocaleLowerCase('vi')
+      if (!allUp && (w === up ? /^[A-Z]{2,4}$/.test(w) : w !== low && w[0] === up[0] && w !== up[0] + low.slice(1))) return w
       if (UP_WORDS.has(up) || (w.length >= 2 && noVowel(w))) return up
-      const lo = w.toLocaleLowerCase('vi')
-      return lo[0].toLocaleUpperCase('vi') + lo.slice(1)
+      return low[0].toLocaleUpperCase('vi') + low.slice(1)
     })
 }
 

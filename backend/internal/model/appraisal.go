@@ -12,15 +12,15 @@ type Criterion struct {
 
 // AppraisalCriteria: key lưu trong CSDL, không đổi; thêm tiêu chí mới thì thêm key mới.
 var AppraisalCriteria = []Criterion{
-	{"ve_sinh", "Vệ Sinh Công Trình"},
-	{"be_tong", "Độ Nét Bê Tông"},
-	{"tuong_xay", "Độ Nét Tường Xây"},
-	{"an_toan", "An Toàn Lao Động"},
-	{"mep", "Độ Nét Mep"},
-	{"bao_che", "Biện Pháp Bao Che"},
-	{"ht_tuong", "Gđ Hoàn Thiện (Cơ Bản): Tường"},
-	{"ht_san", "Gđ Hoàn Thiện (Cơ Bản): Sàn"},
-	{"ht_tran", "Gđ Hoàn Thiện (Cơ Bản): Trần"},
+	{"ve_sinh", "Vệ sinh công trình"},
+	{"be_tong", "Độ nét bê tông"},
+	{"tuong_xay", "Độ nét tường xây"},
+	{"an_toan", "An toàn lao động"},
+	{"mep", "Độ nét MEP"},
+	{"bao_che", "Biện pháp bao che"},
+	{"ht_tuong", "Gđ hoàn thiện (cơ bản): tường"},
+	{"ht_san", "Gđ hoàn thiện (cơ bản): sàn"},
+	{"ht_tran", "Gđ hoàn thiện (cơ bản): trần"},
 }
 
 const AppraisalMaxStars = 4

@@ -278,7 +278,7 @@ func (s *houseService) inboxCTV(ctx context.Context, c inbox.Contact, at time.Ti
 	if login == "" {
 		login = "mess_" + strings.ReplaceAll(c.ID, "-", "")[:12]
 	}
-	name := truncate(strings.TrimSpace(c.Name), 100)
+	name := truncate(PersonName(c.Name), 100)
 	if name == "" {
 		name = "CTV Messenger " + login
 	}

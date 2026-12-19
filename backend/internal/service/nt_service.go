@@ -127,7 +127,7 @@ func (s *NTService) SaveProfile(ctx context.Context, u *model.User, in NTProfile
 	if err != nil {
 		return nil, err
 	}
-	cur.Company = truncate(in.Company, 200)
+	cur.Company = truncate(CompanyName(in.Company), 200)
 	cur.Regions = truncate(in.Regions, 200)
 	cur.Years = min(max(in.Years, 0), 80)
 	cur.Specialties = []string{}
@@ -1235,7 +1235,7 @@ func (s *NTService) EnsureFromLark(ctx context.Context, c *repository.RegContrac
 	if !ValidPhone(phone) {
 		return false, nil
 	}
-	company := truncate(c.Name, 200)
+	company := truncate(CompanyName(c.Name), 200)
 	person := truncate(c.Contact, 100)
 	if person == "" {
 		person = truncate(c.Name, 100)
@@ -1260,7 +1260,7 @@ func (s *NTService) EnsureFromLark(ctx context.Context, c *repository.RegContrac
 			if ok, err := s.repo.SwapLock(ctx, u.ID, model.LockedUnverified, model.LockedNone); err != nil {
 				return false, err
 			} else if ok {
-				_ = s.logs.Add(ctx, 0, ActUnlock, nil, nil, fmt.Sprintf("Nhà thầu %s (%s): tích lại Xác minh tham gia trên form Lark", u.Name, phone))
+				_ = s.logs.Add(ctx, 0, ActUnlock, nil, nil, fmt.Sprintf("Nhà thầu %s (%s): tích lại \"Xác minh tham gia\" trên form Lark", u.Name, phone))
 			}
 		}
 		prof, err := s.repo.Profile(ctx, u.ID)
@@ -1341,13 +1341,13 @@ func (s *NTService) RevokeFromLark(ctx context.Context, phone string) (bool, err
 		prof.Verified = false
 		_ = s.repo.UpsertProfile(ctx, prof)
 	}
-	_ = s.logs.Add(ctx, 0, ActLock, nil, nil, fmt.Sprintf("Nhà thầu %s (%s): bỏ tích Xác minh tham gia trên form Lark", u.Name, phone))
+	_ = s.logs.Add(ctx, 0, ActLock, nil, nil, fmt.Sprintf("Nhà thầu %s (%s): bỏ tích \"Xác minh tham gia\" trên form Lark", u.Name, phone))
 	return true, nil
 }
 
 // AddContractor: admin tạo tài khoản nhà thầu (đăng nhập app bằng SĐT).
 func (s *NTService) AddContractor(ctx context.Context, by *model.User, in NTAddInput) (string, error) {
-	phone, name := normPhone(in.Phone), truncate(in.Name, 100)
+	phone, name := normPhone(in.Phone), truncate(PersonName(in.Name), 100)
 	if !ValidMobile(phone) || name == "" {
 		return "", fail(ErrInvalidInput, "Cần SĐT đúng (10 số) và tên người liên hệ.")
 	}
@@ -1367,7 +1367,7 @@ func (s *NTService) AddContractor(ctx context.Context, by *model.User, in NTAddI
 		}
 		return "", err
 	}
-	if err := s.repo.UpsertProfile(ctx, &repository.NTProfile{UserID: u.ID, Company: truncate(in.Company, 200)}); err != nil {
+	if err := s.repo.UpsertProfile(ctx, &repository.NTProfile{UserID: u.ID, Company: truncate(CompanyName(in.Company), 200)}); err != nil {
 		return "", err
 	}
 	_ = s.logs.Add(ctx, by.ID, ActAddNT, nil, nil, fmt.Sprintf("%s (%s) %s", name, phone, in.Company))

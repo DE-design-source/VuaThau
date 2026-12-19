@@ -84,7 +84,7 @@ func TestSale(t *testing.T) {
 	// Ô tìm trên bản đồ: tìm công trình theo tên / SĐT nhà thầu (tra địa chỉ ngoài tắt khi test)
 	var ps service.PlaceSearch
 	decodeData(t, e.do(t, http.MethodGet, "/api/v1/geo/search?q=ABC", sale.AccessToken, nil), &ps)
-	if len(ps.Sites) != 2 || ps.Sites[0].Contractor != "Xây dựng ABC" {
+	if len(ps.Sites) != 2 || ps.Sites[0].Contractor != "Xây Dựng ABC" {
 		t.Fatalf("tìm nhà thầu: %+v", ps)
 	}
 	decodeData(t, e.do(t, http.MethodGet, "/api/v1/geo/search?q=0901234567", sale.AccessToken, nil), &ps)
@@ -132,7 +132,7 @@ func TestSale(t *testing.T) {
 	noSecret("project", r)
 	var d service.SaleProjectDetail
 	decodeData(t, r, &d)
-	if d.ID != h1 || len(d.PhotoList) != 5 || d.ContractorName != "Xây dựng ABC" || d.Lat == nil {
+	if d.ID != h1 || len(d.PhotoList) != 5 || d.ContractorName != "Xây Dựng ABC" || d.Lat == nil {
 		t.Fatalf("sale project: %s", r.Raw)
 	}
 	if ph := e.getRaw(t, fmt.Sprintf("/api/v1/photos/%d", d.PhotoList[0].ID), sale.AccessToken); ph.Status != 200 {

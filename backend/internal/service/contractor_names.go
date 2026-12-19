@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -103,4 +104,97 @@ func normAreas(s string) string {
 		}
 	}
 	return strings.Join(out, ", ")
+}
+
+// upWords: viết tắt pháp lý / ngành luôn viết hoa (giống displayCompanyName của web và app). Chữ không có nguyên âm
+// (TNHH, CP, XD...) cũng coi là viết tắt, bộ này chỉ cần viết tắt có nguyên âm.
+var upWords = map[string]bool{"TNHH": true, "MTV": true, "CP": true, "CTCP": true, "TM": true, "DV": true, "XD": true,
+	"SX": true, "XNK": true, "ĐT": true, "KT": true, "TK": true, "KTS": true, "PCCC": true, "TP": true, "HCM": true, "HN": true,
+	"VN": true, "JSC": true, "LTD": true, "DNTN": true, "HTX": true, "TMDV": true, "TMXD": true, "XDTM": true, "DVTM": true,
+	"SXTM": true, "TMSX": true, "ĐTXD": true, "XDDD": true, "KTXD": true, "NT": true, "MEP": true, "ICT": true, "ID": true, "IT": true}
+
+const vnVowels = "aeiouyàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹ"
+
+// CompanyName: tên nhà thầu / công ty theo luật viết hoa tên riêng (yêu cầu 18/12/2026, cùng quy tắc với web, app):
+// viết hoa chữ đầu mỗi tiếng, viết tắt giữ hoa, "Cty" -> "Công Ty". "ĐẤT MỘC" -> "Đất Mộc",
+// "công ty tnhh xd hùng phát" -> "Công Ty TNHH XD Hùng Phát". Tên đã viết thường lẫn hoa thì chữ đang in hoa toàn bộ
+// coi là viết tắt, giữ nguyên ("Xây dựng ABC" -> "Xây Dựng ABC"); chữ hoa lẫn thường ("SmartCons") cũng giữ.
+// Tên không có chữ cái (chỉ là SĐT) trả nguyên.
+func CompanyName(s string) string {
+	s = strings.Join(strings.Fields(norm.NFC.String(s)), " ")
+	allUp := mostlyUpper(s)
+	var b strings.Builder
+	rs := []rune(s)
+	for i := 0; i < len(rs); {
+		if !unicode.IsLetter(rs[i]) && !unicode.Is(unicode.M, rs[i]) {
+			b.WriteRune(rs[i])
+			i++
+			continue
+		}
+		j := i
+		for j < len(rs) && (unicode.IsLetter(rs[j]) || unicode.Is(unicode.M, rs[j])) {
+			j++
+		}
+		b.WriteString(companyWord(string(rs[i:j]), allUp))
+		i = j
+	}
+	return b.String()
+}
+
+// mostlyUpper: quá nửa số chữ (từ 2 chữ cái) viết in hoa = tên gõ kiểu viết hoa toàn bộ ("CTY TNHH XÂY DỰNG AN PHÚ"):
+// khi đó mọi chữ đều đổi về viết hoa chữ đầu, kể cả "AN".
+func mostlyUpper(s string) bool {
+	caps, total := 0, 0
+	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.Is(unicode.M, r) }) {
+		total++
+		if utf8.RuneCountInString(w) >= 2 && w == strings.ToUpper(w) && w != strings.ToLower(w) {
+			caps++
+		}
+	}
+	return caps*2 > total
+}
+
+func companyWord(w string, allUp bool) string {
+	up := strings.ToUpper(w)
+	if up == "CTY" {
+		return "Công Ty"
+	}
+	lo := strings.ToLower(w)
+	if !allUp && keepAsWritten(w, up, lo) {
+		return w // tên viết lẫn hoa thường: viết tắt (ABC) hoặc kiểu SmartCons giữ nguyên
+	}
+	if upWords[up] || (utf8.RuneCountInString(w) >= 2 && !strings.ContainsAny(lo, vnVowels)) {
+		return up
+	}
+	r, n := utf8.DecodeRuneInString(lo)
+	return string(unicode.ToUpper(r)) + lo[n:]
+}
+
+// keepAsWritten: trong tên không viết hoa toàn bộ, giữ nguyên viết tắt in hoa không dấu tới 4 chữ ("ABC")
+// và chữ viết kiểu thương hiệu ("SmartCons"); chữ in hoa có dấu hay dài ("PHÚ QUÍ") vẫn đổi thành "Phú Quí".
+func keepAsWritten(w, up, lo string) bool {
+	if w == up {
+		n := len(w)
+		if n < 2 || n > 4 {
+			return false
+		}
+		for _, r := range w {
+			if r < 'A' || r > 'Z' {
+				return false
+			}
+		}
+		return true
+	}
+	r, n := utf8.DecodeRuneInString(w)
+	return w != lo && unicode.IsUpper(r) && w[n:] != lo[len(string(unicode.ToLower(r))):]
+}
+
+// PersonName: tên người (CTV, nhà thầu cá nhân) theo luật viết hoa tên riêng: viết hoa chữ đầu mỗi tiếng
+// ("KIM HAO LE" -> "Kim Hao Le", "nguyễn văn an" -> "Nguyễn Văn An"). Cùng quy tắc với CompanyName.
+func PersonName(s string) string { return CompanyName(s) }
+
+// NormalizeContractorNames: chuẩn hoá tên nhà thầu đã lưu (hồ sơ, hồ sơ công ty nhà thầu) theo CompanyName. Chạy lúc
+// khởi động; chạy lại không đổi gì thêm. Trả số tên đã đổi.
+func (s *houseService) NormalizeContractorNames(ctx context.Context) (int, error) {
+	return s.houses.NormalizeContractorNames(ctx, CompanyName, PersonName)
 }

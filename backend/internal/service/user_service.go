@@ -372,11 +372,11 @@ func (s *userService) addAppraiser(ctx context.Context, by *model.User, raw, nam
 	}
 	u.Appraiser = true
 	_ = s.logs.Add(ctx, by.ID, ActAddStaff, nil, nil, fmt.Sprintf("%s (%s, thẩm định viên)", name, phone))
-	return u, fmt.Sprintf("Đã thêm thẩm định viên %s. Đăng nhập app bằng SĐT %s, chọn Thẩm định viên.", name, phone), nil
+	return u, fmt.Sprintf("Đã thêm thẩm định viên %s. Đăng nhập app bằng SĐT %s, chọn \"Thẩm định viên\".", name, phone), nil
 }
 
 func (s *userService) AddCTV(ctx context.Context, by *model.User, in AddCTVInput) (*model.User, string, error) {
-	phone, name := normPhone(in.Phone), truncate(in.Name, 100)
+	phone, name := normPhone(in.Phone), truncate(PersonName(in.Name), 100)
 	if name == "" || !ValidPhone(phone) {
 		return nil, "", fail(ErrInvalidInput, "Chưa tạo: cần họ tên và SĐT hợp lệ (10-11 số, bắt đầu bằng 0).")
 	}
@@ -603,7 +603,7 @@ func (s *userService) SetCTVProfile(ctx context.Context, by *model.User, id int6
 			return "", err
 		}
 		if !slices.Contains(kinds, in.Kind) {
-			return "", fail(ErrInvalidInput, "Chức năng không có trong danh sách (sửa danh sách ở Cấu hình).")
+			return "", fail(ErrInvalidInput, "Chức năng không có trong danh sách (sửa danh sách ở trang \"Cấu hình\").")
 		}
 	}
 	if utf8.RuneCountInString(in.Note) > 1000 {

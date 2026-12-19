@@ -360,12 +360,12 @@ func TestSaveKeepsFieldsNotSent(t *testing.T) {
 		"contractor_phone": "0901234567", "floors": 3, "stage": model.Stages[1], "submit": false}), http.StatusOK)
 	// chỉ gửi giai đoạn: địa chỉ, nhà thầu giữ nguyên
 	expectStatus(t, e.do(t, http.MethodPut, path, ctv.AccessToken, map[string]any{"stage": model.Stages[2], "submit": false}), http.StatusOK)
-	if a, n, p, s := read(); a != "12 Lê Lợi" || n != "Xây dựng ABC" || p != "0901234567" || s != model.Stages[2] {
+	if a, n, p, s := read(); a != "12 Lê Lợi" || n != "Xây Dựng ABC" || p != "0901234567" || s != model.Stages[2] {
 		t.Fatalf("ô không gửi bị xoá: %q %q %q %q", a, n, p, s)
 	}
 	// gửi rỗng có chủ đích: xoá
 	expectStatus(t, e.do(t, http.MethodPut, path, ctv.AccessToken, map[string]any{"address": "", "submit": false}), http.StatusOK)
-	if a, n, _, _ := read(); a != "" || n != "Xây dựng ABC" {
+	if a, n, _, _ := read(); a != "" || n != "Xây Dựng ABC" {
 		t.Fatalf("xoá địa chỉ: %q %q", a, n)
 	}
 	// admin sửa 1 ô: các ô khác giữ nguyên
@@ -373,7 +373,7 @@ func TestSaveKeepsFieldsNotSent(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/houses/%d/info", id2), admin.AccessToken,
 		map[string]any{"contractor_name": "Xây dựng XYZ"}), http.StatusOK)
 	d := raGet(t, e, admin.AccessToken, id2)
-	if d.House.Address != "12 Lê Lợi" || d.House.ContractorName != "Xây dựng XYZ" || d.House.ContractorPhone != "0901234567" {
+	if d.House.Address != "12 Lê Lợi" || d.House.ContractorName != "Xây Dựng XYZ" || d.House.ContractorPhone != "0901234567" {
 		t.Fatalf("admin sửa 1 ô: %+v", d.House)
 	}
 }

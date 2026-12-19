@@ -1,6 +1,8 @@
 // Thanh toán 1 CTV (/payouts/:ctvId): mọi hồ sơ đã duyệt + thưởng/trừ chưa trả, nội dung chuyển khoản, xác nhận đã trả.
 // CTV chưa đủ số hồ sơ tối thiểu: trả ngoại lệ, bắt buộc ghi lý do (lưu vào lịch sử phiếu chi).
 // CTV chỉ còn thưởng/trừ chưa trả (đã được trả hết hồ sơ) vẫn trả được: phiếu chỉ gồm thưởng/trừ.
+// Trả lẻ (19/12/2026): bỏ tick hồ sơ chưa muốn trả (vd hồ sơ tháng trước); tổng tiền, nội dung chuyển khoản tính theo hồ sơ
+// đang tick, hồ sơ bỏ tick vẫn chờ thanh toán. Dưới số hồ sơ tối thiểu vẫn là trả ngoại lệ.
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -20,17 +22,25 @@ export default function PayPage() {
   const { role } = useAuth()
   const [ref, setRef] = useState('')
   const [reason, setReason] = useState('')
+  const [skip, setSkip] = useState(() => new Set()) // hồ sơ bỏ tick (mặc định tick hết)
   if (!d) return <PageState err={err} retry={reload} />
   const { user: ctv, bank = {}, rows = [], adjustments: adjs = [] } = d
   const min = cfg?.pay_min ?? 5
-  const payable = (rows.length > 0 || adjs.length > 0) && d.total > 0
-  const early = rows.length < min // chưa đủ hồ sơ: trả ngoại lệ
+  const picked = rows.filter((r) => !skip.has(r.id))
+  const partial = picked.length < rows.length
+  // tổng = tiền hồ sơ đang tick + thưởng/trừ (d.total của máy chủ gồm mọi hồ sơ)
+  const total = d.total - rows.reduce((t, r) => t + (skip.has(r.id) ? r.amount || 0 : 0), 0)
+  const memo = partial ? String(d.memo || '').replace(/\d+ HS$/, `${picked.length} HS`) : d.memo
+  const selected = new Set(picked.map((r) => r.id))
+  const toggle = (hid) => setSkip((s) => { const n = new Set(s); if (n.has(hid)) n.delete(hid); else n.add(hid); return n })
+  const payable = (picked.length > 0 || adjs.length > 0) && total > 0
+  const early = picked.length < min // chưa đủ hồ sơ: trả ngoại lệ
   const copy = (t) => copyText(t, `Đã chép: ${t}`)
 
   const pay = () => {
-    if (!window.confirm(`Xác nhận ĐÃ chuyển ${money(d.total)} cho ${ctv.name}?${early ? `\nTrả ngoại lệ: mới ${rows.length}/${min} hồ sơ.` : ''}`)) return
+    if (!window.confirm(`Xác nhận đã chuyển ${money(total)} cho ${ctv.name}?${early ? `\nTrả ngoại lệ: ${picked.length}/${min} hồ sơ.` : ''}`)) return
     // gửi kèm đúng danh sách + tổng tiền đang thấy (số vừa chuyển khoản): máy chủ từ chối nếu dữ liệu vừa đổi, tránh ghi phiếu lệch
-    act('pay', () => accountingApi.pay(id, { house_ids: rows.map((r) => r.id), adjustment_ids: adjs.map((a) => a.id), total: d.total, ref, exception: early, reason: reason.trim() }), {
+    act('pay', () => accountingApi.pay(id, { house_ids: picked.map((r) => r.id), pick: true, adjustment_ids: adjs.map((a) => a.id), total, ref, exception: early, reason: reason.trim() }), {
       go: (data) => (data.batch_id ? `/batches/${data.batch_id}` : '/accounting'),
     })
   }
@@ -62,15 +72,15 @@ export default function PayPage() {
             <dd>{bank.owner || ctv.bank || <span className="text-bad">CTV chưa nhập tài khoản</span>}</dd>
             <dt>Số tiền</dt>
             <dd>
-              <strong className="big">{money(d.total)}</strong>{' '}
-              <button type="button" className="link-button" onClick={() => copy(d.total)}>
+              <strong className="big">{money(total)}</strong>{' '}
+              <button type="button" className="link-button" onClick={() => copy(total)}>
                 Chép
               </button>
             </dd>
             <dt>Nội dung</dt>
             <dd>
-              {d.memo}{' '}
-              <button type="button" className="link-button" onClick={() => copy(d.memo)}>
+              {memo}{' '}
+              <button type="button" className="link-button" onClick={() => copy(memo)}>
                 Chép
               </button>
             </dd>
@@ -79,7 +89,7 @@ export default function PayPage() {
           {payable && early && (
             <>
               <p className="text-warn">
-                CTV mới có {rows.length}/{min} hồ sơ đã duyệt. Vẫn trả được, nhưng cần ghi lý do (lưu vào lịch sử phiếu chi).
+                {partial ? `Lần này trả ${picked.length}/${min} hồ sơ.` : `CTV mới có ${rows.length}/${min} hồ sơ đã duyệt.`} Vẫn trả được, nhưng cần ghi lý do (lưu vào lịch sử phiếu chi).
               </p>
               <input
                 className="input"
@@ -92,7 +102,7 @@ export default function PayPage() {
             </>
           )}
           <Button onClick={pay} disabled={!payable || (early && !reason.trim())} loading={busy === 'pay'}>
-            Đã chuyển khoản {money(d.total)}
+            Đã chuyển khoản {money(total)}
             {payable && early ? ' (ngoại lệ)' : ''}
           </Button>
           {!payable && <p className="muted">Chưa trả được: cần có hồ sơ hoặc thưởng/trừ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
@@ -103,7 +113,7 @@ export default function PayPage() {
 
       <div className="card stack">
         <h2>Hồ sơ được trả lần này</h2>
-        <HouseTable rows={rows} showCtv={false} />
+        <HouseTable rows={rows} showCtv={false} selectable selected={selected} onToggle={toggle} />
       </div>
     </section>
   )

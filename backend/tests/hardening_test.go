@@ -414,7 +414,7 @@ func TestAppFeedback(t *testing.T) {
 		Avg   float64 `json:"avg"`
 	}
 	decodeData(t, e.do(t, http.MethodGet, "/api/v1/admin/feedback", admin.AccessToken, nil), &list)
-	if list.Count != 1 || list.Avg != 4 || list.Items[0].Name != "CTV đánh giá" || list.Items[0].Photos != 60 || list.Items[0].Comment == "" {
+	if list.Count != 1 || list.Avg != 4 || list.Items[0].Name != "CTV Đánh Giá" || list.Items[0].Photos != 60 || list.Items[0].Comment == "" {
 		t.Fatalf("trang đánh giá: %+v", list)
 	}
 }
