@@ -179,8 +179,9 @@ var downloadPage = template.Must(template.New("tai-app").Parse(`<!doctype html>
 <html lang="vi"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tải app · Vua Thầu Map</title>
-<meta property="og:title" content="Vua Thầu Map: app cho cộng tác viên">
-<meta property="og:description" content="Chụp ảnh công trình, nộp hồ sơ nghiệm thu, theo dõi tiền về. Bấm để tải app Android.">
+<meta property="og:title" content="Vua Thầu Map">
+<meta property="og:description" content="Chụp ảnh timemark, nhật ký thi công, xác minh địa điểm và thời gian, không quảng cáo">
+<meta name="description" content="Chụp ảnh timemark, nhật ký thi công, xác minh địa điểm và thời gian, không quảng cáo">
 <meta property="og:url" content="https://{{.Host}}/tai-app">
 <link rel="icon" type="image/png" href="/favicon.png?v=2">
 <style>
