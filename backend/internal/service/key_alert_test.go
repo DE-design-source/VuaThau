@@ -25,7 +25,7 @@ func TestKeyAlert(t *testing.T) {
 	now = now.Add(11 * time.Hour)
 	a.Failed("Gemini", broke)
 	if len(cards.sent) != 1 || !strings.Contains(cards.sent[0], "Hết tiền API Gemini") ||
-		!strings.Contains(cards.sent[0], "aistudio.google.com") || !strings.Contains(cards.sent[0], "credits are depleted") {
+		!strings.Contains(cards.sent[0], "Đang dùng dự phòng: Claude") || !strings.Contains(cards.sent[0], "aistudio.google.com") || !strings.Contains(cards.sent[0], "credits are depleted") {
 		t.Fatalf("thẻ hết tiền: %v", cards.sent)
 	}
 
@@ -38,7 +38,7 @@ func TestKeyAlert(t *testing.T) {
 	a.Worked("Claude") // Claude chưa từng báo: không gửi
 	a.Worked("Gemini")
 	a.Worked("Gemini")
-	if len(cards.sent) != 3 || !strings.Contains(cards.sent[2], "Gemini (app Vua Thầu) đã chạy lại") {
+	if len(cards.sent) != 3 || !strings.Contains(cards.sent[2], "Gemini (app Vua Thầu) đã chạy lại") || !strings.Contains(cards.sent[2], "Gemini (thôi dùng dự phòng)") {
 		t.Fatalf("thẻ chạy lại: %v", cards.sent)
 	}
 

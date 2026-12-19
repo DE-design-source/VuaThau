@@ -84,7 +84,7 @@ func TestNetWatch(t *testing.T) {
 	tick(60)
 	tick(65)
 	tick(66)
-	if len(cards.sent) != 2 || !strings.Contains(cards.sent[1], "mất mạng") || !strings.Contains(cards.sent[1], "OpenStreetMap") {
+	if len(cards.sent) != 2 || !strings.Contains(cards.sent[1], "mất mạng") || !strings.Contains(cards.sent[1], "OpenStreetMap") || !strings.Contains(cards.sent[1], "Đang dùng dự phòng: Không cần") {
 		t.Fatalf("tin đang mất mạng: %v", cards.sent)
 	}
 	offline = map[string]bool{}

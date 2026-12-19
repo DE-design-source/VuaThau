@@ -137,6 +137,7 @@ func run() error {
 	keyAlert := (*service.KeyAlert)(nil)
 	if wh := lark.NewWebhook(cfg.LarkNetHook); wh != nil {
 		keyAlert = service.NewKeyAlert(wh)
+		keyAlert.Backup["Gemini"] = "Claude (" + cfg.AIModel + ")"
 	}
 	photoAI, photoAIModel := ai.New(cfg.AIEnabled, cfg.AIModel, cfg.AIWorkspace), cfg.AIModel
 	var noteAI ai.Transcriber // chép lời ghi chú thẩm định đọc bằng giọng (chỉ Gemini nghe được ghi âm)

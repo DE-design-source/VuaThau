@@ -17,13 +17,19 @@ type KeyAlert struct {
 	hook  cardSender
 	Every time.Duration
 	Now   func() time.Time
+	// Backup: nguồn đang chạy thay khi nguồn chính hết tiền (ghi lên thẻ), vd "Gemini": "Claude (claude-opus-5-5)".
+	Backup map[string]string
 
 	mu   sync.Mutex
 	last map[string]time.Time // lần nhắc gần nhất theo nguồn (zero: đang chạy tốt)
 }
 
 func NewKeyAlert(hook cardSender) *KeyAlert {
-	return &KeyAlert{hook: hook, Every: 12 * time.Hour, Now: time.Now, last: map[string]time.Time{}}
+	return &KeyAlert{hook: hook, Every: 12 * time.Hour, Now: time.Now, last: map[string]time.Time{}, Backup: map[string]string{
+		"Gemini":  "Claude",
+		"Claude":  "Không có dự phòng (Gemini vẫn đọc ảnh nếu còn tiền)",
+		"Vietmap": "OpenStreetMap cho bản đồ app; tra phường / xã tạm dừng",
+	}}
 }
 
 // keyBilling: nơi nạp tiền / gia hạn từng nguồn.
@@ -74,6 +80,7 @@ func (a *KeyAlert) Failed(src string, err error) {
 	}
 	a.send(title, []lark.CardField{
 		{Name: "Lỗi", Value: shortErr(err)},
+		{Name: "Đang dùng dự phòng", Value: a.Backup[src]},
 		{Name: "Ảnh hưởng", Value: keyImpact[src]},
 		{Name: "Nạp tiền / gia hạn", Value: keyBilling[src]},
 	}, func() { // chưa gửi được: lần lỗi sau thử lại
@@ -99,7 +106,10 @@ func (a *KeyAlert) Worked(src string) {
 	delete(a.last, src)
 	a.mu.Unlock()
 	if was {
-		a.send("✅ API "+src+" (app Vua Thầu) đã chạy lại", []lark.CardField{{Name: "Lúc", Value: clock(a.Now())}}, nil)
+		a.send("✅ API "+src+" (app Vua Thầu) đã chạy lại", []lark.CardField{
+			{Name: "Lúc", Value: clock(a.Now())},
+			{Name: "Đang dùng", Value: src + " (thôi dùng dự phòng)"},
+		}, nil)
 	}
 }
 

@@ -102,6 +102,7 @@ func (w *NetWatch) Tick(ctx context.Context) {
 			w.pendAlert = []lark.CardField{
 				{Name: "Từ lúc", Value: clock(w.since)},
 				{Name: "Không gọi được", Value: strings.Join(down, "\n")},
+				{Name: "Đang dùng dự phòng", Value: mapBackup(w.names)},
 				{Name: "Ảnh hưởng", Value: "Bản đồ trong app có thể xám, tra địa chỉ và đồng bộ Lark chậm"},
 			}
 		}
@@ -116,6 +117,20 @@ func (w *NetWatch) Tick(ctx context.Context) {
 		w.since, w.names, w.alerted = time.Time{}, nil, false
 	}
 	w.flush(ctx)
+}
+
+// mapBackup: bản đồ app đang lấy ô từ đâu khi 1 trong 2 nguồn mất.
+func mapBackup(down map[string]bool) string {
+	vm, osm := down[DefaultNetTargets[1].Name], down[DefaultNetTargets[2].Name]
+	switch {
+	case vm && osm:
+		return "Không có: bản đồ chỉ hiện vùng đã lưu sẵn trên máy chủ"
+	case vm:
+		return "OpenStreetMap cho bản đồ app (thay Vietmap)"
+	case osm:
+		return "Không cần: bản đồ app vẫn dùng Vietmap"
+	}
+	return "Bản đồ vẫn dùng Vietmap"
 }
 
 // shortErr: phần cuối của lỗi ("TLS handshake timeout", "context deadline exceeded"), bỏ địa chỉ dài.
