@@ -133,6 +133,11 @@ func run() error {
 	ntApp := service.NewNTService(repository.NewNTRepository(db), authRepo, files, logRepo, cfg.JWTSecret).WithGeo(geocoder)
 	ntSvc := service.NewContractorService(repository.NewContractorRepository(db), houseRepo, ntSrc).WithAccounts(ntApp.EnsureFromLark, ntApp.RevokeFromLark).WithUsers(authRepo)
 	dezonRepo := repository.NewDezonRepository(db)
+	// Khoá API hết tiền / hết hạn mức (Gemini, Claude, Vietmap): nhắc nạp tiền vào nhóm Lark báo sự cố máy chủ (19/12/2026)
+	keyAlert := (*service.KeyAlert)(nil)
+	if wh := lark.NewWebhook(cfg.LarkNetHook); wh != nil {
+		keyAlert = service.NewKeyAlert(wh)
+	}
 	photoAI, photoAIModel := ai.New(cfg.AIEnabled, cfg.AIModel, cfg.AIWorkspace), cfg.AIModel
 	var noteAI ai.Transcriber // chép lời ghi chú thẩm định đọc bằng giọng (chỉ Gemini nghe được ghi âm)
 	if cfg.GeminiKey != "" {
@@ -140,7 +145,7 @@ func run() error {
 		// so công trình trùng (chặn chụp trùng) vẫn dùng Claude nếu có khoá
 		cmp, _ := photoAI.(ai.Comparer)
 		// Gemini lỗi (hết tiền, quá tải) thì đọc bằng Claude, hồ sơ không kẹt "AI lỗi" (19/12/2026)
-		photoAI, photoAIModel = ai.WithComparer(ai.WithFallback(ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, ""), photoAI), cmp), cfg.GeminiModel
+		photoAI, photoAIModel = ai.WithComparer(ai.WithFallback(ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, ""), photoAI, keyAlert), cmp), cfg.GeminiModel
 	}
 	houseSvc := service.NewHouseService(service.HouseDeps{
 		Houses: houseRepo, Photos: photoRepo, Logs: logRepo, Users: userRepo, Payments: payRepo, Settings: settingsRepo,
@@ -191,7 +196,7 @@ func run() error {
 		wardGeo = vm
 	}
 	log.Printf("Điền phường / xã: tra toạ độ Vietmap: %v", wardGeo != nil)
-	go houseSvc.RunWardFill(maskCtx, wardGeo)
+	go houseSvc.RunWardFill(maskCtx, wardGeo, keyAlert)
 	// Danh sách nhà thầu xuống Lark Base mỗi ngày; báo cáo nhà thầu mới vào nhóm Lark thứ 2, thứ 5 (góp ý 16/12/2026)
 	if lc := lark.New(cfg.LarkAPI, cfg.LarkAppID, cfg.LarkAppSecret, "", cfg.LarkNTExportBase, cfg.LarkNTExportTable); lc != nil {
 		go ntSvc.RunLarkExport(maskCtx, lc)

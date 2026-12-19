@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"log"
+	"strings"
 	"time"
 
+	"vuathau/backend/internal/integration/ai"
 	"vuathau/backend/internal/province"
 )
 
@@ -27,12 +29,19 @@ const (
 
 // RunWardFill: chạy nền tới khi ctx huỷ: mỗi wardEvery 1 lượt (lượt trước còn việc: chạy tiếp sau 1 phút).
 // geo nil (chưa có khoá Vietmap): chỉ khớp địa chỉ.
-func (s *houseService) RunWardFill(ctx context.Context, geo WardGeo) {
+// keys: báo Vietmap hết hạn mức / chạy lại (nil: không báo).
+func (s *houseService) RunWardFill(ctx context.Context, geo WardGeo, keys ai.KeyWatch) {
 	for {
 		n, more, err := s.FillWards(ctx, geo, wardGeoMax)
 		if err != nil && ctx.Err() == nil {
 			log.Printf("điền phường / xã: %v", err)
+			if keys != nil && strings.Contains(err.Error(), "vietmap") {
+				keys.Failed("Vietmap", err)
+			}
 		} else if n > 0 {
+			if keys != nil {
+				keys.Worked("Vietmap")
+			}
 			log.Printf("đã điền phường / xã cho %d hồ sơ", n)
 		}
 		wait := wardEvery

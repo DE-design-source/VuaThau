@@ -308,7 +308,7 @@ type HouseService interface {
 	RunCoverScan(ctx context.Context, rater ai.CoverRater)
 	RunMapPos(ctx context.Context)
 	// RunWardFill / FillWards: điền phường / xã mới cho hồ sơ (ward_fill.go)
-	RunWardFill(ctx context.Context, geo WardGeo)
+	RunWardFill(ctx context.Context, geo WardGeo, keys ai.KeyWatch)
 	FillWards(ctx context.Context, geo WardGeo, geoMax int) (int, bool, error)
 	// Đối chiếu tin Messenger báo đã trả tiền (chỉ đọc)
 	MessengerPaid(ctx context.Context, from string, fresh bool) (*MessengerPaidData, error)
