@@ -1,6 +1,7 @@
 // Tài khoản nhận tiền của CTV: đúng 3 ô chưa, tên chủ tài khoản có khớp tên CTV không, mã VietQR.
 import { bankParts } from './format'
 import { fold } from './mapLayers'
+import { qrImage, vietQrText } from './vietqr'
 
 // Mã BIN theo danh sách ngân hàng của VietQR (api.vietqr.io/v2/banks, 21/12/2026); khoá: tên bỏ dấu, bỏ khoảng trắng.
 const BIN = {
@@ -28,16 +29,16 @@ export function ownerMatches(owner, ...names) {
   })
 }
 
-/** Ảnh mã VietQR (img.vietqr.io) có sẵn ngân hàng, số tài khoản, số tiền, nội dung. '' nếu tài khoản chưa đúng 3 ô. */
+/** Ảnh mã VietQR (tạo trong web) có sẵn ngân hàng, số tài khoản, số tiền, nội dung. '' nếu tài khoản chưa đúng 3 ô. */
 export function vietQrUrl(bank, amount, memo) {
   const b = bankParts(bank)
   if (bankState(bank) !== 'ok' || !(amount > 0)) return ''
-  return `https://img.vietqr.io/image/${BIN[key(b.name)]}-${b.no}-qr_only.png?${new URLSearchParams({ amount, addInfo: memo })}`
+  return qrImage(vietQrText({ bin: BIN[key(b.name)], no: b.no, amount, memo }))
 }
 
-/** Tên viết liền không dấu cho nội dung chuyển khoản: "Hùng Hữu" -> "HungHuu" */
+/** Tên viết liền không dấu cho nội dung chuyển khoản: "Hùng Hữu" -> "HungHuu"; cả nội dung tối đa 40 ký tự */
 export const memoName = (s) =>
   words(s)
     .map((w) => w[0].toUpperCase() + w.slice(1))
     .join('')
-    .slice(0, 38)
+    .slice(0, 29)

@@ -98,7 +98,7 @@ export default function PayPage() {
           </dl>
           {qr && total > 0 && (
             <div className="qr">
-              <img src={qr} alt="Mã VietQR" referrerPolicy="no-referrer" />
+              <img src={qr} alt="Mã VietQR" />
               <div className="stack tight">
                 <strong>
                   {ctv.name} · {money(total)}
