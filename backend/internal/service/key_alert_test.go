@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,17 +23,17 @@ func TestKeyAlert(t *testing.T) {
 
 	a.Failed("Gemini", broke)
 	a.Failed("Gemini", broke) // cùng đợt: không gửi lặp
-	now = now.Add(11 * time.Hour)
+	now = now.Add(23 * time.Hour)
 	a.Failed("Gemini", broke)
 	if len(cards.sent) != 1 || !strings.Contains(cards.sent[0], "Hết tiền API Gemini") ||
 		!strings.Contains(cards.sent[0], "Đang dùng dự phòng: Claude") || !strings.Contains(cards.sent[0], "aistudio.google.com") || !strings.Contains(cards.sent[0], "credits are depleted") {
 		t.Fatalf("thẻ hết tiền: %v", cards.sent)
 	}
 
-	now = now.Add(2 * time.Hour) // quá 12 giờ: nhắc lại
+	now = now.Add(2 * time.Hour) // quá 1 ngày: nhắc lại
 	a.Failed("Gemini", broke)
 	if len(cards.sent) != 2 || !strings.Contains(cards.sent[1], "Nhắc lại") {
-		t.Fatalf("nhắc lại sau 12 giờ: %v", cards.sent)
+		t.Fatalf("nhắc lại sau 1 ngày: %v", cards.sent)
 	}
 
 	a.Worked("Claude") // Claude chưa từng báo: không gửi
@@ -42,7 +43,7 @@ func TestKeyAlert(t *testing.T) {
 		t.Fatalf("thẻ chạy lại: %v", cards.sent)
 	}
 
-	// Lark không gửi được: lần lỗi sau gửi lại ngay, không chờ 12 giờ
+	// Lark không gửi được: lần lỗi sau gửi lại ngay, không chờ 1 ngày
 	cards.fail = true
 	a.Failed("Vietmap", errors.New("vietmap: HTTP 423"))
 	cards.fail = false
@@ -51,7 +52,41 @@ func TestKeyAlert(t *testing.T) {
 		t.Fatalf("gửi lại sau khi Lark lỗi: %v", cards.sent)
 	}
 
+	// chập chờn trong ngày: không gửi thêm
+	for range 3 {
+		a.Failed("Gemini", broke)
+		a.Worked("Gemini")
+	}
+	if len(cards.sent) != 4 {
+		t.Fatalf("chập chờn mà gửi thêm: %v", cards.sent[4:])
+	}
+
 	var none *KeyAlert
 	none.Failed("Gemini", broke) // không có webhook: không làm gì
 	none.Worked("Gemini")
+}
+
+// Khởi động lại máy chủ trong ngày: không nhắc lại, hôm sau mới nhắc (góp ý 21/12/2026).
+func TestKeyAlertRestart(t *testing.T) {
+	now := time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
+	file := filepath.Join(t.TempDir(), "key_alert.json")
+	cards := &fakeCards{}
+	start := func() *KeyAlert {
+		a := NewKeyAlert(cards)
+		a.Now = func() time.Time { return now }
+		a.Keep(file)
+		return a
+	}
+	broke := errors.New("vietmap: HTTP 423")
+	start().Failed("Vietmap", broke)
+	now = now.Add(time.Hour)
+	start().Failed("Vietmap", broke)
+	if len(cards.sent) != 1 {
+		t.Fatalf("khởi động lại mà gửi thêm: %v", cards.sent)
+	}
+	now = now.Add(24 * time.Hour)
+	start().Failed("Vietmap", broke)
+	if len(cards.sent) != 2 || !strings.Contains(cards.sent[1], "Nhắc lại") {
+		t.Fatalf("hôm sau phải nhắc lại: %v", cards.sent)
+	}
 }

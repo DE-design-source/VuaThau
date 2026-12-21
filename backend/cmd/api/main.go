@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -137,6 +138,7 @@ func run() error {
 	keyAlert := (*service.KeyAlert)(nil)
 	if wh := lark.NewWebhook(cfg.LarkNetHook); wh != nil {
 		keyAlert = service.NewKeyAlert(wh)
+		keyAlert.Keep(filepath.Join(cfg.DataDir, "key_alert.json"))
 		keyAlert.Backup["Gemini"] = "Claude (" + cfg.AIModel + ")"
 	}
 	photoAI, photoAIModel := ai.New(cfg.AIEnabled, cfg.AIModel, cfg.AIWorkspace), cfg.AIModel
