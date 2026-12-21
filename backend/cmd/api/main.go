@@ -159,11 +159,12 @@ func run() error {
 	log.Printf("Báo lượt tải app vào Lark: %v", cfg.LarkDownloadHook != "")
 	// Máy cài app có thật sự dùng không: app báo mở / rời app; mỗi ngày ping Firebase, báo cáo vào nhóm Lark
 	var pusher service.AppPusher
+	var notifier service.Notifier // thông báo app (nhắc CTV bổ sung tài khoản nhận tiền)
 	if cfg.FCMCredentials != "" {
 		if c, err := fcm.Load(cfg.FCMCredentials); err != nil {
 			log.Printf("Firebase: %v (tắt ping máy)", err)
 		} else {
-			pusher = c
+			pusher, notifier = c, c
 		}
 	}
 	usageSvc := service.NewAppUsageService(repository.NewAppUsageRepository(db), repository.NewSyncRepository(db),
@@ -260,6 +261,8 @@ func run() error {
 			HealthChecks:   checks,
 			AppDownloads:   dlSvc,
 			AppUsage:       handler.NewAppUsageHandler(usageSvc, cfg.JWTSecret, userRepo.GetByID),
+			ChiTra: handler.NewChiTraHandler(service.NewChiTraService(repository.NewChiTraRepository(db), userRepo, houseRepo, logRepo, notifier),
+				houseSvc),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Tải tới 20 ảnh x 20MB qua 4G, và AI kiểm ảnh: cần thời gian dài

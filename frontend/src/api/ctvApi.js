@@ -34,8 +34,29 @@ const ctvApi = {
   /** Admin đổi tài khoản nhận tiền (CTV không tự đổi được khi đã có, vì app vào chỉ bằng SĐT) -> { message } */
   setBank: (id, { bank_name, bank_no, bank_owner }) => axiosClient.put(`/ctvs/${id}/bank`, { bank_name, bank_no, bank_owner }),
 
-  /** Thưởng (> 0) / trừ (< 0) -> { message } */
-  addAdjustment: (ctvId, { amount, reason }) => axiosClient.post(`/ctvs/${ctvId}/adjustments`, { amount, reason }),
+  /** Thưởng (> 0) / trừ (< 0), house_id: hồ sơ liên quan (tuỳ chọn) -> { message } */
+  addAdjustment: (ctvId, { amount, reason, house_id }) => axiosClient.post(`/ctvs/${ctvId}/adjustments`, { amount, reason, house_id: house_id || undefined }),
+
+  /** Phần chi trả của CTV -> { is_test, bank_reminded_at, complaints: [{id, house_id, note, by_name, created_at, resolved_at, resolved_by_name}] } */
+  payState: (id) => axiosClient.get(`/ctvs/${id}/chi-tra`),
+
+  /** Đánh dấu / bỏ tài khoản thử -> { message } */
+  setTest: (id, on) => axiosClient.put(`/ctvs/${id}/test`, { on: Boolean(on) }),
+
+  /** Gửi thông báo app nhắc CTV bổ sung tài khoản nhận tiền -> { message } */
+  remindBank: (id) => axiosClient.post(`/ctvs/${id}/remind-bank`),
+
+  /** Ghi thắc mắc tiền của CTV -> { message } */
+  addComplaint: (id, { house_id, note }) => axiosClient.post(`/ctvs/${id}/complaints`, { house_id: house_id || undefined, note }),
+
+  /** Đã xử lý thắc mắc -> { message } */
+  resolveComplaint: (id) => axiosClient.post(`/complaints/${id}/resolve`),
+
+  /** Thắc mắc chưa xử lý của 1 hồ sơ -> { rows } */
+  houseComplaints: (houseId) => axiosClient.get('/complaints', { params: { house_id: houseId } }),
+
+  /** Bảng tách cách tính tiền hồ sơ -> { lines: [{label, amount, group}], amount, adjust, total, priced_at } */
+  housePrice: (houseId) => axiosClient.get(`/houses/${houseId}/price`),
 
   /** Xoá khoản chưa trả -> { message } */
   deleteAdjustment: (id) => axiosClient.delete(`/adjustments/${id}`),

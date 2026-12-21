@@ -5,8 +5,8 @@ const accountingApi = {
    *  fresh: đọc lại từ UniInbox (máy chủ giữ tin đã đọc vài phút). */
   messenger: (from, fresh) => axiosClient.get('/accounting/messenger', { params: { from, fresh: fresh ? 1 : undefined }, timeout: 60_000 }),
 
-  /** { ready: [PayRow], waiting: [PayRow], total } */
-  overview: () => axiosClient.get('/accounting'),
+  /** { ready: [PayRow], waiting: [PayRow], total, owed }. test: tính cả tài khoản thử. */
+  overview: (test) => axiosClient.get('/accounting', { params: { test: test ? 1 : undefined } }),
 
   /** File chuyển khoản hàng loạt (Blob). ids rỗng: mọi CTV đủ điều kiện. */
   exportFile: ({ format = 'xlsx', ids = [] } = {}) =>
@@ -24,11 +24,13 @@ const accountingApi = {
     axiosClient.post(`/payouts/${ctvId}`, { house_ids, pick, adjustment_ids, total, ref, exception, reason }),
 
   /** { rows: [Batch], total_paid } */
-  batches: () => axiosClient.get('/batches'),
+  batches: (test) => axiosClient.get('/batches', { params: { test: test ? 1 : undefined } }),
 
   /** Tổng quan phiếu chi theo ngày lập (from / to: YYYY-MM-DD, rỗng = không giới hạn) ->
-   *  { from, to, paid, paid_total, houses, ctvs, canceled, canceled_total, months: [{key: 'YYYY-MM', batches, ctvs, houses, total}] } */
-  batchSummary: ({ from, to } = {}) => axiosClient.get('/batches/summary', { params: { from: from || undefined, to: to || undefined } }),
+   *  { from, to, paid, paid_total, houses, ctvs, canceled, canceled_total, months: [{key: 'YYYY-MM', batches, ctvs, houses, total}],
+   *    days: [{key: 'YYYY-MM-DD', total, ...}] (7 ngày gần nhất, ngày không chi thì không có dòng) } */
+  batchSummary: ({ from, to, test } = {}) =>
+    axiosClient.get('/batches/summary', { params: { from: from || undefined, to: to || undefined, test: test ? 1 : undefined } }),
 
   /** { batch, rows, adjustments, logs, total } */
   batch: (id) => axiosClient.get(`/batches/${id}`),

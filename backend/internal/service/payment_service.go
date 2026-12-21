@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"encoding/csv"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -40,13 +42,15 @@ type PayManyResult struct {
 }
 
 type PayoutPage struct {
-	User        *model.User        `json:"user"`
-	Phone       string             `json:"phone"` // SĐT gọi được của CTV ("" nếu chưa có)
-	Bank        model.Bank         `json:"bank"`
-	Rows        []model.House      `json:"rows"`
-	Adjustments []model.Adjustment `json:"adjustments"`
-	Total       int64              `json:"total"`
-	Memo        string             `json:"memo"`
+	User  *model.User `json:"user"`
+	Phone string      `json:"phone"` // SĐT gọi được của CTV ("" nếu chưa có)
+	// MessengerName: tên bên Messenger, để so với tên chủ tài khoản
+	MessengerName string             `json:"messenger_name"`
+	Bank          model.Bank         `json:"bank"`
+	Rows          []model.House      `json:"rows"`
+	Adjustments   []model.Adjustment `json:"adjustments"`
+	Total         int64              `json:"total"`
+	Memo          string             `json:"memo"`
 }
 
 type PayInput struct {
@@ -81,6 +85,9 @@ type BatchSummary struct {
 	repository.BatchStats
 	// Months: tiền đã chi theo tháng trong khoảng, tối đa summaryMonths tháng gần nhất, tháng cũ trước.
 	Months []repository.Period `json:"months"`
+	// Days: tiền đã chi 7 ngày gần nhất tới hôm nay (đường nhỏ trong ô "Đã chi", slide Mai 19/12/2026 mục 18), không
+	// theo khoảng lọc; ngày không chi không có dòng. Ngày cũ trước.
+	Days []repository.Period `json:"days"`
 }
 
 const summaryMonths = 12
@@ -158,7 +165,8 @@ type PaymentService interface {
 	Settings(ctx context.Context) (model.Settings, error)
 	SaveSettings(ctx context.Context, by *model.User, in model.SettingsInput) (string, model.Settings, error)
 
-	Accounting(ctx context.Context) (*Accounting, error)
+	// Accounting: withTest: tính cả tài khoản thử (slide Mai 19/12/2026 mục 15)
+	Accounting(ctx context.Context, withTest bool) (*Accounting, error)
 	Export(ctx context.Context, format string, ids []int64) ([]byte, string, string, error)
 	PayMany(ctx context.Context, by *model.User, ref string, items []PayItem) (*PayManyResult, error)
 	Payout(ctx context.Context, ctvID int64) (*PayoutPage, error)
@@ -172,7 +180,8 @@ type PaymentService interface {
 	UploadReceipt(ctx context.Context, by *model.User, id int64, data []byte) (string, error)
 	Receipt(ctx context.Context, u *model.User, id int64) ([]byte, error)
 
-	AddAdjustment(ctx context.Context, by *model.User, ctvID, amount int64, reason string) (string, error)
+	// AddAdjustment: houseID: hồ sơ liên quan (tuỳ chọn, phải là hồ sơ của CTV này)
+	AddAdjustment(ctx context.Context, by *model.User, ctvID, amount int64, reason string, houseID *int64) (string, error)
 	DeleteAdjustment(ctx context.Context, by *model.User, id int64) (string, error)
 
 	Report(ctx context.Context, from, to, group string) (*Report, error)
@@ -289,32 +298,37 @@ func (s *paymentService) SaveSettings(ctx context.Context, by *model.User, in mo
 // ---------- Kế toán ----------
 
 // split: CTV đủ điều kiện trả ngay / chưa đủ, và tổng của nhóm đủ điều kiện (quy tắc chung: payQueue).
-func (s *paymentService) split(ctx context.Context) ([]model.PayRow, []model.PayRow, int64, error) {
-	ready, waiting, err := payQueue(ctx, s.payments, s.settings)
+func (s *paymentService) split(ctx context.Context, withTest bool) ([]model.PayRow, []model.PayRow, int64, error) {
+	ready, waiting, err := payQueue(ctx, s.payments, s.settings, withTest)
 	if err != nil {
 		return nil, nil, 0, err
 	}
 	return ready, waiting, owedSummary(ready, waiting).ReadyAmount, nil
 }
 
-func (s *paymentService) Accounting(ctx context.Context) (*Accounting, error) {
-	ready, waiting, total, err := s.split(ctx)
+func (s *paymentService) Accounting(ctx context.Context, withTest bool) (*Accounting, error) {
+	ready, waiting, total, err := s.split(ctx, withTest)
 	return &Accounting{Ready: ready, Waiting: waiting, Total: total, Owed: owedSummary(ready, waiting)}, err
 }
 
 // Export: file chuyển khoản hàng loạt cho CTV đủ điều kiện (ids rỗng: tất cả). Trả nội dung, kiểu, tên file.
 func (s *paymentService) Export(ctx context.Context, format string, ids []int64) ([]byte, string, string, error) {
-	ready, _, _, err := s.split(ctx)
+	ready, _, _, err := s.split(ctx, false)
 	if err != nil {
 		return nil, "", "", err
 	}
 	pick := map[int64]bool{}
+	if len(ids) > 0 { // CTV chọn tay: có thể là tài khoản thử
+		if ready, _, _, err = s.split(ctx, true); err != nil {
+			return nil, "", "", err
+		}
+	}
 	for _, id := range ids {
 		pick[id] = true
 	}
 	rows := []model.PayRow{}
 	for _, r := range ready {
-		if len(ids) == 0 || pick[r.CTVID] {
+		if (len(ids) == 0 || pick[r.CTVID]) && strings.TrimSpace(r.Bank) != "" { // chưa có tài khoản: không chuyển được
 			rows = append(rows, r)
 		}
 	}
@@ -351,6 +365,8 @@ func payError(err error) error {
 		return fail(ErrConflict, "Chưa ghi nhận: danh sách hồ sơ hoặc thưởng/trừ vừa thay đổi, kiểm tra lại.")
 	case errors.Is(err, repository.ErrNotEnough):
 		return fail(ErrInvalidInput, "Chưa ghi nhận: CTV chưa đủ số hồ sơ đã duyệt để thanh toán.")
+	case errors.Is(err, repository.ErrNoBank):
+		return fail(ErrInvalidInput, "Chưa ghi nhận: CTV chưa có tài khoản nhận tiền.")
 	case errors.Is(err, repository.ErrZeroTotal):
 		return fail(ErrInvalidInput, "Chưa ghi nhận: tổng tiền phải lớn hơn 0đ.")
 	}
@@ -405,6 +421,7 @@ func (s *paymentService) Payout(ctx context.Context, ctvID int64) (*PayoutPage, 
 	if p.Rows, err = s.houses.List(ctx, repository.HouseFilter{CTVID: ctvID, Statuses: []string{model.StatusApproved}}, 1000, 0); err != nil {
 		return nil, err
 	}
+	p.Rows = slices.DeleteFunc(p.Rows, func(h model.House) bool { return strings.HasPrefix(h.Dup, model.LooseLabel) }) // chưa được trả
 	if err := withStats(ctx, s.photos, p.Rows); err != nil {
 		return nil, err
 	}
@@ -422,6 +439,12 @@ func (s *paymentService) Payout(ctx context.Context, ctvID int64) (*PayoutPage, 
 		return nil, err
 	}
 	p.Phone = ctvPhone(u.Username, inboxTel(info))
+	var who struct {
+		Name string `json:"name"`
+	}
+	if len(info) > 0 && json.Unmarshal(info, &who) == nil {
+		p.MessengerName = who.Name
+	}
 	p.Memo = transferNote(p.Phone, u.ID, len(p.Rows))
 	return p, nil
 }
@@ -511,7 +534,14 @@ func (s *paymentService) BatchSummary(ctx context.Context, from, to string) (*Ba
 	for i, j := 0, len(months)-1; i < j; i, j = i+1, j-1 {
 		months[i], months[j] = months[j], months[i]
 	}
-	return &BatchSummary{From: from, To: to, BatchStats: st, Months: months}, nil
+	today := s.now().In(VN)
+	d1 := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, VN).AddDate(0, 0, 1)
+	days, err := s.payments.Periods(ctx, groupSQL["day"], d1.AddDate(0, 0, -7), d1)
+	if err != nil {
+		return nil, err
+	}
+	slices.Reverse(days)
+	return &BatchSummary{From: from, To: to, BatchStats: st, Months: months, Days: days}, nil
 }
 
 // batchOf: phiếu chi + quyền xem. Nhân viên xem cả phiếu đã huỷ, CTV chỉ phiếu chưa huỷ có hồ sơ của mình.
@@ -680,16 +710,30 @@ func (s *paymentService) Receipt(ctx context.Context, u *model.User, id int64) (
 	return data, nil
 }
 
-func (s *paymentService) AddAdjustment(ctx context.Context, by *model.User, ctvID, amount int64, reason string) (string, error) {
+func (s *paymentService) AddAdjustment(ctx context.Context, by *model.User, ctvID, amount int64, reason string, houseID *int64) (string, error) {
 	u, err := s.ctv(ctx, ctvID)
 	if err != nil {
 		return "", err
 	}
 	reason = truncate(reason, 300)
 	if amount == 0 || amount > 99_999_999 || amount < -99_999_999 || reason == "" {
-		return "", fail(ErrInvalidInput, "Chưa thêm: nhập số tiền (thưởng là số dương, trừ là số âm, vd -20000) và lý do.")
+		return "", fail(ErrInvalidInput, "Chưa thêm: chọn thưởng hoặc trừ, nhập số tiền và lý do.")
 	}
-	if err := s.payments.AddAdjustment(ctx, &model.Adjustment{CTVID: ctvID, Amount: amount, Note: reason, CreatedBy: &by.ID}); err != nil {
+	if houseID != nil && *houseID == 0 {
+		houseID = nil
+	}
+	var hid *int64
+	if houseID != nil {
+		h, err := s.houses.Get(ctx, *houseID)
+		if errors.Is(err, repository.ErrNotFound) || (err == nil && h.CTVID != ctvID) {
+			return "", fail(ErrInvalidInput, "Chưa thêm: hồ sơ liên quan không phải của CTV này.")
+		}
+		if err != nil {
+			return "", err
+		}
+		hid = &h.ID
+	}
+	if err := s.payments.AddAdjustment(ctx, &model.Adjustment{CTVID: ctvID, Amount: amount, Note: reason, CreatedBy: &by.ID, HouseID: hid}); err != nil {
 		return "", err
 	}
 	_ = s.logs.Add(ctx, by.ID, ActAdjust, nil, nil, fmt.Sprintf("%s: %s, %s", u.Name, Money(amount), reason))

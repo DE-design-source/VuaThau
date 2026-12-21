@@ -5,7 +5,6 @@ import { hsId } from '@/utils/format'
 // badge: true = mọi vai trò của mục; mảng = chỉ các vai trò đó.
 // Phân quyền v0.5: thêm Người kiểm duyệt (kiemduyet); kế toán bỏ Bản đồ, Xem quy hoạch, Nhà thầu.
 const navLinks = [
-  { to: '/accounting', label: 'Thanh toán', icon: 'wallet', roles: ['admin', 'ketoan', 'kiemduyet'], badge: ['ketoan'], group: 'Vận hành' },
   { to: '/houses', label: 'Công trình', icon: 'houses', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Vận hành' },
   // Góp ý 17/12/2026: menu Thẩm định chỉ hiện công trình đã chấm phiếu (admin: của mọi thẩm định viên); chấm ở trang Công trình
   { to: '/tham-dinh', label: 'Thẩm định', icon: 'check', roles: ['admin'], group: 'Vận hành' },
@@ -13,9 +12,9 @@ const navLinks = [
   { to: '/quy-hoach', label: 'Xem quy hoạch', icon: 'layers', roles: ['admin', 'kiemduyet'], group: 'Vận hành' },
   { to: '/ctvs', label: 'Cộng tác viên', icon: 'users', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Vận hành' },
   { to: '/contractors', label: 'Nhà thầu', icon: 'staff', roles: ['admin', 'kiemduyet'], group: 'Vận hành', also: ['/nha-thau-app'] },
-  // Slide (Mai) 18/12: Duyệt công trình xuống nhóm Tài chính, trên Phiếu chi
+  // Slide (Mai) 18/12: Duyệt công trình xuống nhóm Tài chính. Slide 19/12: Thanh toán + Phiếu chi gộp thành Chi trả CTV (3 tab, PayTabs)
   { to: '/queue', label: 'Duyệt công trình', icon: 'queue', roles: ['admin', 'kiemduyet'], badge: true, group: 'Tài chính' },
-  { to: '/batches', label: 'Phiếu chi', icon: 'receipt', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Tài chính' },
+  { to: '/accounting', label: 'Chi trả CTV', icon: 'wallet', roles: ['admin', 'ketoan', 'kiemduyet'], badge: ['ketoan'], group: 'Tài chính', also: ['/batches', '/payouts'] },
   { to: '/reports', label: 'Báo cáo', icon: 'chart', roles: ['admin', 'ketoan'], group: 'Tài chính' },
   { to: '/sale/map', label: 'Bản đồ', icon: 'map', roles: ['sale'], group: 'Sale' },
   { to: '/quy-hoach', label: 'Xem quy hoạch', icon: 'layers', roles: ['sale'], group: 'Sale' },
@@ -50,7 +49,7 @@ export function pageLabel(pathname, links = []) {
   const at = (to) => pathname === to || pathname.startsWith(`${to}/`)
   return (
     [...links, ...navLinks, ...guestLinks].find((l) => at(l.to))?.label ||
-    (at('/me') ? 'Tài khoản' : at('/payouts') ? 'Thanh toán' : at('/login') ? 'Đăng nhập' : pathname === '/' ? 'Tổng quan' : 'Không tìm thấy trang')
+    (at('/me') ? 'Tài khoản' : at('/payouts') || at('/batches') ? 'Chi trả CTV' : at('/login') ? 'Đăng nhập' : pathname === '/' ? 'Tổng quan' : 'Không tìm thấy trang')
   )
 }
 

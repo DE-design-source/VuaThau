@@ -1,0 +1,57 @@
+/* Chi trả CTV (slide Mai 19/12/2026) */
+.price-btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.price-box { display: grid; gap: 10px; padding: 14px 16px; font-size: 13px; font-family: var(--font-sans); text-align: left; }
+.price-box dl { margin: 0; display: grid; gap: 7px; }
+.price-box dl > div { display: flex; justify-content: space-between; gap: 18px; }
+.price-box dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.price-box .price-sum { border-top: 1px solid var(--color-border); padding-top: 8px; font-weight: 700; }
+
+a.kpi { color: inherit; text-decoration: none; }
+a.kpi:hover { background: var(--color-sunken); }
+.bank-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.kpis-top .kpi { align-content: start; }
+.row-go { cursor: pointer; }
+.spark { display: block; width: 100%; max-width: 160px; height: 28px; margin: 2px 0; }
+
+/* thanh hành động dính đáy, chỉ hiện khi có dòng được chọn */
+.pay-stick { position: sticky; bottom: 12px; z-index: 5; display: grid; gap: 12px; padding: 12px 16px; border-radius: 12px; background: #0f1a2e; color: #fff; box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); }
+.pay-stick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.pay-stick-row > strong { flex: 1 1 auto; }
+.pay-stick .link-btn { color: #d5dbe6; text-decoration: none; }
+.pay-stick .btn-primary { background: var(--amber); border-color: var(--amber); color: #1b1b1b; }
+.pay-stick .proof { background: var(--color-surface); color: var(--color-text); padding: 12px; border-radius: 8px; }
+
+.proof { display: grid; gap: 10px; }
+.proof-drop { display: grid; place-items: center; width: 100%; min-height: 64px; padding: 10px; border: 1px dashed var(--color-border-strong); border-radius: 8px; background: none; color: var(--color-muted); font: inherit; font-size: 13px; cursor: pointer; }
+.proof-drop.over { border-color: var(--blue); }
+
+.qr { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; }
+.qr img { width: 148px; height: 148px; background: #fff; border-radius: 6px; }
+.qr ul { margin: 0; padding-left: 18px; font-size: 13px; }
+
+.rights > div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--color-border); }
+.rights > div:last-child { border-bottom: 0; }
+.rights > div > span:first-child { flex: 1 1 auto; }
+.lock-box { border: 1px solid color-mix(in srgb, var(--tone-bad) 40%, var(--color-border)); background: var(--tone-bad-bg); border-radius: 10px; padding: 12px; }
+.claim { border: 1px solid var(--color-border); border-left: 3px solid var(--tone-wait); border-radius: 8px; padding: 10px 12px; }
+.sign-seg { display: flex; gap: 8px; }
+.sign-seg button { flex: 1; min-height: 38px; border: 1px solid var(--color-field); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; }
+.sign-seg button.on.plus { border-color: var(--tone-ok); color: var(--tone-ok); background: var(--tone-ok-bg); }
+.sign-seg button.on.minus { border-color: var(--tone-bad); color: var(--tone-bad); background: var(--tone-bad-bg); }
+
+@media print {
+  .shell > :not(.shell-main), .shell-main > footer, .no-print, .toasts { display: none !important; }
+  .shell, .shell-main, .main { display: block !important; margin: 0 !important; padding: 0 !important; max-width: none !important; }
+  .card { border: 0 !important; box-shadow: none !important; }
+  .table-wrap { overflow: visible !important; }
+}
+
+.proof-img { max-width: 100%; max-height: 180px; border-radius: 6px; }
+.lack-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.batch-ctv { white-space: nowrap; }
+@media screen { .print-only { display: none !important; } }
+.sort-label { white-space: nowrap; }
+.sort-label { align-self: center; }
+.filters > .check-all { align-self: center; }
+@media (max-width: 600px) { .nt-tabs.pay-tabs { flex-wrap: wrap; } }
+@media print { .price-btn { text-decoration: none; } }

@@ -88,7 +88,8 @@ type UserService interface {
 	Activity(ctx context.Context, userID int64, day string) ([]model.Log, string, error)
 	AddStaff(ctx context.Context, by *model.User, in AddStaffInput) (*model.User, string, error)
 	AddCTV(ctx context.Context, by *model.User, in AddCTVInput) (*model.User, string, error)
-	SetLocked(ctx context.Context, by *model.User, id int64, locked bool) (string, error)
+	// SetLocked: reason: lý do khoá (ghi vào nhật ký thao tác, slide Mai 19/12/2026 mục 7), không bắt buộc khi mở khoá.
+	SetLocked(ctx context.Context, by *model.User, id int64, locked bool, reason string) (string, error)
 	SetAppraiser(ctx context.Context, by *model.User, id int64, on bool) (string, error)
 	ResetPassword(ctx context.Context, by *model.User, id int64, pw string) (string, error)
 
@@ -154,7 +155,7 @@ func todoOf(ctx context.Context, u *model.User, houses repository.HouseRepositor
 	case model.RoleAdmin, model.RoleKiemDuyet:
 		return houses.Count(ctx, repository.HouseFilter{Statuses: []string{model.StatusPending}})
 	case model.RoleKetoan: // CTV đủ điều kiện trả ngay: cùng quy tắc với trang Thanh toán (payQueue)
-		ready, _, err := payQueue(ctx, payments, settings)
+		ready, _, err := payQueue(ctx, payments, settings, false)
 		return len(ready), err
 	case model.RoleSale, model.RoleThamDinh:
 		return 0, nil
@@ -424,7 +425,7 @@ func (s *userService) target(ctx context.Context, by *model.User, id int64) (*mo
 	return x, nil
 }
 
-func (s *userService) SetLocked(ctx context.Context, by *model.User, id int64, locked bool) (string, error) {
+func (s *userService) SetLocked(ctx context.Context, by *model.User, id int64, locked bool, reason string) (string, error) {
 	if id == by.ID {
 		return "", fail(ErrForbidden, "Không tự khoá tài khoản của chính mình.")
 	}
@@ -443,7 +444,11 @@ func (s *userService) SetLocked(ctx context.Context, by *model.User, id int64, l
 	if err := s.repo.SetLocked(ctx, id, v); err != nil {
 		return "", err
 	}
-	_ = s.logs.Add(ctx, by.ID, act, nil, nil, fmt.Sprintf("%s (%s)", x.Name, x.Username))
+	note := fmt.Sprintf("%s (%s)", x.Name, x.Username)
+	if reason = truncate(reason, 300); reason != "" {
+		note += ": " + reason
+	}
+	_ = s.logs.Add(ctx, by.ID, act, nil, nil, note)
 	return fmt.Sprintf("Đã %s tài khoản %s.", word, x.Name), nil
 }
 

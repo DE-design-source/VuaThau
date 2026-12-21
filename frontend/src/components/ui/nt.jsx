@@ -13,6 +13,8 @@ import Loader from './Loader'
 import Button from './Button'
 import Icon from './Icon'
 import ZoomStage from './ZoomStage'
+import PriceButton from './PriceButton'
+import { isLoose, looseText } from '@/utils/loose'
 
 export function Toasts() {
   const msgs = useSyncExternalStore(subscribeToast, currentToast)
@@ -74,9 +76,10 @@ export function PageHead({ title, sub, children }) {
 }
 
 /** hint: định nghĩa chỉ số, hiện khi rê chuột / chạm vào ô (dấu "?" cạnh tên) */
-export function Kpi({ label, value, sub, tone, hint }) {
+export function Kpi({ label, value, sub, tone, hint, to, children }) {
+  const Box = to ? Link : 'div' // to: bấm ô sang bảng tương ứng
   return (
-    <div className={`kpi ${tone ? `kpi-${tone}` : ''}`} title={hint || undefined}>
+    <Box {...(to ? { to } : null)} className={`kpi ${tone ? `kpi-${tone}` : ''}`} title={hint || undefined}>
       <span className="kpi-label">
         {label}
         {hint && (
@@ -86,8 +89,9 @@ export function Kpi({ label, value, sub, tone, hint }) {
         )}
       </span>
       <strong className="mono">{value}</strong>
+      {children}
       {sub && <small className="muted">{sub}</small>}
-    </div>
+    </Box>
   )
 }
 
@@ -363,10 +367,13 @@ export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = f
 const PRICED = new Set(['cho_duyet', 'da_duyet', 'da_chi'])
 
 /** Bảng hồ sơ dùng ở nhiều trang. */
-/** pay: hiện link Thanh toán ở hồ sơ chờ thanh toán (kế toán). */
+/** pay: hiện link Chi trả ở hồ sơ chờ thanh toán (kế toán). */
 // noMoney: bỏ cột Tiền (thẩm định viên).
 export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle, pay, noMoney }) {
+  const { role } = useAuth()
   if (!rows.length) return <Empty title="Không có hồ sơ nào" />
+  // bấm số tiền xem cách tính (slide Mai 19/12/2026 mục 5): vai trò được xem tiền hồ sơ
+  const detail = ['admin', 'ketoan', 'kiemduyet'].includes(role)
   return (
     <div className="table-wrap">
       <table className="table">
@@ -387,7 +394,7 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
               <tr key={r.id}>
                 {selectable && (
                   <td>
-                    <input type="checkbox" checked={selected.has(r.id)} onChange={() => onToggle(r.id)} aria-label={`Chọn hồ sơ #${r.id}`} />
+                    <input type="checkbox" checked={selected.has(r.id)} disabled={isLoose(r) && r.status === 'cho_duyet'} onChange={() => onToggle(r.id)} aria-label={`Chọn hồ sơ #${r.id}`} />
                   </td>
                 )}
                 <td>
@@ -400,7 +407,7 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                       <span className="d-block row-title">{r.address || <span className="muted">(chưa có địa chỉ)</span>}</span>
                       {r.dup && (
                         <small className="text-warn d-block inline">
-                          <Icon name="alert" size={13} /> {r.dup}
+                          <Icon name="alert" size={13} /> {isLoose(r) ? looseText(r) : r.dup}
                         </small>
                       )}
                       {r.ai_diff && (
@@ -420,14 +427,14 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                 )}
                 <td className="mono">{r.photos_total != null ? `${r.photos_valid ?? 0}/${r.photos_total}` : '—'}</td>
                 <td>
-                  <StatusBadge status={r.status} />
-                  {pay && r.status === 'da_duyet' && (
+                  {isLoose(r) && r.status === 'da_chi' ? <Pill tone="bad">Đã chi, chưa xác minh</Pill> : isLoose(r) && r.status !== 'tu_choi' ? <Pill tone="wait">Chờ phân loại</Pill> : <StatusBadge status={r.status} />}
+                  {pay && r.status === 'da_duyet' && !isLoose(r) && (
                     <Link to={`/payouts/${r.ctv_id}`} className="btn btn-secondary" style={{ marginTop: 6, width: 'fit-content' }}>
-                      Thanh toán
+                      Chi trả
                     </Link>
                   )}
                 </td>
-                {!noMoney && <MoneyCell r={r} />}
+                {!noMoney && <MoneyCell r={r} detail={detail} />}
                 <td className="muted mono">{vnDate(r.created_at)}</td>
               </tr>
             )
@@ -439,7 +446,7 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
 }
 
 // Tiền 1 hồ sơ trong bảng hồ sơ
-function MoneyCell({ r }) {
+function MoneyCell({ r, detail }) {
   return (
     <td className="num mono">
       {r.status === 'tu_choi' ? (
@@ -452,6 +459,8 @@ function MoneyCell({ r }) {
             </s>
           ) : null}
         </span>
+      ) : r.amount && detail ? (
+        <PriceButton id={r.id}>{`${r.amount.toLocaleString('vi-VN')}đ`}</PriceButton>
       ) : r.amount ? (
         `${r.amount.toLocaleString('vi-VN')}đ`
       ) : PRICED.has(r.status) ? (

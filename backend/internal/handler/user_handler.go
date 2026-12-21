@@ -156,12 +156,13 @@ func (h *UserHandler) Lock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Locked bool `json:"locked"`
+		Locked bool   `json:"locked"`
+		Reason string `json:"reason"`
 	}
 	if !bodyOr400(w, r, &in) {
 		return
 	}
-	m, err := h.svc.SetLocked(r.Context(), middleware.UserFromContext(r.Context()), id, in.Locked)
+	m, err := h.svc.SetLocked(r.Context(), middleware.UserFromContext(r.Context()), id, in.Locked, in.Reason)
 	if err != nil {
 		writeServiceError(w, err)
 		return

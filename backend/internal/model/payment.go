@@ -2,6 +2,10 @@ package model
 
 import "time"
 
+// LooseLabel: đầu dòng cảnh báo (houses.dup) của hồ sơ Messenger chưa phân loại (chatbot không ghi hồ sơ): chưa được
+// duyệt, chưa được trả tới khi admin điền địa chỉ và nhà thầu.
+const LooseLabel = "Chờ phân loại"
+
 const (
 	BatchPaid     = "da_chi"
 	BatchCanceled = "huy"
@@ -26,6 +30,7 @@ type Batch struct {
 	ByName         string    `json:"by_name"`
 	CreatedAt      time.Time `json:"created_at"`
 	HouseCount     int       `json:"house_count"`
+	CTVTest        bool      `json:"ctv_test"` // CTV là tài khoản thử
 }
 
 // Adjustment: thưởng (> 0) hoặc trừ (< 0) tiền, cộng vào lần thanh toán tới.
@@ -35,6 +40,7 @@ type Adjustment struct {
 	Amount    int64     `json:"amount"`
 	Note      string    `json:"note"`
 	BatchID   *int64    `json:"batch_id"`
+	HouseID   *int64    `json:"house_id"` // hồ sơ liên quan (tuỳ chọn)
 	CreatedBy *int64    `json:"-"`
 	ByName    string    `json:"by_name"`
 	CreatedAt time.Time `json:"created_at"`
@@ -67,6 +73,12 @@ type PayRow struct {
 	Bank       string `json:"bank"`
 	HouseCount int    `json:"house_count"`
 	Total      int64  `json:"total"`
+	// WaitSince: ngày duyệt hồ sơ cũ nhất đang chờ trả (nil: chỉ còn thưởng/trừ)
+	WaitSince      *time.Time `json:"wait_since"`
+	MessengerName  string     `json:"messenger_name"`   // tên bên Messenger, để so với tên chủ tài khoản
+	Complaints     int        `json:"complaints"`       // thắc mắc tiền chưa xử lý
+	BankRemindedAt *time.Time `json:"bank_reminded_at"` // lần nhắc bổ sung tài khoản gần nhất
+	IsTest         bool       `json:"is_test"`          // tài khoản thử
 }
 
 // Settings: cấu hình admin sửa được. Giá mới áp dụng cho hồ sơ gửi duyệt sau khi sửa.

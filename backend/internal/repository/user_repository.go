@@ -368,9 +368,9 @@ func (r *userRepository) ListCTVs(ctx context.Context, f CTVFilter, limit, offse
 	pend := strings.ReplaceAll(adjPendSQL, "u.id", "c.id")
 	rows, err := r.db.Query(ctx, ctvCTE(9)+`
 		SELECT c.id, c.username, c.name, c.email, c.locked, c.created_at, COUNT(h.id),
-			COUNT(h.id) FILTER (WHERE h.status = 'cho_duyet'), COUNT(h.id) FILTER (WHERE h.status = 'da_duyet'),
+			COUNT(h.id) FILTER (WHERE h.status = 'cho_duyet'), COUNT(h.id) FILTER (WHERE h.status = 'da_duyet' AND `+Payable+`),
 			COALESCE(SUM(h.amount) FILTER (WHERE h.status = 'da_chi'), 0) + `+paid+`,
-			COALESCE(SUM(h.amount) FILTER (WHERE h.status = 'da_duyet'), 0) + `+pend+`,
+			COALESCE(SUM(h.amount) FILTER (WHERE h.status = 'da_duyet' AND `+Payable+`), 0) + `+pend+`,
 			MAX(h.created_at), c.bank, c.reg, c.manual, c.by_addr, c.kind, c.note, c.addr, c.recent, c.messenger, c.inbox_tel, c.switched, c.appraiser
 		FROM c LEFT JOIN houses h ON h.ctv_id = c.id
 		WHERE `+where+`

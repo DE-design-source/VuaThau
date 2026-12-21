@@ -10,8 +10,10 @@ import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
 import accountingApi from '@/api/accountingApi'
-import { Button, HouseTable, PageHead, PageState } from '@/components/ui'
+import { BankTags, Button, HouseTable, PageHead, PageState, ProofDrop } from '@/components/ui'
 import { copyText, money } from '@/utils/format'
+import { memoName, vietQrUrl } from '@/utils/bank'
+import { withReceipt } from '@/utils/proof'
 import AdjustBox from './parts/AdjustBox'
 
 export default function PayPage() {
@@ -21,6 +23,7 @@ export default function PayPage() {
   const cfg = useCfg()
   const { role } = useAuth()
   const [ref, setRef] = useState('')
+  const [img, setImg] = useState(null) // ảnh UNC
   const [reason, setReason] = useState('')
   const [skip, setSkip] = useState(() => new Set()) // hồ sơ bỏ tick (mặc định tick hết)
   if (!d) return <PageState err={err} retry={reload} />
@@ -30,24 +33,29 @@ export default function PayPage() {
   const partial = picked.length < rows.length
   // tổng = tiền hồ sơ đang tick + thưởng/trừ (d.total của máy chủ gồm mọi hồ sơ)
   const total = d.total - rows.reduce((t, r) => t + (skip.has(r.id) ? r.amount || 0 : 0), 0)
-  const memo = partial ? String(d.memo || '').replace(/\d+ HS$/, `${picked.length} HS`) : d.memo
+  const memo = `VUATHAU PC ${memoName(ctv.name)}` // slide Mai 19/12/2026 mục 14
+  const hasBank = !!String(ctv.bank || bank.no || '').trim() // mục 2: chưa có tài khoản thì chưa ghi đã trả được
+  const qr = hasBank ? vietQrUrl(ctv.bank, total, memo) : ''
   const selected = new Set(picked.map((r) => r.id))
   const toggle = (hid) => setSkip((s) => { const n = new Set(s); if (n.has(hid)) n.delete(hid); else n.add(hid); return n })
-  const payable = (picked.length > 0 || adjs.length > 0) && total > 0
+  const payable = hasBank && (picked.length > 0 || adjs.length > 0) && total > 0
   const early = picked.length < min // chưa đủ hồ sơ: trả ngoại lệ
   const copy = (t) => copyText(t, `Đã chép: ${t}`)
 
   const pay = () => {
     if (!window.confirm(`Xác nhận đã chuyển ${money(total)} cho ${ctv.name}?${early ? `\nTrả ngoại lệ: ${picked.length}/${min} hồ sơ.` : ''}`)) return
     // gửi kèm đúng danh sách + tổng tiền đang thấy (số vừa chuyển khoản): máy chủ từ chối nếu dữ liệu vừa đổi, tránh ghi phiếu lệch
-    act('pay', () => accountingApi.pay(id, { house_ids: picked.map((r) => r.id), pick: true, adjustment_ids: adjs.map((a) => a.id), total, ref, exception: early, reason: reason.trim() }), {
+    act('pay', async () => {
+      const res = await accountingApi.pay(id, { house_ids: picked.map((r) => r.id), pick: true, adjustment_ids: adjs.map((a) => a.id), total, ref, exception: early, reason: reason.trim() })
+      return withReceipt(res, [res.data.batch_id], img)
+    }, {
       go: (data) => (data.batch_id ? `/batches/${data.batch_id}` : '/accounting'),
     })
   }
 
   return (
     <section className="stack">
-      <PageHead title={`Thanh toán cho ${ctv.name}`} sub={`${d.phone || 'Chưa có SĐT'} · ${rows.length} hồ sơ đã duyệt`}>
+      <PageHead title={`Chi trả cho ${ctv.name}`} sub={`${d.phone || 'Chưa có SĐT'} · ${rows.length} hồ sơ đã duyệt`}>
         <Link className="btn btn-secondary" to={`/ctvs/${ctv.id}`}>
           Hồ sơ CTV
         </Link>
@@ -69,7 +77,10 @@ export default function PayPage() {
               )}
             </dd>
             <dt>Chủ tài khoản</dt>
-            <dd>{bank.owner || ctv.bank || <span className="text-bad">CTV chưa nhập tài khoản</span>}</dd>
+            <dd>
+              {bank.owner || ctv.bank || <span className="text-bad">CTV chưa nhập tài khoản</span>}
+              <BankTags bank={ctv.bank} names={[ctv.name, d.messenger_name]} />
+            </dd>
             <dt>Số tiền</dt>
             <dd>
               <strong className="big">{money(total)}</strong>{' '}
@@ -85,7 +96,33 @@ export default function PayPage() {
               </button>
             </dd>
           </dl>
-          <input className="input" placeholder="Mã giao dịch ngân hàng (nên ghi để đối soát)" value={ref} onChange={(e) => setRef(e.target.value)} />
+          {qr && total > 0 && (
+            <div className="qr">
+              <img src={qr} alt="Mã VietQR" referrerPolicy="no-referrer" />
+              <div className="stack tight">
+                <strong>
+                  {ctv.name} · {money(total)}
+                </strong>
+                <div>
+                  <Button variant="secondary" onClick={() => copy(bank.no)}>
+                    Sao chép STK
+                  </Button>
+                </div>
+                <span>Mã VietQR có sẵn:</span>
+                <ul>
+                  <li>Ngân hàng + STK</li>
+                  <li>Số tiền {money(total)}</li>
+                  <li>Nội dung &quot;{memo}&quot;</li>
+                </ul>
+                <small className="muted">Quét bằng app ngân hàng là xong</small>
+              </div>
+            </div>
+          )}
+          <label className="field">
+            <span>Mã giao dịch ngân hàng</span>
+            <input className="input" value={ref} onChange={(e) => setRef(e.target.value)} />
+          </label>
+          <ProofDrop file={img} onFile={setImg} />
           {payable && early && (
             <>
               <p className="text-warn">
@@ -105,10 +142,10 @@ export default function PayPage() {
             Đã chuyển khoản {money(total)}
             {payable && early ? ' (ngoại lệ)' : ''}
           </Button>
-          {!payable && <p className="muted">Chưa trả được: cần có hồ sơ hoặc thưởng/trừ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
+          {!payable && hasBank && <p className="muted">Chưa trả được: cần có hồ sơ hoặc thưởng/trừ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
         </div>
         {/* thêm / xoá thưởng, trừ: người kiểm duyệt (kế toán chỉ xem, phân quyền v0.5) */}
-        <AdjustBox ctvId={ctv.id} adjs={adjs} act={act} busy={busy} editable={role === 'admin' || role === 'kiemduyet'} />
+        <AdjustBox ctvId={ctv.id} adjs={adjs} act={act} busy={busy} houses={rows} editable={role === 'admin' || role === 'kiemduyet'} />
       </div>
 
       <div className="card stack">

@@ -7,6 +7,7 @@ import (
 
 	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/pkg/response"
+	"vuathau/backend/internal/repository"
 	"vuathau/backend/internal/service"
 )
 
@@ -32,6 +33,11 @@ func (h *PaymentHandler) WithNTForm(url string) *PaymentHandler {
 
 func NewPaymentHandler(svc service.PaymentService, googleClientID string) *PaymentHandler {
 	return &PaymentHandler{svc: svc, googleClientID: googleClientID}
+}
+
+// testCtx: ?test=1: số liệu tính cả tài khoản thử.
+func testCtx(r *http.Request) context.Context {
+	return repository.ShowTest(r.Context(), r.URL.Query().Get("test") == "1")
 }
 
 func sendFile(w http.ResponseWriter, data []byte, mime, filename string) {
@@ -84,7 +90,7 @@ func (h *PaymentHandler) SaveSettings(w http.ResponseWriter, r *http.Request) {
 
 // Accounting handles GET /api/v1/accounting
 func (h *PaymentHandler) Accounting(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.Accounting(r.Context())
+	res, err := h.svc.Accounting(r.Context(), r.URL.Query().Get("test") == "1")
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -153,7 +159,7 @@ func (h *PaymentHandler) Pay(w http.ResponseWriter, r *http.Request) {
 
 // Batches handles GET /api/v1/batches
 func (h *PaymentHandler) Batches(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.Batches(r.Context())
+	res, err := h.svc.Batches(testCtx(r))
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -164,7 +170,7 @@ func (h *PaymentHandler) Batches(w http.ResponseWriter, r *http.Request) {
 // BatchSummary handles GET /api/v1/batches/summary?from=&to= (khối tổng quan trang Phiếu chi)
 func (h *PaymentHandler) BatchSummary(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	res, err := h.svc.BatchSummary(r.Context(), q.Get("from"), q.Get("to"))
+	res, err := h.svc.BatchSummary(testCtx(r), q.Get("from"), q.Get("to"))
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -276,13 +282,14 @@ func (h *PaymentHandler) AddAdjustment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Amount int64  `json:"amount"`
-		Reason string `json:"reason"`
+		Amount  int64  `json:"amount"`
+		Reason  string `json:"reason"`
+		HouseID *int64 `json:"house_id"`
 	}
 	if !bodyOr400(w, r, &in) {
 		return
 	}
-	m, err := h.svc.AddAdjustment(r.Context(), me(r), id, in.Amount, in.Reason)
+	m, err := h.svc.AddAdjustment(r.Context(), me(r), id, in.Amount, in.Reason, in.HouseID)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -307,7 +314,7 @@ func (h *PaymentHandler) DeleteAdjustment(w http.ResponseWriter, r *http.Request
 // Report handles GET /api/v1/reports?from=&to=&group=
 func (h *PaymentHandler) Report(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	res, err := h.svc.Report(r.Context(), q.Get("from"), q.Get("to"), q.Get("group"))
+	res, err := h.svc.Report(testCtx(r), q.Get("from"), q.Get("to"), q.Get("group"))
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -318,7 +325,7 @@ func (h *PaymentHandler) Report(w http.ResponseWriter, r *http.Request) {
 // ReportExport handles GET /api/v1/reports/export?from=&to=
 func (h *PaymentHandler) ReportExport(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	data, name, err := h.svc.ReportExport(r.Context(), q.Get("from"), q.Get("to"))
+	data, name, err := h.svc.ReportExport(testCtx(r), q.Get("from"), q.Get("to"))
 	if err != nil {
 		writeServiceError(w, err)
 		return

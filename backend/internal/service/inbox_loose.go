@@ -28,7 +28,7 @@ const (
 	looseBatch     = 500
 	looseSplitM    = 150.0 // ảnh cách điểm đầu của công trình đang gom quá chừng này (mét): công trình khác
 	looseMaxImages = 120   // tối đa ảnh đọc trong 1 đợt
-	LooseLabel     = "Chờ phân loại"
+	LooseLabel     = model.LooseLabel
 	// looseResplitKey: 1 lần, xoá các hồ sơ "Chờ phân loại" chưa ai xử lý (tạo trước khi tách theo toạ độ, có hồ sơ
 	// gộp 4 công trình) rồi đọc lại từ đầu.
 	looseResplitKey = "inbox_loose_v2"

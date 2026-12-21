@@ -211,6 +211,8 @@ type Overview struct {
 }
 
 type HouseService interface {
+	// Price: bảng tách cách tính tiền 1 hồ sơ (slide Mai 19/12/2026 mục 5).
+	Price(ctx context.Context, by *model.User, id int64) (*HousePrice, error)
 	// offset: bỏ qua bao nhiêu hồ sơ đầu (tải thêm); 0 là trang đầu.
 	CTVHome(ctx context.Context, u *model.User, tab string, offset int) (*CTVHome, error)
 	Income(ctx context.Context, u *model.User) (*Income, error)
@@ -1699,7 +1701,8 @@ func (s *houseService) ApproveMany(ctx context.Context, by *model.User, ids []in
 }
 
 func (s *houseService) Review(ctx context.Context, by *model.User, id int64, action, reason string, desc bool, seen string) (*ReviewResult, error) {
-	if _, err := s.load(ctx, by, id); err != nil {
+	h, err := s.load(ctx, by, id)
+	if err != nil {
 		return nil, err
 	}
 	to, act, done := "", "", ""
@@ -1719,6 +1722,9 @@ func (s *houseService) Review(ctx context.Context, by *model.User, id int64, act
 	}
 	if to == model.StatusApproved {
 		reason = ""
+		if strings.HasPrefix(h.Dup, LooseLabel) { // slide Mai 19/12/2026 mục 3
+			return nil, fail(ErrConflict, "Hồ sơ đang Chờ phân loại: điền địa chỉ và nhà thầu rồi mới duyệt được.")
+		}
 	}
 	// CTV còn trong 1 giờ sửa ảnh: bộ ảnh lúc bấm phải đúng bộ admin đã xem (so sau khi khoá hồ sơ)
 	changed, err := s.houses.Review(ctx, id, []string{model.StatusPending}, to, reason, strings.TrimSpace(seen))
@@ -1883,6 +1889,7 @@ func (s *houseService) EditInfo(ctx context.Context, by *model.User, id int64, f
 	if h.Source == "inbox" && nf.Has("address") && nf.Address != "" && nf.Address != h.Address {
 		more = s.locateInbox(ctx, by, h, nf.Address)
 	}
+	s.clearLoose(ctx, h, &after)
 	s.assignProvince(ctx, id)
 	return "Đã sửa: " + strings.Join(changed, ", ") + "." + more, nil
 }

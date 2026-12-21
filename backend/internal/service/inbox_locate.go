@@ -16,7 +16,9 @@ import (
 //   - ảnh không GPS lấy địa chỉ đó làm vị trí (hết lỗi "Không có vị trí"; KHÔNG ghi toạ độ giả vào ảnh);
 //   - hồ sơ không ảnh nào có GPS: tra toạ độ gần đúng từ địa chỉ (ghim bản đồ, kiểm trùng), chỉ nhận điểm nằm trong
 //     đúng tỉnh ghi trong địa chỉ (tra địa chỉ hay ra chỗ khác hẳn; ghim sai còn tệ hơn chưa có ghim);
-//   - hồ sơ đang chờ duyệt: tính lại tiền theo số ảnh đạt; bỏ nhãn "Chờ phân loại".
+//   - hồ sơ đang chờ duyệt: tính lại tiền theo số ảnh đạt.
+//
+// Nhãn "Chờ phân loại" bỏ khi hồ sơ có đủ địa chỉ và tên nhà thầu (clearLoose, slide Mai 19/12/2026 mục 3).
 //
 // Trả câu thông báo thêm cho admin ("" nếu không đổi gì).
 func (s *houseService) locateInbox(ctx context.Context, by *model.User, h *model.House, addr string) string {
@@ -65,21 +67,27 @@ func (s *houseService) locateInbox(ctx context.Context, by *model.User, h *model
 			}
 		}
 	}
-	if strings.HasPrefix(h.Dup, LooseLabel) {
-		rest := ""
-		if _, after, ok := strings.Cut(h.Dup, ". "); ok {
-			rest = after // cảnh báo trùng công trình (nếu có) giữ lại
-		}
-		if err := s.houses.SetDup(ctx, h.ID, rest); err != nil {
-			log.Printf("hồ sơ #%d: bỏ nhãn chờ phân loại: %v", h.ID, err)
-		}
-	}
 	if len(done) == 0 {
 		return ""
 	}
 	msg := capFirst(strings.Join(done, ", "))
 	s.note(ctx, by, ActEdit, h.ID, truncate("Theo địa chỉ: "+msg, MaxReasonLen))
 	return " " + msg + "."
+}
+
+// clearLoose: hồ sơ "Chờ phân loại" đã có địa chỉ và tên nhà thầu (sau khi admin sửa: after) thì bỏ nhãn, cảnh báo trùng
+// công trình (nếu có) giữ lại. Từ đó hồ sơ duyệt và thanh toán được.
+func (s *houseService) clearLoose(ctx context.Context, h, after *model.House) {
+	if !strings.HasPrefix(h.Dup, LooseLabel) || strings.TrimSpace(after.Address) == "" || strings.TrimSpace(after.ContractorName) == "" {
+		return
+	}
+	rest := ""
+	if _, tail, ok := strings.Cut(h.Dup, ". "); ok {
+		rest = tail
+	}
+	if err := s.houses.SetDup(ctx, h.ID, rest); err != nil {
+		log.Printf("hồ sơ #%d: bỏ nhãn chờ phân loại: %v", h.ID, err)
+	}
 }
 
 // geocodeAddress: toạ độ gần đúng của địa chỉ; nil nếu không tra được hoặc kết quả nằm ngoài tỉnh ghi trong địa chỉ.

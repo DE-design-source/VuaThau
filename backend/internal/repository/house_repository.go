@@ -694,8 +694,9 @@ func (r *houseRepository) SetStatus(ctx context.Context, id int64, from []string
 }
 
 func (r *houseRepository) ApproveMany(ctx context.Context, ids []int64) ([]int64, error) {
-	rows, err := r.db.Query(ctx, `UPDATE houses SET status = 'da_duyet', note = '' WHERE status = 'cho_duyet' AND id = ANY($1)
-		RETURNING id`, ids)
+	// hồ sơ "Chờ phân loại" chưa duyệt được (slide Mai 19/12/2026 mục 3)
+	rows, err := r.db.Query(ctx, `UPDATE houses h SET status = 'da_duyet', note = '' WHERE status = 'cho_duyet' AND id = ANY($1)
+		AND `+Payable+` RETURNING id`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -827,10 +828,10 @@ func (r *houseRepository) CTVMoney(ctx context.Context, ctvID int64) (model.Mone
 	var m model.Money
 	err := r.db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(amount) FILTER (WHERE status = 'da_chi'), 0),
-			COALESCE(SUM(amount) FILTER (WHERE status = 'da_duyet'), 0),
-			COUNT(*) FILTER (WHERE status = 'da_duyet'),
+			COALESCE(SUM(amount) FILTER (WHERE status = 'da_duyet' AND `+Payable+`), 0),
+			COUNT(*) FILTER (WHERE status = 'da_duyet' AND `+Payable+`),
 			COALESCE(SUM(amount) FILTER (WHERE status = 'cho_duyet'), 0)
-		FROM houses WHERE ctv_id = $1`, ctvID).Scan(&m.Paid, &m.Owed, &m.Approved, &m.Reviewing)
+		FROM houses h WHERE ctv_id = $1`, ctvID).Scan(&m.Paid, &m.Owed, &m.Approved, &m.Reviewing)
 	if err != nil {
 		return m, err
 	}

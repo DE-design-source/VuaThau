@@ -10,6 +10,7 @@ import useAct from '@/hooks/useAct'
 import adminApi from '@/api/adminApi'
 import { toast } from '@/services/toast'
 import { hsNumber } from '@/utils/format'
+import { isLoose } from '@/utils/loose'
 import { Button, DateRange, Empty, Filters, HouseTable, PageHead, PageState, Select, hsId } from '@/components/ui'
 
 /** Ngày (giờ Việt Nam) dạng YYYY-MM-DD, để so với ô chọn ngày. */
@@ -97,7 +98,8 @@ export default function QueuePage() {
       else n.add(id)
       return n
     })
-  const allOn = rows.length > 0 && rows.every((r) => sel.has(r.id))
+  const pickable = rows.filter((r) => !isLoose(r)) // hồ sơ Chờ phân loại: chưa duyệt được
+  const allOn = pickable.length > 0 && pickable.every((r) => sel.has(r.id))
   const filtered = f.q || f.src || f.from || f.to
   const NO_F = { q: '', src: '', from: '', to: '' }
 
@@ -168,7 +170,7 @@ export default function QueuePage() {
         <div className="card">
           <div className="row-between">
             <label className="check-all">
-              <input type="checkbox" checked={allOn} disabled={!rows.length} onChange={() => setSel(allOn ? new Set() : new Set(rows.map((r) => r.id)))} /> Chọn tất cả
+              <input type="checkbox" checked={allOn} disabled={!pickable.length} onChange={() => setSel(allOn ? new Set() : new Set(pickable.map((r) => r.id)))} /> Chọn tất cả
               {filtered ? ' (đang lọc)' : ''}
             </label>
             {filtered && (

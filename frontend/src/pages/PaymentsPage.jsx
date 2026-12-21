@@ -1,13 +1,13 @@
 // Phiếu chi đã lập (/batches): mỗi lần trả cho 1 CTV, kể cả phiếu đã huỷ.
-// Phiếu chi do admin, kế toán, người kiểm duyệt lập ở trang Thanh toán (/accounting, /payouts/:ctvId); trang này chỉ đường sang đó
+// Phiếu chi do admin, kế toán, người kiểm duyệt lập ở tab Chờ trả (/accounting, /payouts/:ctvId); trang này chỉ đường sang đó
 // và báo số hồ sơ / tiền đang chờ thanh toán (owed). Chưa có phiếu nào: hiện luôn các CTV đủ điều kiện trả ngay (slide Mai mục 65).
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
 import useAuth from '@/hooks/useAuth'
 import accountingApi from '@/api/accountingApi'
-import { BarChart, DateRange, Empty, Filters, Kpi, LoadErr, PageHead, PageState, Pill, Select } from '@/components/ui'
-import { money, vnTime } from '@/utils/format'
+import { DateRange, Empty, Filters, Kpi, LoadErr, PageHead, PageState, PayTabs, Pill, Select, TestToggle } from '@/components/ui'
+import { money, today, vnDate, vnTime } from '@/utils/format'
 import { fold } from '@/utils/mapLayers'
 
 const STATUS = [
@@ -17,46 +17,32 @@ const STATUS = [
 ]
 const vnDay = (s) => new Date(s).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
-/** Đủ các tháng từ tháng đầu tới tháng cuối có số liệu ("2026-10", "2026-11", ...), tháng không chi = 0. */
-function monthKeys(rows) {
-  const keys = rows.map((m) => m.key).sort()
-  if (!keys.length) return []
-  const [y0, m0] = keys[0].split('-').map(Number)
-  const [y1, m1] = keys[keys.length - 1].split('-').map(Number)
-  const out = []
-  for (let y = y0, m = m0; y < y1 || (y === y1 && m <= m1); m === 12 ? ((m = 1), y++) : m++) out.push(`${y}-${String(m).padStart(2, '0')}`)
-  return out
-}
-
-/** Tổng quan đầu trang: số liệu GET /batches/summary theo khoảng ngày đang lọc (không theo ô tìm / trạng thái). */
+/** Tổng quan đầu trang: số liệu GET /batches/summary theo khoảng ngày đang lọc (không theo ô tìm / trạng thái).
+ *  Đường nhỏ ở ô Đã chi: 7 ngày gần nhất, không theo bộ lọc. */
 function Overview({ s, err, retry }) {
   if (!s) return err ? <PageState err={err} retry={retry} /> : null
-  const keys = monthKeys(s.months || [])
-  const byKey = Object.fromEntries((s.months || []).map((m) => [m.key, m]))
   return (
-    <>
-      <div className="kpis kpis-4">
-        <Kpi label="Đã chi" value={money(s.paid_total)} tone="done" sub={`${s.paid || 0} phiếu`} />
-        <Kpi label="CTV đã nhận" value={s.ctvs || 0} />
-        <Kpi label="Hồ sơ đã trả" value={s.houses || 0} />
-        <Kpi label="Đã huỷ" value={money(s.canceled_total)} tone="bad" sub={`${s.canceled || 0} phiếu`} />
-      </div>
-      {keys.length > 0 && (
-        <div className="card stack">
-          <h2>Theo tháng</h2>
-          <BarChart
-            label="Theo tháng"
-            labels={keys.map((k) => `${k.slice(5)}/${k.slice(0, 4)}`)}
-            tips={keys.map((k) => `Tháng ${k.slice(5)}/${k.slice(0, 4)}`)}
-            format={money}
-            height={180}
-            series={[
-              { name: 'Đã chi', color: 'var(--tone-done)', values: keys.map((k) => byKey[k]?.total || 0) },
-            ]}
-          />
-        </div>
-      )}
-    </>
+    <div className="kpis kpis-top">
+      <Kpi label="Đã chi" value={money(s.paid_total)} tone="done" sub="7 ngày gần nhất">
+        <Spark days={s.days || []} />
+      </Kpi>
+      <Kpi label="CTV đã nhận" value={s.ctvs || 0} />
+      <Kpi label="Hồ sơ đã trả" value={s.houses || 0} />
+    </div>
+  )
+}
+
+function Spark({ days }) {
+  const by = Object.fromEntries(days.map((x) => [x.key, x.total]))
+  const end = Date.parse(`${today()}T00:00:00Z`)
+  const keys = Array.from({ length: 7 }, (_, i) => new Date(end - (6 - i) * 864e5).toISOString().slice(0, 10))
+  const v = keys.map((x) => by[x] || 0)
+  const max = Math.max(...v, 1)
+  return (
+    <svg className="spark" viewBox="0 0 160 28" preserveAspectRatio="none" role="img" aria-label="Đã chi 7 ngày gần nhất">
+      <title>{keys.map((x, i) => `${vnDate(x)}: ${money(v[i])}`).join('\n')}</title>
+      <polyline points={v.map((n, i) => `${2 + i * 26},${26 - (n / max) * 24}`).join(' ')} fill="none" stroke="var(--tone-done)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
   )
 }
 
@@ -102,19 +88,25 @@ function ReadyList() {
           </tbody>
         </table>
       </div>
-      {ready.length > SHOW && <Link to="/accounting">Xem đủ {ready.length} CTV ở trang Thanh toán</Link>}
+      {ready.length > SHOW && <Link to="/accounting">Xem đủ {ready.length} CTV ở tab Chờ trả</Link>}
     </div>
   )
 }
 
+/** Phiếu đã chi chưa có mã giao dịch lẫn ảnh UNC (mục 9). */
+const noProof = (b) => b.status !== 'huy' && !b.ref && !b.has_receipt
+
 export default function PaymentsPage() {
-  const { data: d, err, reload } = usePage(() => accountingApi.batches())
+  const go = useNavigate()
   const { role } = useAuth()
   // lọc trong số phiếu máy chủ gửi về (tối đa d.limit phiếu gần nhất), bộ lọc nằm trên URL
   const [sp, setSp] = useSearchParams()
   const cur = { q: sp.get('q') || '', status: sp.get('status') || '', from: sp.get('from') || '', to: sp.get('to') || '' }
   const [dr, setDr, dirty] = useDraft(cur)
-  const sum = usePage(() => accountingApi.batchSummary(cur), [cur.from, cur.to])
+  const test = sp.get('test') === '1'
+  const keep = test ? { test: '1' } : {}
+  const { data: d, err, reload } = usePage(() => accountingApi.batches(test), [test])
+  const sum = usePage(() => accountingApi.batchSummary({ ...cur, test }), [cur.from, cur.to, test])
   if (!d) return <PageState err={err} retry={reload} />
   const rows = d.rows || []
   const k = fold(cur.q.trim())
@@ -137,7 +129,8 @@ export default function PaymentsPage() {
 
   return (
     <section className="stack">
-      <PageHead title="Phiếu chi">
+      <PageHead title="Chi trả CTV">
+        <TestToggle />
         <Link className="btn btn-secondary" to={waitingLink}>
           Hồ sơ chờ thanh toán{owed.houses ? ` (${owed.houses})` : ''}
         </Link>
@@ -148,25 +141,25 @@ export default function PaymentsPage() {
         )}
       </PageHead>
       {rows.length > 0 && <Overview s={sum.data} err={sum.err} retry={sum.reload} />}
-      {owedText && rows.length > 0 && (
-        <div className="card">
-          <p>
-            {owedText}{' '}
-            {canPay ? <Link to="/accounting">Lập phiếu chi</Link> : <span className="muted">Kế toán lập phiếu chi ở trang Thanh toán.</span>}
-          </p>
-        </div>
-      )}
+      <PayTabs
+        on="da"
+        counts={{
+          cho: owed.ready_ctvs,
+          chua: owed.ctvs == null ? undefined : owed.ctvs - (owed.ready_ctvs || 0),
+          da: d.truncated ? undefined : rows.filter((b) => b.status !== 'huy').length,
+        }}
+      />
       {rows.length > 0 && (
         <Filters
           q={dr.q}
           onQ={(q) => setDr({ q })}
           placeholder="Tìm tên CTV, mã phiếu, mã giao dịch"
-          onSubmit={() => (dirty ? setSp(Object.fromEntries(Object.entries({ ...dr, q: dr.q.trim() }).filter(([, v]) => v))) : reload())}
+          onSubmit={() => (dirty ? setSp(Object.fromEntries(Object.entries({ ...dr, q: dr.q.trim(), ...keep }).filter(([, v]) => v))) : reload())}
           dirty={dirty}
           active={active}
           onClear={() => {
             setDr({ q: '', status: '', from: '', to: '' })
-            setSp({})
+            setSp(keep)
           }}
         >
           <Select label="Trạng thái" value={dr.status} options={STATUS} onChange={(status) => setDr({ status })} />
@@ -197,17 +190,28 @@ export default function PaymentsPage() {
               </thead>
               <tbody>
                 {shown.map((b) => (
-                  <tr key={b.id} className={b.status === 'huy' ? 'row-off' : ''}>
+                  <tr key={b.id} className={`row-go ${b.status === 'huy' ? 'row-off' : ''}`} onClick={(e) => !e.target.closest('a') && go(`/batches/${b.id}`)}>
                     <td>
                       <Link to={`/batches/${b.id}`}>#{b.id}</Link> {b.status === 'huy' && <Pill tone="bad">Đã huỷ</Pill>}
+                      {noProof(b) && <Pill tone="bad">Thiếu chứng từ</Pill>}
                       {b.has_receipt ? <small className="muted d-block">có biên lai</small> : null}
                     </td>
-                    <td>{b.ctv_id ? <Link to={`/ctvs/${b.ctv_id}`}>{b.ctv_name}</Link> : b.ctv_name || '—'}</td>
+                    <td>
+                      {b.ctv_name || '—'} {b.ctv_test && <Pill>Tài khoản thử</Pill>}
+                    </td>
                     <td className="num">{b.house_count}</td>
                     <td className="num">
                       <strong>{money(b.total)}</strong>
                     </td>
-                    <td>{b.ref || <span className="muted">—</span>}</td>
+                    <td>
+                      {noProof(b) && canPay ? (
+                        <Link className="btn btn-secondary" to={`/batches/${b.id}`}>
+                          Bổ sung
+                        </Link>
+                      ) : (
+                        b.ref || <span className="muted">—</span>
+                      )}
+                    </td>
                     <td className="muted">{vnTime(b.created_at)}</td>
                   </tr>
                 ))}
@@ -222,7 +226,7 @@ export default function PaymentsPage() {
                 (owedText || 'Chưa có hồ sơ nào chờ thanh toán.') +
                 (canPay
                   ? ' Chuyển khoản cho CTV rồi bấm Lập phiếu (hoặc Tạo phiếu chi để trả nhiều CTV một lần): mỗi CTV có 1 phiếu chi.'
-                  : ' Phiếu chi do kế toán lập ở trang Thanh toán sau khi chuyển khoản cho CTV.')
+                  : ' Phiếu chi do kế toán lập ở tab Chờ trả sau khi chuyển khoản cho CTV.')
               }
             />
             {owed.houses > 0 && (

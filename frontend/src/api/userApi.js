@@ -8,7 +8,7 @@ const userApi = {
   changePassword: ({ old, new: next }) => axiosClient.put('/me/password', { old, new: next }),
 
   /** Admin: khoá / mở khoá tài khoản (CTV hoặc nhân viên) -> { message } */
-  lock: (id, locked) => axiosClient.post(`/users/${id}/lock`, { locked: Boolean(locked) }),
+  lock: (id, locked, reason = '') => axiosClient.post(`/users/${id}/lock`, { locked: Boolean(locked), reason }),
 
   /** Admin, người kiểm duyệt: bật / tắt quyền thẩm định của CTV (chấm phiếu trên app) -> { message } */
   appraiser: (id, on) => axiosClient.put(`/ctvs/${id}/appraiser`, { on: Boolean(on) }),

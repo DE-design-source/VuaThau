@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,12 +13,39 @@ import (
 	"vuathau/backend/internal/model"
 )
 
+// Payable: hồ sơ đã duyệt được vào phiếu chi (bảng houses đặt tên h). Hồ sơ Messenger còn nhãn "Chờ phân loại" (chưa
+// điền địa chỉ, nhà thầu) không được trả, kể cả hồ sơ đã duyệt trước khi có quy tắc này (slide Mai 19/12/2026 mục 3).
+const Payable = `h.dup NOT LIKE '` + model.LooseLabel + `%'`
+
+type showTestKey struct{}
+
+// ShowTest: số liệu chi trả tính cả tài khoản thử (ô "Hiện tài khoản thử"). Mặc định chỉ tính CTV thật
+// (slide Mai 19/12/2026 mục 15).
+func ShowTest(ctx context.Context, on bool) context.Context {
+	return context.WithValue(ctx, showTestKey{}, on)
+}
+
+// ShowsTest: ctx có tính tài khoản thử không.
+func ShowsTest(ctx context.Context) bool {
+	on, _ := ctx.Value(showTestKey{}).(bool)
+	return on
+}
+
+// realCTV: điều kiện SQL bỏ phiếu chi (bảng batches đặt tên b) của tài khoản thử; rỗng khi ShowTest.
+func realCTV(ctx context.Context) string {
+	if ShowsTest(ctx) {
+		return ""
+	}
+	return ` AND NOT EXISTS (SELECT 1 FROM users tu WHERE tu.id = b.ctv_id AND tu.is_test)`
+}
+
 // Lỗi khi lập phiếu chi.
 var (
 	ErrStale      = errors.New("danh sách hồ sơ hoặc thưởng/trừ vừa thay đổi")
 	ErrNotEnough  = errors.New("chưa đủ số hồ sơ đã duyệt")
 	ErrZeroTotal  = errors.New("tổng tiền phải lớn hơn 0")
 	ErrNotPayable = errors.New("phiếu chi đã huỷ")
+	ErrNoBank     = errors.New("CTV chưa có tài khoản nhận tiền")
 )
 
 // PayInput: những gì kế toán nhìn thấy lúc bấm trả. Nil = không đối chiếu.
@@ -101,6 +129,8 @@ type PaymentRepository interface {
 	Payouts(ctx context.Context, ctvID int64) ([]model.Payout, error)
 
 	Adjustments(ctx context.Context, ctvID int64, pendingOnly bool) ([]model.Adjustment, error)
+	// HouseAdjustments: thưởng / trừ gắn với 1 hồ sơ.
+	HouseAdjustments(ctx context.Context, houseID int64) ([]model.Adjustment, error)
 	// BatchAdjustments: thưởng / trừ của phiếu; phiếu đã huỷ lấy bản chụp lúc huỷ (batch_adjustments).
 	BatchAdjustments(ctx context.Context, batchID, ctvID int64) ([]model.Adjustment, error)
 	// BatchAmounts: tiền từng hồ sơ lúc lập phiếu (batch_houses).
@@ -123,9 +153,13 @@ func NewPaymentRepository(db *pgxpool.Pool) PaymentRepository {
 }
 
 func (r *paymentRepository) Owed(ctx context.Context, ctvID int64) ([]model.PayRow, error) {
+	// wait_since: ngày duyệt hồ sơ cũ nhất đang chờ trả (lần "Duyệt" cuối; hồ sơ không có lịch sử: lần gửi cuối)
 	rows, err := r.db.Query(ctx, `
-		SELECT u.id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), u.bank, COUNT(h.id), COALESCE(SUM(h.amount), 0) + `+adjPendSQL+`
-		FROM users u LEFT JOIN houses h ON h.ctv_id = u.id AND h.status = 'da_duyet'
+		SELECT u.id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), u.bank, COUNT(h.id), COALESCE(SUM(h.amount), 0) + `+adjPendSQL+`,
+			MIN(COALESCE((SELECT MAX(l.at) FROM house_logs l WHERE l.house_id = h.id AND l.action = 'Duyệt'), h.last_sent_at, h.created_at)),
+			(SELECT COUNT(*) FROM complaints c WHERE c.ctv_id = u.id AND c.resolved_at IS NULL), u.bank_reminded_at, u.is_test,
+			COALESCE(u.inbox_info->>'name', '')
+		FROM users u LEFT JOIN houses h ON h.ctv_id = u.id AND h.status = 'da_duyet' AND `+Payable+`
 		WHERE u.locked < 2 AND ($1 = 0 OR u.id = $1)
 			AND (h.id IS NOT NULL OR EXISTS (SELECT 1 FROM adjustments a WHERE a.ctv_id = u.id AND a.batch_id IS NULL))
 		GROUP BY u.id ORDER BY COUNT(h.id) DESC, 7 DESC, u.id`, ctvID)
@@ -136,7 +170,8 @@ func (r *paymentRepository) Owed(ctx context.Context, ctvID int64) ([]model.PayR
 	out := []model.PayRow{}
 	for rows.Next() {
 		var p model.PayRow
-		if err := rows.Scan(&p.CTVID, &p.Name, &p.Username, &p.InboxTel, &p.Bank, &p.HouseCount, &p.Total); err != nil {
+		if err := rows.Scan(&p.CTVID, &p.Name, &p.Username, &p.InboxTel, &p.Bank, &p.HouseCount, &p.Total, &p.WaitSince,
+			&p.Complaints, &p.BankRemindedAt, &p.IsTest, &p.MessengerName); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -151,9 +186,13 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Khoá dòng CTV: 2 lần bấm cùng lúc không trả trùng
-	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, in.CTVID); err != nil {
+	// Khoá dòng CTV: 2 lần bấm cùng lúc không trả trùng. Chưa có tài khoản nhận tiền thì không lập phiếu (slide Mai 19/12/2026 mục 2).
+	var bank string
+	if err := tx.QueryRow(ctx, `SELECT bank FROM users WHERE id = $1 FOR UPDATE`, in.CTVID).Scan(&bank); err != nil {
 		return 0, 0, err
+	}
+	if strings.TrimSpace(bank) == "" {
+		return 0, 0, ErrNoBank
 	}
 	type item struct {
 		ID     int64
@@ -166,7 +205,7 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 		}
 		return pgx.CollectRows(rows, pgx.RowToStructByPos[item])
 	}
-	houses, err := load(`SELECT id, amount FROM houses WHERE ctv_id = $1 AND status = 'da_duyet' ORDER BY id FOR UPDATE`)
+	houses, err := load(`SELECT id, amount FROM houses h WHERE ctv_id = $1 AND status = 'da_duyet' AND ` + Payable + ` ORDER BY id FOR UPDATE`)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -256,13 +295,14 @@ func pluralNote(houses, adjs int, total int64, ref string) string {
 // số hồ sơ theo batch_houses nên phiếu đã huỷ vẫn giữ số hồ sơ đã nằm trong phiếu.
 const batchSelect = `SELECT b.id, b.status, b.total, b.ref, b.receipt, b.ctv_id, COALESCE(u.name, ''), COALESCE(u.username, ''),
 	COALESCE(u.inbox_info->>'phone', ''), COALESCE(b.ctv_bank, u.bank, ''), b.created_by, COALESCE(k.name, ''), b.created_at,
-	GREATEST((SELECT COUNT(*) FROM batch_houses WHERE batch_id = b.id), (SELECT COUNT(*) FROM houses WHERE batch_id = b.id))
+	GREATEST((SELECT COUNT(*) FROM batch_houses WHERE batch_id = b.id), (SELECT COUNT(*) FROM houses WHERE batch_id = b.id)),
+	COALESCE(u.is_test, FALSE)
 	FROM batches b LEFT JOIN users u ON u.id = b.ctv_id LEFT JOIN users k ON k.id = b.created_by `
 
 func scanBatch(row pgx.Row) (*model.Batch, error) {
 	var b model.Batch
 	err := row.Scan(&b.ID, &b.Status, &b.Total, &b.Ref, &b.Receipt, &b.CTVID, &b.CTVName, &b.CTVLogin, &b.CTVInboxTel, &b.CTVBank,
-		&b.CreatedBy, &b.ByName, &b.CreatedAt, &b.HouseCount)
+		&b.CreatedBy, &b.ByName, &b.CreatedAt, &b.HouseCount, &b.CTVTest)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -280,7 +320,7 @@ func scanBatch(row pgx.Row) (*model.Batch, error) {
 }
 
 func (r *paymentRepository) Batches(ctx context.Context, limit int) ([]model.Batch, error) {
-	rows, err := r.db.Query(ctx, batchSelect+`ORDER BY b.id DESC LIMIT $1`, limit)
+	rows, err := r.db.Query(ctx, batchSelect+`WHERE TRUE`+realCTV(ctx)+` ORDER BY b.id DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +338,7 @@ func (r *paymentRepository) Batches(ctx context.Context, limit int) ([]model.Bat
 
 func (r *paymentRepository) TotalPaid(ctx context.Context) (int64, error) {
 	var n int64
-	err := r.db.QueryRow(ctx, `SELECT COALESCE(SUM(total), 0) FROM batches WHERE status = 'da_chi'`).Scan(&n)
+	err := r.db.QueryRow(ctx, `SELECT COALESCE(SUM(b.total), 0) FROM batches b WHERE b.status = 'da_chi'`+realCTV(ctx)).Scan(&n)
 	return n, err
 }
 
@@ -309,7 +349,7 @@ func (r *paymentRepository) BatchStats(ctx context.Context, from, to time.Time) 
 			COALESCE(SUM((SELECT COUNT(*) FROM houses WHERE batch_id = b.id)) FILTER (WHERE b.status = 'da_chi'), 0),
 			COUNT(DISTINCT b.ctv_id) FILTER (WHERE b.status = 'da_chi'),
 			COUNT(*) FILTER (WHERE b.status = 'huy'), COALESCE(SUM(b.total) FILTER (WHERE b.status = 'huy'), 0)
-		FROM batches b WHERE b.created_at >= $1 AND b.created_at < $2`, from, to).
+		FROM batches b WHERE b.created_at >= $1 AND b.created_at < $2`+realCTV(ctx), from, to).
 		Scan(&s.Paid, &s.PaidTotal, &s.Houses, &s.CTVs, &s.Canceled, &s.CanceledTotal)
 	return s, err
 }
@@ -390,13 +430,14 @@ func (r *paymentRepository) Payouts(ctx context.Context, ctvID int64) ([]model.P
 	return out, rows.Err()
 }
 
-const adjSelect = `SELECT a.id, a.ctv_id, a.amount, a.note, a.batch_id, a.created_by, COALESCE(k.name, ''), a.created_at
+const adjSelect = `SELECT a.id, a.ctv_id, a.amount, a.note, a.batch_id, a.created_by, COALESCE(k.name, ''), a.created_at, a.house_id
 	FROM adjustments a LEFT JOIN users k ON k.id = a.created_by `
 
 // batchAdjSelect: khoản đang gắn phiếu + bản chụp của phiếu đã huỷ (huỷ xong thì adjustments.batch_id về NULL).
-const batchAdjSelect = `SELECT a.id, a.ctv_id, a.amount, a.note, a.batch_id, a.created_by, COALESCE(k.name, ''), a.created_at
-	FROM (SELECT id, ctv_id, amount, note, batch_id, created_by, created_at FROM adjustments WHERE batch_id = $1
-		UNION ALL SELECT adjustment_id, ctv_id, amount, note, batch_id, created_by, created_at FROM batch_adjustments WHERE batch_id = $1) a
+const batchAdjSelect = `SELECT a.id, a.ctv_id, a.amount, a.note, a.batch_id, a.created_by, COALESCE(k.name, ''), a.created_at, a.house_id
+	FROM (SELECT id, ctv_id, amount, note, batch_id, created_by, created_at, house_id FROM adjustments WHERE batch_id = $1
+		UNION ALL SELECT s.adjustment_id, s.ctv_id, s.amount, s.note, s.batch_id, s.created_by, s.created_at, x.house_id
+		FROM batch_adjustments s LEFT JOIN adjustments x ON x.id = s.adjustment_id WHERE s.batch_id = $1) a
 	LEFT JOIN users k ON k.id = a.created_by `
 
 func (r *paymentRepository) adjs(ctx context.Context, q string, args ...any) ([]model.Adjustment, error) {
@@ -412,7 +453,7 @@ func (r *paymentRepository) adjRows(ctx context.Context, q string, args ...any) 
 	out := []model.Adjustment{}
 	for rows.Next() {
 		var a model.Adjustment
-		if err := rows.Scan(&a.ID, &a.CTVID, &a.Amount, &a.Note, &a.BatchID, &a.CreatedBy, &a.ByName, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.CTVID, &a.Amount, &a.Note, &a.BatchID, &a.CreatedBy, &a.ByName, &a.CreatedAt, &a.HouseID); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -425,6 +466,10 @@ func (r *paymentRepository) Adjustments(ctx context.Context, ctvID int64, pendin
 		return r.adjs(ctx, `WHERE a.ctv_id = $1 AND a.batch_id IS NULL ORDER BY a.id DESC`, ctvID)
 	}
 	return r.adjs(ctx, `WHERE a.ctv_id = $1 ORDER BY a.id DESC`, ctvID)
+}
+
+func (r *paymentRepository) HouseAdjustments(ctx context.Context, houseID int64) ([]model.Adjustment, error) {
+	return r.adjs(ctx, `WHERE a.house_id = $1 ORDER BY a.id`, houseID)
 }
 
 func (r *paymentRepository) BatchAdjustments(ctx context.Context, batchID, ctvID int64) ([]model.Adjustment, error) {
@@ -449,8 +494,8 @@ func (r *paymentRepository) BatchAmounts(ctx context.Context, batchID int64) (ma
 }
 
 func (r *paymentRepository) AddAdjustment(ctx context.Context, a *model.Adjustment) error {
-	return r.db.QueryRow(ctx, `INSERT INTO adjustments (ctv_id, amount, note, created_by) VALUES ($1, $2, $3, $4)
-		RETURNING id, created_at`, a.CTVID, a.Amount, a.Note, a.CreatedBy).Scan(&a.ID, &a.CreatedAt)
+	return r.db.QueryRow(ctx, `INSERT INTO adjustments (ctv_id, amount, note, created_by, house_id) VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, created_at`, a.CTVID, a.Amount, a.Note, a.CreatedBy, a.HouseID).Scan(&a.ID, &a.CreatedAt)
 }
 
 func (r *paymentRepository) Adjustment(ctx context.Context, id int64) (*model.Adjustment, error) {
@@ -477,7 +522,7 @@ func (r *paymentRepository) Periods(ctx context.Context, keySQL string, from, to
 	rows, err := r.db.Query(ctx, `
 		SELECT `+keySQL+` AS k, COUNT(*), COUNT(DISTINCT b.ctv_id),
 			COALESCE(SUM((SELECT COUNT(*) FROM houses WHERE batch_id = b.id)), 0), COALESCE(SUM(b.total), 0)
-		FROM batches b WHERE b.status = 'da_chi' AND b.created_at >= $1 AND b.created_at < $2
+		FROM batches b WHERE b.status = 'da_chi' AND b.created_at >= $1 AND b.created_at < $2`+realCTV(ctx)+`
 		GROUP BY k ORDER BY k DESC`, from, to)
 	if err != nil {
 		return nil, err
@@ -499,7 +544,7 @@ func (r *paymentRepository) PerCTV(ctx context.Context, from, to time.Time) ([]P
 		SELECT b.ctv_id, COALESCE(u.name, ''), COALESCE(u.username, ''), COALESCE(MAX(u.inbox_info->>'phone'), ''), COUNT(*),
 			COALESCE(SUM((SELECT COUNT(*) FROM houses WHERE batch_id = b.id)), 0), COALESCE(SUM(b.total), 0)
 		FROM batches b LEFT JOIN users u ON u.id = b.ctv_id
-		WHERE b.status = 'da_chi' AND b.created_at >= $1 AND b.created_at < $2
+		WHERE b.status = 'da_chi' AND b.created_at >= $1 AND b.created_at < $2`+realCTV(ctx)+`
 		GROUP BY b.ctv_id, u.name, u.username ORDER BY 7 DESC`, from, to)
 	if err != nil {
 		return nil, err
@@ -521,12 +566,12 @@ func (r *paymentRepository) PaidLines(ctx context.Context, from, to time.Time) (
 		SELECT b.created_at, b.id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), COALESCE(b.ctv_bank, u.bank),
 			'Hồ sơ #' || h.id, h.address, h.amount, b.ref
 		FROM batches b JOIN houses h ON h.batch_id = b.id JOIN users u ON u.id = h.ctv_id
-		WHERE b.status = 'da_chi' AND b.created_at >= $1 AND b.created_at < $2
+		WHERE b.status = 'da_chi' AND b.created_at >= $1 AND b.created_at < $2`+realCTV(ctx)+`
 		UNION ALL
 		SELECT b.created_at, b.id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), COALESCE(b.ctv_bank, u.bank),
 			'Thưởng / trừ', a.note, a.amount, b.ref
 		FROM batches b JOIN adjustments a ON a.batch_id = b.id JOIN users u ON u.id = a.ctv_id
-		WHERE b.status = 'da_chi' AND b.created_at >= $1 AND b.created_at < $2
+		WHERE b.status = 'da_chi' AND b.created_at >= $1 AND b.created_at < $2`+realCTV(ctx)+`
 		ORDER BY 1, 2`, from, to)
 	if err != nil {
 		return nil, err

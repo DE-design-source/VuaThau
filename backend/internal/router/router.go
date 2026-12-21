@@ -39,6 +39,7 @@ type Deps struct {
 	AppUsage       *handler.AppUsageHandler    // app báo mở / rời app (máy còn dùng app không); nil: tắt
 	Appraisal      *handler.AppraisalHandler   // phiếu thẩm định công trình; nil: tắt
 	SavedFilters   *handler.SavedFilterHandler // bộ lọc đã lưu (bản đồ...); nil: tắt
+	ChiTra         *handler.ChiTraHandler      // chi trả CTV: tài khoản thử, nhắc tài khoản, thắc mắc tiền, tách tiền; nil: tắt
 }
 
 func New(d Deps) http.Handler {
@@ -176,6 +177,16 @@ func New(d Deps) http.Handler {
 	// (không cho sale: có tên CTV, tiền)
 	mux.Handle("GET /api/v1/houses/{id}", role(h.Detail, ctv, admin, ketoan, thamdinh, kd))
 	mux.Handle("GET /api/v1/houses/{id}/state", role(h.State, ctv, admin, ketoan, kd))
+	// Chi trả CTV (slide Mai 19/12/2026)
+	if ct := d.ChiTra; ct != nil {
+		mux.Handle("GET /api/v1/houses/{id}/price", role(ct.Price, ctv, admin, ketoan, kd))
+		mux.Handle("GET /api/v1/ctvs/{id}/chi-tra", role(ct.State, admin, ketoan, kd))
+		mux.Handle("PUT /api/v1/ctvs/{id}/test", role(ct.SetTest, admin, kd))
+		mux.Handle("POST /api/v1/ctvs/{id}/remind-bank", role(ct.RemindBank, admin, ketoan, kd))
+		mux.Handle("POST /api/v1/ctvs/{id}/complaints", role(ct.AddComplaint, admin, ketoan, kd))
+		mux.Handle("POST /api/v1/complaints/{id}/resolve", role(ct.ResolveComplaint, admin, ketoan, kd))
+		mux.Handle("GET /api/v1/complaints", role(ct.HouseComplaints, admin, ketoan, kd))
+	}
 	// sale: chỉ ảnh của dự án được xem. Không cho nhà thầu (dò id là tải được ảnh mọi CTV); nhà thầu dùng /nt/photos
 	mux.Handle("GET /api/v1/photos/{pid}", role(h.Photo, ctv, admin, ketoan, sale, thamdinh, kd))
 	if ap := d.Appraisal; ap != nil {

@@ -168,8 +168,18 @@ func (c *Client) dropToken() {
 
 // Ping gửi tin dữ liệu ngầm {type: ping} tới máy có mã token. Mã không còn dùng được: ErrUnregistered.
 func (c *Client) Ping(ctx context.Context, token string) error {
-	body, _ := json.Marshal(map[string]any{"message": map[string]any{
-		"token": token, "data": map[string]string{"type": "ping"}, "android": map[string]string{"priority": "normal"}}})
+	return c.send(ctx, map[string]any{"token": token, "data": map[string]string{"type": "ping"},
+		"android": map[string]string{"priority": "normal"}})
+}
+
+// Notify gửi thông báo hiện trên máy (tiêu đề + nội dung), kèm data {type: kind}. Mã không còn dùng được: ErrUnregistered.
+func (c *Client) Notify(ctx context.Context, token, kind, title, text string) error {
+	return c.send(ctx, map[string]any{"token": token, "notification": map[string]string{"title": title, "body": text},
+		"data": map[string]string{"type": kind}, "android": map[string]string{"priority": "high"}})
+}
+
+func (c *Client) send(ctx context.Context, msg map[string]any) error {
+	body, _ := json.Marshal(map[string]any{"message": msg})
 	for try := 0; ; try++ {
 		access, err := c.token(ctx)
 		if err != nil {

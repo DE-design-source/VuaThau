@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import reportApi from '@/api/reportApi'
 import { toast } from '@/services/toast'
-import { BarChart, Button, DateRange, Empty, Kpi, PageHead, PageState, PieChart } from '@/components/ui'
+import { BarChart, Button, DateRange, Empty, Kpi, PageHead, PageState, PieChart, TestToggle } from '@/components/ui'
 import { money } from '@/utils/format'
 import { saveBlob } from '@/utils/download'
 
@@ -194,8 +194,8 @@ function ReportCharts({ d, group, groupWord }) {
 
 export default function ReportPage() {
   const [sp, setSp] = useSearchParams()
-  const cur = { from: sp.get('from') || '', to: sp.get('to') || '', group: sp.get('group') || '' }
-  const { data: d, err, busy, reload } = usePage(() => reportApi.get(cur), [cur.from, cur.to, cur.group])
+  const cur = { from: sp.get('from') || '', to: sp.get('to') || '', group: sp.get('group') || '', test: sp.get('test') || '' }
+  const { data: d, err, busy, reload } = usePage(() => reportApi.get(cur), [cur.from, cur.to, cur.group, cur.test])
   if (!d) return <PageState err={err} retry={reload} />
   const group = d.group || cur.group || 'day'
   const groupWord = (GROUP[group] || 'ngày').toLowerCase()
@@ -209,12 +209,12 @@ export default function ReportPage() {
     </>
   )
   const go = (chg) => {
-    const next = { from: cur.from || d.from || '', to: cur.to || d.to || '', group: cur.group || group, ...chg }
+    const next = { from: cur.from || d.from || '', to: cur.to || d.to || '', group: cur.group || group, test: cur.test, ...chg }
     setSp(Object.fromEntries(Object.entries(next).filter(([, v]) => v)))
   }
   const excel = () =>
     reportApi
-      .exportFile({ from: d.from, to: d.to })
+      .exportFile({ from: d.from, to: d.to, test: cur.test })
       .then((b) => saveBlob(b, `bao-cao-chi-${d.from}-den-${d.to}.xlsx`))
       .catch((e) => toast(e.message))
 
@@ -235,6 +235,7 @@ export default function ReportPage() {
             </button>
           ))}
         </div>
+        <TestToggle />
         {busy && <span className="muted">Đang tải…</span>}
       </div>
 

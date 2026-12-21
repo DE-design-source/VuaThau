@@ -12,12 +12,14 @@ import useAct from '@/hooks/useAct'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
 import houseApi from '@/api/houseApi'
-import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Select, StatusBadge, hsId, photoPath } from '@/components/ui'
+import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Pill, PriceButton, Select, StatusBadge, hsId, photoPath } from '@/components/ui'
 import AppraisalBox from './parts/AppraisalBox'
 import AppraisalsView from './parts/AppraisalsView'
 import { isMasked, privacyOn } from '@/utils/privacy'
 import { REASONS, aiDiffText, bankParts, copyGmap, gmapUrl, money, parseMoney, vnDate, vnTime } from '@/utils/format'
 import { KINDS, KIND_LABEL } from '@/utils/mapFilter'
+import { isLoose, looseText } from '@/utils/loose'
+import ctvApi from '@/api/ctvApi'
 
 // Mô tả 8 giai đoạn (hiện khi rê chuột ở nhật ký công trình)
 const STAGE_DESC = {
@@ -66,6 +68,9 @@ function House({ id, d, reload, order }) {
   const td = role === 'thamdinh'
   // duyệt, sửa hồ sơ, sửa giá: admin + người kiểm duyệt (phân quyền v0.5)
   const admin = role === 'admin' || role === 'kiemduyet'
+  const canMoney = ['admin', 'ketoan', 'kiemduyet'].includes(role)
+  // thắc mắc tiền chưa xử lý (slide Mai 19/12/2026 mục 4)
+  const claims = usePage(() => (canMoney ? ctvApi.houseComplaints(id) : Promise.resolve({ data: null })), [id, canMoney])
   const issues = d.issues || []
   const fieldsTodo = (d.checklist || []).filter((c) => !c.ok && c.key !== 'anh')
   const bank = bankParts(h.ctv_bank)
@@ -88,7 +93,7 @@ function House({ id, d, reload, order }) {
                 <span>
                   Mã số <b>{hsId(h.id)}</b>
                 </span>
-                <StatusBadge status={h.status} />
+                {isLoose(h) && ['cho_duyet', 'da_duyet'].includes(h.status) ? <Pill tone="wait">Chờ phân loại</Pill> : <StatusBadge status={h.status} />}
                 <span className={`hp-ai ${allValid ? '' : 'warn'}`}>
                   <i>{allValid ? '✓' : '!'}</i>
                   {aiChecked && (
@@ -130,9 +135,15 @@ function House({ id, d, reload, order }) {
             </Link>
           </div>
 
+          {claims.data?.rows?.map((c) => (
+            <div key={c.id} className="note tone-wait inline">
+              <Icon name="alert" size={16} /> <Link to={`/ctvs/${h.ctv_id}`}>CTV đang thắc mắc tiền</Link>: {c.note}
+            </div>
+          ))}
           {h.dup && !(h.status === 'tu_choi' && h.dup === h.note) && (
             <div className="note tone-warn inline">
-              <Icon name="alert" size={16} /> {h.dup}
+              <Icon name="alert" size={16} /> {isLoose(h) ? looseText(h) : h.dup}{' '}
+              {isLoose(h) && h.status === 'da_chi' && <Pill tone="bad">Đã chi, chưa xác minh</Pill>}
             </div>
           )}
           {h.ai_diff && (
@@ -195,7 +206,7 @@ function House({ id, d, reload, order }) {
             <div className="hp-money">
               {!td && (
                 <div className="hp-price">
-                  <b>{money(rejected ? 0 : amount)}</b>
+                  <b>{!rejected && amount > 0 && canMoney ? <PriceButton id={h.id}>{money(amount)}</PriceButton> : money(rejected ? 0 : amount)}</b>
                   <span>tiền hồ sơ</span>
                   {rejected ? (
                     <small className="muted">
@@ -288,14 +299,14 @@ function House({ id, d, reload, order }) {
         {/* ---------------- cột phải ---------------- */}
         <div className="hp-right">
           <div className="hp-actions">
-            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} unsaved={infoDirty} />}
+            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} unsaved={infoDirty} loose={isLoose(h)} />}
             {admin && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
               <div className="hp-done">
                 <div>
                   <b>{{ da_duyet: 'Đã duyệt hồ sơ', tra_lai: 'Đã trả lại cho CTV', tu_choi: 'Đã từ chối hồ sơ' }[h.status]}</b>
                   <small>
                     {{
-                      da_duyet: `Chuyển kế toán thanh toán ${money(h.amount)} cho ${h.ctv_name}.`,
+                      da_duyet: isLoose(h) ? '' : `Chuyển kế toán thanh toán ${money(h.amount)} cho ${h.ctv_name}.`,
                       tra_lai: `${h.ctv_name} sẽ thấy lý do trên app.`,
                       tu_choi: 'Hồ sơ không được tính tiền.',
                     }[h.status]}
@@ -313,13 +324,13 @@ function House({ id, d, reload, order }) {
               </div>
             )}
             {!admin && <StatusBadge status={h.status} />}
-            {['admin', 'ketoan', 'kiemduyet'].includes(role) && h.status === 'da_duyet' && (
+            {canMoney && h.status === 'da_duyet' && !isLoose(h) && (
               <Link
                 className="btn btn-primary"
                 to={`/payouts/${h.ctv_id}`}
                 title="Sang trang trả tiền: trả gộp mọi hồ sơ chờ thanh toán của CTV này"
               >
-                Thanh toán cho CTV này
+                Chi trả cho CTV này
               </Link>
             )}
           </div>
@@ -731,7 +742,7 @@ function AIRead({ v, use }) {
   )
 }
 
-function Review({ id, act, busy, left, next, order, reasons, mediaSig, unsaved }) {
+function Review({ id, act, busy, left, next, order, reasons, mediaSig, unsaved, loose }) {
   const [mode, setMode] = useState('') // '' | tra_lai | tu_choi
   const [reason, setReason] = useState('')
   // Duyệt xong sang hồ sơ chờ duyệt kế tiếp theo đúng thứ tự đang duyệt ở hàng chờ (next_id), hết thì về hàng chờ
@@ -750,7 +761,7 @@ function Review({ id, act, busy, left, next, order, reasons, mediaSig, unsaved }
         <Button variant="secondary" className="btn-danger" onClick={() => setMode(mode === 'tu_choi' ? '' : 'tu_choi')}>
           Từ chối
         </Button>
-        <Button onClick={() => send('duyet')} loading={busy === 'duyet'} disabled={!!busy || unsaved}>
+        <Button onClick={() => send('duyet')} loading={busy === 'duyet'} disabled={!!busy || unsaved || loose}>
           Duyệt hồ sơ
         </Button>
         <div className="hp-next">

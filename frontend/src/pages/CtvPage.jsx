@@ -9,11 +9,14 @@ import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import useCfg from '@/hooks/useCfg'
 import ctvApi from '@/api/ctvApi'
-import userApi from '@/api/userApi'
-import { Button, HouseTable, Kpi, LoadErr, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
+import accountingApi from '@/api/accountingApi'
+import { ownerMatches } from '@/utils/bank'
+import { BankTags, Button, HouseTable, Kpi, LoadErr, PageHead, PageState, Pager, Pill, Select } from '@/components/ui'
 import { money, vnDate, vnTime } from '@/utils/format'
 import { isMasked } from '@/utils/privacy'
 import AdjustBox from './parts/AdjustBox'
+import ComplaintBox from './parts/ComplaintBox'
+import RightsBox from './parts/RightsBox'
 
 export default function CtvPage() {
   const { id } = useParams()
@@ -21,18 +24,24 @@ export default function CtvPage() {
   const page = Math.max(1, Number(sp.get('page')) || 1)
   const { data: d, err, busy: loading, reload } = usePage(() => ctvApi.get(id, page), [id, page])
   const { role } = useAuth()
-  const [act, busy] = useAct(reload)
+  const money3 = ['admin', 'ketoan', 'kiemduyet'].includes(role) // vai trò làm việc với tiền CTV
+  // cờ tài khoản thử, thắc mắc tiền; mọi hồ sơ chờ thanh toán (để chọn hồ sơ liên quan, bảng Hồ sơ bên dưới chia trang)
+  const pay = usePage(() => (money3 ? ctvApi.payState(id) : Promise.resolve({ data: null })), [id, money3])
+  const owed = usePage(() => (money3 ? accountingApi.payout(id) : Promise.resolve({ data: null })), [id, money3])
+  const [act, busy] = useAct(() => (reload(), pay.reload(), owed.reload()))
+  const [adjHouse, setAdjHouse] = useState(null) // hồ sơ của thắc mắc vừa bấm "Thêm thưởng/trừ"
   if (!d) return <PageState err={err} retry={reload} />
   const { user: ctv, money: m = {}, bank = {} } = d
   // sửa thông tin, khoá, thưởng / trừ: admin + người kiểm duyệt (phân quyền v0.5)
   const admin = role === 'admin' || role === 'kiemduyet'
   const sale = role === 'sale' || role === 'thamdinh' // thẩm định viên xem như sale (slide 16/12/2026)
   const deleted = ctv.locked === 2
+  const houses = [...new Map([...(owed.data?.rows || []), ...(d.rows || [])].map((h) => [h.id, h])).values()].sort((a, b) => b.id - a.id)
 
   return (
     <section className="stack">
       <PageHead title={ctv.name} sub={`${d.phone || 'Chưa có SĐT'}${ctv.email ? ` · Google: ${ctv.email}` : ''} · tham gia ${vnDate(ctv.created_at)}`}>
-        {ctv.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
+        {ctv.locked === 1 ? <Pill tone="bad">Đã khoá</Pill> : pay.data?.is_test && <Pill>Tài khoản thử</Pill>}
         {ctv.appraiser && <Pill tone="ok">Thẩm định viên</Pill>}
         {deleted && <Pill>CTV đã tự xoá tài khoản</Pill>}
         {!sale && (
@@ -42,7 +51,7 @@ export default function CtvPage() {
         )}
         {['admin', 'ketoan', 'kiemduyet'].includes(role) && (
           <Link className="btn btn-primary" to={`/payouts/${ctv.id}`}>
-            Thanh toán
+            Chi trả
           </Link>
         )}
       </PageHead>
@@ -55,6 +64,24 @@ export default function CtvPage() {
         </div>
       )}
 
+      {pay.data && !deleted && (
+        <ComplaintBox
+          ctvId={ctv.id}
+          rows={pay.data.complaints || []}
+          houses={houses}
+          act={act}
+          busy={busy}
+          onAdjust={
+            admin
+              ? (hid) => {
+                  setAdjHouse({ id: hid, n: (adjHouse?.n || 0) + 1 })
+                  document.getElementById('thuong-tru')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                }
+              : null
+          }
+        />
+      )}
+
       <Profile key={JSON.stringify(d.profile)} id={ctv.id} p={d.profile || {}} editable={admin && !deleted} act={act} busy={busy} />
 
       {!sale && d.inbox && <InboxInfo info={d.inbox} at={d.inbox_at} />}
@@ -62,40 +89,17 @@ export default function CtvPage() {
       <div className="grid-2">
         <div className="card stack">
           <h2>Tài khoản nhận tiền</h2>
-          <p>{bank.owner ? `${bank.name} · ${bank.no} · ${bank.owner}` : ctv.bank || <span className="muted">Chưa có</span>}</p>
+          <p>
+            {bank.owner ? `${bank.name} · ${bank.no} · ${bank.owner}` : ctv.bank || <span className="muted">Chưa có</span>}
+            <BankTags bank={ctv.bank} names={[ctv.name, d.inbox?.name]} />
+          </p>
           {admin && !deleted && (
-            <>
-              <BankEdit key={ctv.bank} id={ctv.id} bank={bank} act={act} busy={busy} />
-              <div className="row-wrap">
-                <Button
-                  variant="secondary"
-                  className={ctv.locked ? '' : 'btn-danger'}
-                  loading={busy === 'lock'}
-                  onClick={() =>
-                    window.confirm(ctv.locked ? `Mở khoá ${ctv.name}?` : `Khoá ${ctv.name}? CTV sẽ bị đăng xuất khỏi app.`) &&
-                    act('lock', () => userApi.lock(ctv.id, !ctv.locked))
-                  }
-                >
-                  {ctv.locked ? 'Mở khoá tài khoản' : 'Khoá tài khoản'}
-                </Button>
-                {/* thẩm định viên = CTV + chức năng thẩm định trên app (góp ý 16/12/2026) */}
-                <Button
-                  variant="secondary"
-                  loading={busy === 'appraiser'}
-                  onClick={() =>
-                    window.confirm(
-                      ctv.appraiser ? `Tắt quyền thẩm định của ${ctv.name}?` : `Bật quyền thẩm định cho ${ctv.name}? App của CTV này có thêm mục Thẩm định để chấm sao công trình.`,
-                    ) && act('appraiser', () => userApi.appraiser(ctv.id, !ctv.appraiser))
-                  }
-                >
-                  {ctv.appraiser ? 'Tắt quyền thẩm định' : 'Bật quyền thẩm định'}
-                </Button>
-              </div>
-            </>
+            <BankEdit key={ctv.bank} id={ctv.id} bank={bank} names={[ctv.name, d.inbox?.name]} act={act} busy={busy} />
           )}
         </div>
         {admin && !deleted && <LoginBox key={ctv.username} ctv={ctv} loginPhone={d.login_phone} inboxPhone={d.inbox?.phone} act={act} busy={busy} />}
-        {!sale && <AdjustBox ctvId={ctv.id} adjs={d.adjustments || []} act={act} busy={busy} editable={admin} />}
+        {admin && !deleted && <RightsBox ctv={ctv} test={!!pay.data?.is_test} waiting={(m.owed || 0) + (m.reviewing || 0)} act={act} busy={busy} />}
+        {!sale && <AdjustBox key={`adj${adjHouse?.n || 0}`} house={adjHouse?.id} houses={houses} ctvId={ctv.id} adjs={d.adjustments || []} act={act} busy={busy} editable={admin} />}
       </div>
 
       {!sale && (
@@ -183,20 +187,21 @@ function LoginBox({ ctv, loginPhone, inboxPhone, act, busy }) {
 }
 
 /** Admin đổi tài khoản nhận tiền giúp CTV (app chỉ cho CTV tự nhập lần đầu). */
-function BankEdit({ id, bank, act, busy }) {
+function BankEdit({ id, bank, names, act, busy }) {
   const cfg = useCfg()
   const init = { bank_name: bank.name || '', bank_no: bank.no || '', bank_owner: bank.owner || '' }
   const [open, setOpen] = useState(false)
   const [f, setF] = useState(init)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const banks = cfg?.banks || []
+  const no = f.bank_no.replace(/\s/g, '')
+  const noErr = !no ? '' : /\D/.test(no) ? 'chỉ nhập số' : no.length < 6 ? 'quá ngắn' : no.length > 20 ? 'quá dài' : ''
   if (!open) {
     return (
       <div className="row-wrap">
         <Button variant="secondary" onClick={() => setOpen(true)}>
           {bank.owner ? 'Đổi tài khoản nhận tiền' : 'Nhập tài khoản nhận tiền'}
         </Button>
-        <small className="muted">CTV không tự đổi được trong app, nhờ admin đổi.</small>
       </div>
     )
   }
@@ -219,15 +224,19 @@ function BankEdit({ id, bank, act, busy }) {
         />
       </label>
       <label className="field">
-        <span>Số tài khoản</span>
-        <input className="input" inputMode="numeric" value={f.bank_no} onChange={set('bank_no')} />
+        <span>Số tài khoản (chỉ số)</span>
+        <input className="input" inputMode="numeric" value={f.bank_no} onChange={set('bank_no')} aria-invalid={!!noErr} />
+        {noErr && <small className="text-bad">{noErr}</small>}
       </label>
       <label className="field">
-        <span>Chủ tài khoản</span>
+        <span>Tên chủ tài khoản</span>
         <input className="input" value={f.bank_owner} onChange={set('bank_owner')} />
+        {f.bank_owner.trim() && (
+          <span>{ownerMatches(f.bank_owner, ...names) ? <Pill tone="ok">✓ khớp tên CTV</Pill> : <Pill tone="wait">Khác tên CTV</Pill>}</span>
+        )}
       </label>
       <div className="row-wrap">
-        <Button type="submit" loading={busy === 'bank'} disabled={!f.bank_name || !/^\d{6,20}$/.test(f.bank_no.replace(/\s/g, '')) || !f.bank_owner.trim()}>
+        <Button type="submit" loading={busy === 'bank'} disabled={!f.bank_name || !no || !!noErr || !f.bank_owner.trim()}>
           Lưu tài khoản
         </Button>
         <Button variant="ghost" type="button" onClick={() => (setF(init), setOpen(false))}>

@@ -20,7 +20,8 @@ import (
 func payReady(r model.PayRow, payMin int) bool { return r.HouseCount >= payMin && r.Total > 0 }
 
 // payQueue: CTV đang có tiền chờ, chia đủ điều kiện / chưa. Điền Phone (SĐT thật, không lộ mã "mess_...").
-func payQueue(ctx context.Context, payments repository.PaymentRepository, settings repository.SettingsRepository) (
+// Tài khoản thử (slide Mai 19/12/2026 mục 15) không tính, trừ khi withTest (ô "Hiện tài khoản thử" ở trang Thanh toán).
+func payQueue(ctx context.Context, payments repository.PaymentRepository, settings repository.SettingsRepository, withTest bool) (
 	ready, waiting []model.PayRow, err error) {
 	st, err := settings.Get(ctx)
 	if err != nil {
@@ -30,13 +31,16 @@ func payQueue(ctx context.Context, payments repository.PaymentRepository, settin
 	if err != nil {
 		return nil, nil, err
 	}
-	ready, waiting = splitReady(rows, st.PayMin)
+	ready, waiting = splitReady(rows, st.PayMin, withTest)
 	return ready, waiting, nil
 }
 
-func splitReady(rows []model.PayRow, payMin int) (ready, waiting []model.PayRow) {
+func splitReady(rows []model.PayRow, payMin int, withTest bool) (ready, waiting []model.PayRow) {
 	ready, waiting = []model.PayRow{}, []model.PayRow{}
 	for _, r := range rows {
+		if r.IsTest && !withTest {
+			continue
+		}
 		r.Phone = ctvPhone(r.Username, r.InboxTel)
 		if payReady(r, payMin) {
 			ready = append(ready, r)
@@ -72,7 +76,7 @@ func owedSummary(ready, waiting []model.PayRow) OwedSummary {
 
 // owedNow: tổng chờ thanh toán hiện tại (dùng chung cho các trang).
 func owedNow(ctx context.Context, payments repository.PaymentRepository, settings repository.SettingsRepository) (OwedSummary, error) {
-	ready, waiting, err := payQueue(ctx, payments, settings)
+	ready, waiting, err := payQueue(ctx, payments, settings, repository.ShowsTest(ctx))
 	if err != nil {
 		return OwedSummary{}, err
 	}

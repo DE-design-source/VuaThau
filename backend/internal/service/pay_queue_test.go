@@ -39,7 +39,7 @@ func TestSplitReadyAndOwedSummary(t *testing.T) {
 		{CTVID: 3, Username: "mess_def", HouseCount: 2, Total: 70000},                          // thiếu hồ sơ
 		{CTVID: 4, Username: "0987654321", HouseCount: 5, Total: 0},                            // tổng 0: chưa
 	}
-	ready, waiting := splitReady(rows, 5)
+	ready, waiting := splitReady(rows, 5, false)
 	if len(ready) != 1 || ready[0].CTVID != 1 || len(waiting) != 3 {
 		t.Fatalf("ready=%v waiting=%v", ready, waiting)
 	}

@@ -43,7 +43,8 @@ var Reasons = map[string][]string{
 }
 
 var Banks = []string{"Vietcombank", "VietinBank", "BIDV", "Agribank", "Techcombank", "MB Bank", "ACB", "VPBank", "Sacombank",
-	"TPBank", "VIB", "HDBank", "SHB", "OCB", "MSB", "SeABank", "Eximbank", "LPBank", "Nam A Bank", "Cake", "Timo"}
+	"TPBank", "VIB", "HDBank", "SHB", "OCB", "MSB", "SeABank", "Eximbank", "LPBank", "Nam A Bank", "Cake", "Timo",
+	"MoMo", "ZaloPay"} // ví: chọn ở ô Ngân hàng, số tài khoản là SĐT ví (slide Mai 19/12/2026 mục 10)
 
 var (
 	phoneRE    = regexp.MustCompile(`^(0|\+84)\d{9,10}$`)
@@ -323,6 +324,11 @@ const (
 	ActAIRules       = "Sửa quy tắc duyệt ảnh cho AI"
 	ActAddNT         = "Thêm tài khoản nhà thầu"
 	ActNTAltPhones   = "Gán SĐT phụ nhà thầu"
+	ActTestOn        = "Đánh dấu tài khoản thử"
+	ActTestOff       = "Bỏ đánh dấu tài khoản thử"
+	ActRemindBank    = "Nhắc bổ sung tài khoản nhận tiền"
+	ActComplaint     = "Ghi thắc mắc tiền của CTV"
+	ActComplaintDone = "Đã xử lý thắc mắc tiền"
 )
 
 // AutoAmountNote: ntctl reprice ghi cùng thao tác ActAmount nhưng là tính lại theo luật, không phải admin sửa tay.

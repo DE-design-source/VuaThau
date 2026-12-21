@@ -162,9 +162,21 @@ func TestInboxLoosePhotos(t *testing.T) {
 		FROM houses h WHERE h.id = $1`, hid).Scan(&withAddr, &dup, &amt1); err != nil {
 		t.Fatal(err)
 	}
-	if withAddr != "3" || dup != "" || amt1 != amt0 {
+	// mới có địa chỉ, chưa có nhà thầu: vẫn Chờ phân loại, chưa duyệt được (slide Mai 19/12/2026 mục 3)
+	if withAddr != "3" || !strings.HasPrefix(dup, service.LooseLabel) || amt1 != amt0 {
 		t.Fatalf("sau khi điền địa chỉ: %s ảnh có vị trí, dup %q, tiền %d -> %d", withAddr, dup, amt0, amt1)
 	}
+	expectStatus(t, raReview(t, e, admin.AccessToken, hid, map[string]any{"action": "duyet"}), http.StatusConflict)
+	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/admin/approve", admin.AccessToken, map[string]any{"ids": []int64{hid}}), http.StatusOK)
+	if s := roOne[string](t, e, `SELECT status FROM houses WHERE id = $1`, hid); s != model.StatusPending {
+		t.Fatalf("duyệt nhiều không được duyệt hồ sơ chờ phân loại: %s", s)
+	}
+	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/houses/"+strconv.FormatInt(hid, 10)+"/info", admin.AccessToken,
+		map[string]any{"contractor_name": "Đất Mộc"}), http.StatusOK)
+	if d := roOne[string](t, e, `SELECT dup FROM houses WHERE id = $1`, hid); d != "" {
+		t.Fatalf("đủ địa chỉ và nhà thầu phải bỏ nhãn: %q", d)
+	}
+	expectStatus(t, raReview(t, e, admin.AccessToken, hid, map[string]any{"action": "duyet"}), http.StatusOK)
 	if calls.Load() < 2 {
 		t.Fatalf("không gọi API tin có ảnh")
 	}

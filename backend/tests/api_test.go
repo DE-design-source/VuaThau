@@ -63,6 +63,7 @@ type testEnv struct {
 }
 
 type envSettings struct {
+	notifier     service.Notifier // thông báo app; nil: không có Firebase
 	ai           ai.Reader        // nil: tắt AI
 	ocr          ocr.Finder       // nil: không che SĐT
 	geo          service.Geocoder // nil: không tra địa chỉ
@@ -94,6 +95,10 @@ func withAuthRateLimit(perMin float64, burst int) envOption {
 
 func withHealthChecks(checks map[string]router.HealthCheck) envOption {
 	return func(s *envSettings) { s.healthChecks = checks }
+}
+
+func withNotifier(n service.Notifier) envOption {
+	return func(s *envSettings) { s.notifier = n }
 }
 
 func withStatic(dir string) envOption {
@@ -174,6 +179,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		AppUsage: handler.NewAppUsageHandler(service.NewAppUsageService(repository.NewAppUsageRepository(db), repository.NewSyncRepository(db),
 			nil, nil, service.AppUsageOptions{}), cfg.JWTSecret, userRepo.GetByID),
 		Contractors: handler.NewContractorHandler(ntSvc, "https://form.test").WithLogin(authSvc.PhoneLogin),
+		ChiTra:      handler.NewChiTraHandler(service.NewChiTraService(repository.NewChiTraRepository(db), userRepo, houseRepo, logRepo, settings.notifier), houseSvc),
 	}
 
 	srv := httptest.NewServer(router.New(deps))
