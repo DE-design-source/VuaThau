@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"vuathau/backend/internal/database"
@@ -91,4 +92,60 @@ func TestAppraisal(t *testing.T) {
 	if _, err := database.Migrate(context.Background(), e.db, filepath.Join("..", "migrations")); err != nil {
 		t.Fatalf("chạy lại migration khi có thẩm định viên: %v", err)
 	}
+}
+
+// Slide 23 (22/12/2026): hồ sơ chỉ chụp ngoài: 4 tiêu chí không thấy được (bê tông, MEP, sàn, trần) không áp dụng,
+// không lưu điểm, không tính vào tổng.
+func TestAppraisalNotApplicable(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	ctv := e.register(t, "CTV")
+	admin := e.staff(t, model.RoleAdmin)
+	hid := e.newHouse(t, ctv, 5, 5200, 10.81)
+	e.roExec(t, `UPDATE houses SET scope = 'ngoai' WHERE id = $1`, hid)
+
+	path := fmt.Sprintf("/api/v1/houses/%d/appraisal", hid)
+	var v service.AppraisalView
+	decodeData(t, e.do(t, http.MethodGet, path, admin.AccessToken, nil), &v)
+	if fmt.Sprint(v.NA) != "[be_tong mep ht_san ht_tran]" {
+		t.Fatalf("na = %v", v.NA)
+	}
+	expectStatus(t, e.do(t, http.MethodPut, path, admin.AccessToken,
+		map[string]any{"scores": map[string]int{"mep": 4, "ve_sinh": 2}}), http.StatusOK)
+	decodeData(t, e.do(t, http.MethodGet, path, admin.AccessToken, nil), &v)
+	if len(v.Scores) != 1 || v.Scores["ve_sinh"] != 2 {
+		t.Fatalf("tiêu chí không áp dụng vẫn lưu: %+v", v.Scores)
+	}
+	var sum service.AppraisalSummary
+	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d/appraisals", hid), admin.AccessToken, nil), &sum)
+	if sum.MaxTotal != 5*4 || sum.Total != 2 || len(sum.NA) != 4 {
+		t.Fatalf("tổng: %+v", sum)
+	}
+
+	e.roExec(t, `UPDATE houses SET scope = 'trong_ngoai' WHERE id = $1`, hid)
+	decodeData(t, e.do(t, http.MethodGet, path, admin.AccessToken, nil), &v)
+	if len(v.NA) != 0 {
+		t.Fatalf("chụp trong + ngoài vẫn có tiêu chí không áp dụng: %v", v.NA)
+	}
+}
+
+// Slide 31: câu mẫu ghi chú thẩm định có sẵn 3 + 3 câu, admin (và người kiểm duyệt, như Cấu hình) sửa được.
+func TestAppraisalTips(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	admin, ctv := e.staff(t, model.RoleAdmin), e.register(t, "CTV")
+	var c service.Config
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/config", "", nil), &c)
+	if fmt.Sprint(c.AppraisalTips.Good) != "[Công trường gọn gàng Bao che đầy đủ Biển báo rõ thông tin]" || len(c.AppraisalTips.Care) != 3 {
+		t.Fatalf("câu mẫu ban đầu: %+v", c.AppraisalTips)
+	}
+	body := map[string]any{"good": []string{" Gọn  gàng ", "Gọn gàng", ""}, "care": []string{}}
+	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/appraisal-tips", ctv.AccessToken, body), http.StatusForbidden)
+	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/appraisal-tips", admin.AccessToken, body), http.StatusOK)
+	decodeData(t, e.do(t, http.MethodGet, "/api/v1/config", "", nil), &c)
+	if fmt.Sprint(c.AppraisalTips.Good) != "[Gọn gàng]" || len(c.AppraisalTips.Care) != 0 {
+		t.Fatalf("câu mẫu sau khi lưu: %+v", c.AppraisalTips)
+	}
+	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/appraisal-tips", admin.AccessToken,
+		map[string]any{"good": []string{strings.Repeat("a", 61)}}), http.StatusBadRequest)
 }

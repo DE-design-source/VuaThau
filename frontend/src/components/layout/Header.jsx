@@ -5,7 +5,7 @@ import navLinks, { guestLinks, pageLabel } from '@/data/navLinks'
 import useAuth from '@/hooks/useAuth'
 import useTheme from '@/hooks/useTheme'
 import Icon from '@/components/ui/Icon'
-import { ROLE_LABEL, initials } from '@/utils/format'
+import { ROLE_LABEL, hsId, initials } from '@/utils/format'
 import { toast } from '@/services/toast'
 import { privacyOn, setPrivacy } from '@/utils/privacy'
 
@@ -24,14 +24,18 @@ export default function Header() {
   const guest = !isAuthenticated
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false)
 
   const links = guest ? guestLinks : navLinks.filter((l) => role && l.roles.includes(role))
   // hidden: trang không có mục riêng trên menu (vẫn dùng cho tên trang); also: đường dẫn khác cũng làm sáng mục này
   const shown = links.filter((l) => !l.hidden)
   const groups = [...new Set(shown.map((l) => l.group))]
-  const lit = (l, isActive) => isActive || Boolean(l.also?.some((p) => pathname === p || pathname.startsWith(`${p}/`)))
+  // mở hồ sơ từ hàng chờ (?tu=hang-cho, slide 28): menu + breadcrumb giữ "Duyệt công trình"
+  const qm = /^\/houses\/(\d+)$/.exec(pathname)
+  const fromQueue = qm && new URLSearchParams(search).get('tu') === 'hang-cho' && links.some((l) => l.to === '/queue')
+  const lit = (l, isActive) =>
+    fromQueue ? l.to === '/queue' : isActive || Boolean(l.also?.some((p) => pathname === p || pathname.startsWith(`${p}/`)))
   // Tên trang trên thanh trên: so theo đoạn đường dẫn (/houses khớp /houses/12, không khớp /housesx). Trang có route
   // nhưng không nằm trong menu vai trò này: lấy tên trong menu chung; đường dẫn lạ (trang 404): "Không tìm thấy trang".
   const crumb = pageLabel(pathname, links)
@@ -106,7 +110,15 @@ export default function Header() {
         <div className="crumbs">
           <span>Vua Thầu Map</span>
           <Icon name="right" size={14} />
-          <b>{crumb}</b>
+          {fromQueue ? (
+            <>
+              <Link to="/queue">Duyệt công trình</Link>
+              <Icon name="right" size={14} />
+              <b>{hsId(Number(qm[1]))}</b>
+            </>
+          ) : (
+            <b>{crumb}</b>
+          )}
         </div>
         <span className="spacer" />
         {guest ? (

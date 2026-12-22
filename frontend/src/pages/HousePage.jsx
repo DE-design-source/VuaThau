@@ -16,9 +16,10 @@ import { AuthImage, Button, Icon, Lightbox, PageState, PhotoGrid, Pill, PriceBut
 import AppraisalBox from './parts/AppraisalBox'
 import AppraisalsView from './parts/AppraisalsView'
 import { isMasked, privacyOn } from '@/utils/privacy'
-import { REASONS, aiDiffText, bankParts, copyGmap, gmapUrl, money, parseMoney, vnDate, vnTime } from '@/utils/format'
+import { REASONS, aiDiffText, bankParts, copyGmap, effScope, gmapUrl, money, parseMoney, vnDate, vnTime } from '@/utils/format'
 import { KINDS, KIND_LABEL } from '@/utils/mapFilter'
 import { isLoose, looseText } from '@/utils/loose'
+import { dupTag, houseTags } from '@/utils/warn'
 import ctvApi from '@/api/ctvApi'
 
 // Mô tả 8 giai đoạn (hiện khi rê chuột ở nhật ký công trình)
@@ -31,6 +32,26 @@ const STAGE_DESC = {
   'Điện nước âm tường': 'Đi ống, dây, chống thấm',
   'Hoàn thiện': 'Trát, ốp lát, sơn bả, cửa',
   'Bàn giao': 'Nghiệm thu, vệ sinh, bàn giao',
+}
+
+/** Cảnh báo trùng / AI ở trang hồ sơ (slide 30): tiêu đề ngắn + tóm tắt 2 dòng, "Xem thêm" mở toàn văn. */
+function DupNote({ dup }) {
+  const [open, setOpen] = useState(false)
+  const t = dupTag(dup)
+  const long = dup.length > 160
+  return (
+    <div className={`note dup-note tone-${t.tone === 'bad' ? 'bad' : 'warn'}`}>
+      <b className="inline">
+        <Icon name={t.tone === 'bad' ? 'xCircle' : 'alert'} size={15} /> {t.head || t.text}
+      </b>
+      <p className={open || !long ? '' : 'clamp-2'}>{open ? dup : t.summary}</p>
+      {long && (
+        <button type="button" className="link-button" onClick={() => setOpen(!open)}>
+          {open ? 'Thu gọn ▴' : 'Xem thêm ▾'}
+        </button>
+      )}
+    </div>
+  )
 }
 
 // Gộp lỗi từng ảnh theo loại lỗi: "Không thấy công trình đang xây: ảnh 3, 5"
@@ -49,10 +70,18 @@ export default function HousePage() {
   if (!d) return <PageState err={err} retry={reload} />
   // Vừa sang hồ sơ khác (duyệt lần lượt): chờ dữ liệu hồ sơ mới
   if (String(d.house?.id) !== String(id)) return <PageState err={err} retry={reload} />
-  return <House key={`${id}-${d.house.status}`} id={id} d={d} reload={reload} order={order} />
+  // mở từ hàng chờ (slide 28): menu, breadcrumb, nút quay lại giữ ngữ cảnh Duyệt công trình
+  const fromQueue = sp.get('tu') === 'hang-cho'
+  return <House key={`${id}-${d.house.status}`} id={id} d={d} reload={reload} order={order} fromQueue={fromQueue} />
 }
 
-function House({ id, d, reload, order }) {
+/** Đường dẫn hồ sơ khi duyệt lần lượt: giữ thứ tự và ngữ cảnh hàng chờ. */
+const queueTo = (nid, order, fromQueue) => {
+  const q = [fromQueue && 'tu=hang-cho', order === 'asc' && 'order=asc'].filter(Boolean).join('&')
+  return `/houses/${nid}${q ? `?${q}` : ''}`
+}
+
+function House({ id, d, reload, order, fromQueue }) {
   const { role } = useAuth()
   const cfg = useCfg()
   const [act, busy] = useAct(reload)
@@ -86,7 +115,18 @@ function House({ id, d, reload, order }) {
       <div className="hp-cols">
         {/* ---------------- cột trái ---------------- */}
         <div className="hp-left">
-          <HouseBack admin={admin} />
+          <HouseBack admin={admin} fromQueue={fromQueue} />
+          {fromQueue && admin && h.status === 'cho_duyet' && d.queue_pos > 0 && (
+            <small className="hp-pos muted">
+              Hồ sơ {d.queue_pos}/{d.queue_left + 1} trong hàng chờ
+              {d.queue_next && !infoDirty && (
+                <>
+                  {' '}
+                  · <Link to={queueTo(d.queue_next, order, fromQueue)}>Hồ sơ kế tiếp ›</Link>
+                </>
+              )}
+            </small>
+          )}
           <div className="hp-head">
             <div className="hp-head-main">
               <div className="hp-meta">
@@ -140,10 +180,10 @@ function House({ id, d, reload, order }) {
               <Icon name="alert" size={16} /> <Link to={`/ctvs/${h.ctv_id}`}>CTV đang thắc mắc tiền</Link>: {c.note}
             </div>
           ))}
-          {h.dup && !(h.status === 'tu_choi' && h.dup === h.note) && (
+          {h.dup && !(h.status === 'tu_choi' && h.dup === h.note) && !isLoose(h) && <DupNote dup={h.dup} />}
+          {h.dup && !(h.status === 'tu_choi' && h.dup === h.note) && isLoose(h) && (
             <div className="note tone-warn inline">
-              <Icon name="alert" size={16} /> {isLoose(h) ? looseText(h) : h.dup}{' '}
-              {isLoose(h) && h.status === 'da_chi' && <Pill tone="bad">Đã chi, chưa xác minh</Pill>}
+              <Icon name="alert" size={16} /> {looseText(h)} {h.status === 'da_chi' && <Pill tone="bad">Đã chi, chưa xác minh</Pill>}
             </div>
           )}
           {h.ai_diff && (
@@ -169,7 +209,7 @@ function House({ id, d, reload, order }) {
           {ps.length + (d.videos || []).length === 0 ? <p className="muted">Chưa có ảnh.</p> : <Mosaic ps={ps} videos={d.videos || []} masked={asMasked} onRemove={admin && ps.length > 1 ? setDel : null} onRotate={admin ? (pid) => act('rot', () => houseApi.rotatePhoto(id, pid, 90)) : null} />}
           {admin && <AddPhotos id={id} n={ps.length} status={h.status} act={act} busy={busy} />}
           {admin && del && ps.some((p) => p.id === del) && (
-            <RemovePhoto key={del} id={id} pid={del} n={ps.findIndex((p) => p.id === del) + 1} status={h.status} act={act} busy={busy} onClose={() => setDel(null)} />
+            <RemovePhoto key={del} id={id} pid={del} n={ps.findIndex((p) => p.id === del) + 1} total={ps.length} status={h.status} act={act} busy={busy} onClose={() => setDel(null)} />
           )}
           {ps.some((p) => p.masked > 0) && (
             <p className="hp-masked muted">
@@ -251,6 +291,9 @@ function House({ id, d, reload, order }) {
                     </div>
                   </div>
                   {bank.no && bank.no.replace(/\D/g, '') !== (h.ctv_phone || '').replace(/\D/g, '') &&<small className="muted">Số tài khoản: {bank.no}</small>}
+                  {!h.ctv_bank && h.source !== 'inbox' && h.status !== 'da_chi' && !rejected && (
+                    <NoBank h={h} amount={amount} act={act} busy={busy} />
+                  )}
                 </div>
               </>
             )}
@@ -299,7 +342,6 @@ function House({ id, d, reload, order }) {
         {/* ---------------- cột phải ---------------- */}
         <div className="hp-right">
           <div className="hp-actions">
-            {admin && h.status === 'cho_duyet' && <Review id={id} act={act} busy={busy} left={d.queue_left} next={d.queue_next} order={order} reasons={cfg?.reasons || REASONS} mediaSig={d.media_sig} unsaved={infoDirty} loose={isLoose(h)} />}
             {admin && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
               <div className="hp-done">
                 <div>
@@ -341,6 +383,24 @@ function House({ id, d, reload, order }) {
           {role === 'admin' && <AppraisalsView key={sheets} id={id} title="Phiếu đã chấm" />}
         </div>
       </div>
+      {/* slide 21: thanh hành động dính đáy màn hình kèm tóm tắt */}
+      {admin && h.status === 'cho_duyet' && (
+        <Review
+          id={id}
+          h={h}
+          d={d}
+          act={act}
+          busy={busy}
+          left={d.queue_left}
+          next={d.queue_next}
+          order={order}
+          fromQueue={fromQueue}
+          reasons={cfg?.reasons || REASONS}
+          mediaSig={d.media_sig}
+          unsaved={infoDirty}
+          loose={isLoose(h)}
+        />
+      )}
     </section>
   )
 }
@@ -531,16 +591,12 @@ function AddPhotos({ id, n, status, act, busy }) {
 const REMOVE_WHY = ['Ảnh mờ, không rõ', 'Không phải công trình', 'Trùng ảnh khác', 'Chụp sai công trình', 'Lộ thông tin cá nhân']
 
 /** Admin xoá 1 ảnh không đạt tiêu chuẩn (03/12/2026): bắt buộc lý do; hồ sơ chưa chi thì máy chủ tính lại tiền. */
-function RemovePhoto({ id, pid, n, status, act, busy, onClose }) {
+function RemovePhoto({ id, pid, n, total, status, act, busy, onClose }) {
   const [why, setWhy] = useState('')
   const box = useRef(null)
   useEffect(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), [])
-  const money =
-    status === 'cho_duyet' || status === 'da_duyet'
-      ? 'Tiền hồ sơ tự tính lại theo số ảnh đạt còn lại.'
-      : status === 'da_chi'
-        ? 'Hồ sơ đã chi: giữ nguyên tiền.'
-        : ''
+  // slide 29: "Xoá ảnh 2? Hồ sơ còn 5/6 ảnh, tiền hồ sơ có thể thay đổi. CTV sẽ thấy trong lịch sử."
+  const money = status === 'da_chi' ? 'hồ sơ đã chi nên giữ nguyên tiền' : 'tiền hồ sơ có thể thay đổi'
   return (
     <form
       ref={box}
@@ -555,8 +611,10 @@ function RemovePhoto({ id, pid, n, status, act, busy, onClose }) {
           <AuthImage path={`/photos/${pid}`} alt={`Ảnh ${n}`} />
         </span>
         <div>
-          <b>Xoá ảnh {n} khỏi hồ sơ?</b>
-          <p className="muted">Ảnh bị bỏ khỏi hồ sơ, bản đồ và không nộp lại được. CTV thấy lý do trong lịch sử hồ sơ. {money}</p>
+          <b>Xoá ảnh {n}?</b>
+          <p className="muted">
+            Hồ sơ còn {total - 1}/{total} ảnh, {money}. CTV sẽ thấy trong lịch sử.
+          </p>
         </div>
       </div>
       <div className="hp-del-why">
@@ -576,6 +634,48 @@ function RemovePhoto({ id, pid, n, status, act, busy, onClose }) {
         </Button>
       </div>
     </form>
+  )
+}
+
+/** Menu "…" trên ảnh (slide 29): xoay, xoá nằm trong menu, không đứng cạnh dấu tick Đạt. */
+function PhotoMenu({ n, onRotate, onRemove }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const off = (e) => !box.current?.contains(e.target) && setOpen(false)
+    const esc = (e) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', off)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', off)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  const pick = (f) => () => {
+    setOpen(false)
+    f()
+  }
+  return (
+    <div className="hp-more-wrap" ref={box}>
+      <button type="button" className="hp-more" aria-label={`Thao tác ảnh ${n}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="more" size={18} className="icon-more" />
+      </button>
+      {open && (
+        <div className="hp-menu" role="menu">
+          {onRotate && (
+            <button type="button" role="menuitem" onClick={pick(onRotate)}>
+              Xoay ảnh
+            </button>
+          )}
+          {onRemove && (
+            <button type="button" role="menuitem" className="danger" onClick={pick(onRemove)}>
+              Xoá ảnh…
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -615,15 +715,8 @@ function Mosaic({ ps, videos, masked, onRemove, onRotate }) {
                     onClick={() => play !== it.v.id && setPlay(it.v.id)}
                   />
                 )}
-                {it.p && onRotate && (
-                  <button type="button" className="hp-rot" title="Xoay ảnh" aria-label={`Xoay ảnh ${it.k + 1}`} onClick={() => onRotate(it.p.id)}>
-                    <Icon name="rotate" size={15} />
-                  </button>
-                )}
-                {it.p && onRemove && (
-                  <button type="button" className="hp-del" title="Xoá ảnh không đạt" aria-label={`Xoá ảnh ${it.k + 1}`} onClick={() => onRemove(it.p.id)}>
-                    <Icon name="trash" size={15} />
-                  </button>
+                {it.p && (onRotate || onRemove) && (
+                  <PhotoMenu n={it.k + 1} onRotate={onRotate && (() => onRotate(it.p.id))} onRemove={onRemove && (() => onRemove(it.p.id))} />
                 )}
                 {it.p && it.k === 0 ? (
                   <span className={`hp-first ${bad ? 'bad' : ''}`}>
@@ -742,18 +835,53 @@ function AIRead({ v, use }) {
   )
 }
 
-function Review({ id, act, busy, left, next, order, reasons, mediaSig, unsaved, loose }) {
+/** CTV chưa có tài khoản ngân hàng (slide 22): báo trước khi duyệt, nút nhắc CTV bổ sung STK trong app. */
+function NoBank({ h, amount, act, busy }) {
+  return (
+    <div className="note tone-bad hp-nobank">
+      <b className="inline">
+        <Icon name="alert" size={15} /> CTV chưa có tài khoản ngân hàng
+      </b>
+      <span>Kế toán sẽ chưa chuyển được {money(amount)}. Gửi nhắc để CTV bổ sung STK trong app.</span>
+      <div className="inline">
+        <Button className="btn-sm" onClick={() => act('remind', () => ctvApi.remindBank(h.ctv_id))} loading={busy === 'remind'}>
+          Nhắc CTV bổ sung STK
+        </Button>
+        <small className="muted">Đã nhắc: {h.ctv_bank_reminded_at ? vnTime(h.ctv_bank_reminded_at) : 'chưa'}</small>
+      </div>
+    </div>
+  )
+}
+
+function Review({ id, h, d, act, busy, left, next, order, fromQueue, reasons, mediaSig, unsaved, loose }) {
   const [mode, setMode] = useState('') // '' | tra_lai | tu_choi
   const [reason, setReason] = useState('')
   // Duyệt xong sang hồ sơ chờ duyệt kế tiếp theo đúng thứ tự đang duyệt ở hàng chờ (next_id), hết thì về hàng chờ
-  const to = (nid) => `/houses/${nid}${order === 'asc' ? '?order=asc' : ''}`
+  const to = (nid) => queueTo(nid, order, fromQueue)
+  const scope = SCOPES.find(([k]) => k === effScope(h))?.[1]
+  const warns = houseTags(h).length
   // media_sig: bộ ảnh / video đang xem; CTV (còn 1 giờ sửa) vừa thêm / xoá ảnh thì máy chủ báo tải lại, không duyệt bộ chưa xem
   const send = (action) =>
     act(action, () => houseApi.review(id, { action, reason: action === 'duyet' ? '' : reason, order, media_sig: mediaSig }), {
       go: (data) => (data.next_id ? to(data.next_id) : '/queue'),
     })
   return (
-    <div className="hp-review">
+    <div className="hp-review hp-bar">
+      <div className="hp-bar-sum">
+        <b>{hsId(h.id)}</b>
+        <span>
+          Ảnh đạt {d.valid}/{(d.photos || []).length}
+        </span>
+        <span>{money(h.amount)}</span>
+        {scope && <span>{scope}</span>}
+        {warns > 0 && (
+          <span className="text-wait inline">
+            <Icon name="alert" size={13} /> {warns} cảnh báo
+          </span>
+        )}
+        {!h.ctv_bank && h.source !== 'inbox' && <span className="text-bad">Thiếu STK</span>}
+        {unsaved && <span className="text-bad">Lưu hoặc huỷ thông tin vừa sửa trước khi duyệt</span>}
+      </div>
       <div className="hp-review-row">
         <Button variant="secondary" onClick={() => setMode(mode === 'tra_lai' ? '' : 'tra_lai')}>
           Trả lại CTV sửa
@@ -761,25 +889,20 @@ function Review({ id, act, busy, left, next, order, reasons, mediaSig, unsaved, 
         <Button variant="secondary" className="btn-danger" onClick={() => setMode(mode === 'tu_choi' ? '' : 'tu_choi')}>
           Từ chối
         </Button>
+        <span className="spacer" />
+        <Link
+          className="hp-bar-next"
+          to={next ? to(next) : '/queue'}
+          title={left > 0 ? `Còn ${left} hồ sơ chờ duyệt khác` : 'Hồ sơ chờ duyệt cuối cùng'}
+          aria-disabled={unsaved || undefined}
+          tabIndex={unsaved ? -1 : undefined}
+          style={unsaved ? { opacity: 0.4, pointerEvents: 'none' } : undefined}
+        >
+          {next ? 'Hồ sơ kế tiếp →' : 'Về hàng chờ →'}
+        </Link>
         <Button onClick={() => send('duyet')} loading={busy === 'duyet'} disabled={!!busy || unsaved || loose}>
           Duyệt hồ sơ
         </Button>
-        <div className="hp-next">
-          <small className={unsaved ? 'text-bad' : undefined}>
-            {unsaved ? 'Lưu hoặc huỷ thông tin vừa sửa trước khi duyệt' : left > 0 ? `Còn ${left} hồ sơ chờ duyệt khác` : 'Hồ sơ chờ duyệt cuối cùng'}
-          </small>
-          <Link
-            to={next ? to(next) : '/queue'}
-            aria-disabled={unsaved || undefined}
-            tabIndex={unsaved ? -1 : undefined}
-            style={unsaved ? { opacity: 0.4, pointerEvents: 'none' } : undefined}
-          >
-            {next ? 'Hồ sơ kế tiếp' : 'Về hàng chờ'}
-            <svg width="12" height="12" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true">
-              <path d="M12 4l12 12-12 12" />
-            </svg>
-          </Link>
-        </div>
       </div>
       {mode && (
         <div className="hp-reason">
@@ -978,10 +1101,17 @@ function AmountForm({ id, act, busy, amount }) {
 }
 
 /** Slide (Mai) "Cần có nút quay lại": về trang vừa mở (giữ bộ lọc, vị trí); mở thẳng bằng link thì về danh sách. */
-function HouseBack({ admin }) {
+function HouseBack({ admin, fromQueue }) {
   const list = admin ? '/queue' : '/houses'
   const navigate = useNavigate()
   const { key } = useLocation()
+  // mở từ hàng chờ (slide 28): về thẳng hàng chờ, không lùi qua các hồ sơ đã duyệt lần lượt
+  if (fromQueue)
+    return (
+      <button type="button" className="btn btn-secondary hp-back" onClick={() => navigate('/queue')}>
+        <Icon name="left" size={16} /> Quay lại hàng chờ
+      </button>
+    )
   return (
     <button type="button" className="btn btn-secondary hp-back" onClick={() => (key !== 'default' ? navigate(-1) : navigate(list))}>
       <Icon name="left" size={16} /> Quay lại

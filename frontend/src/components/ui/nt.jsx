@@ -5,7 +5,7 @@ import { getBlob } from '@/api/axiosClient'
 import houseApi from '@/api/houseApi'
 import { clearToast, currentToast, subscribeToast, toast } from '@/services/toast'
 import { saveBlob } from '@/utils/download'
-import { aiDiffText, gmapUrl, hsId, photoPath, vnDate } from '@/utils/format'
+import { daysAgo, effScope, gmapUrl, hsId, photoPath, vnDate } from '@/utils/format'
 import { boxOf, Z0, ZOOM_MAX, zoomAt } from '@/utils/zoom'
 import useCfg from '@/hooks/useCfg'
 import useAuth from '@/hooks/useAuth'
@@ -14,7 +14,8 @@ import Button from './Button'
 import Icon from './Icon'
 import ZoomStage from './ZoomStage'
 import PriceButton from './PriceButton'
-import { isLoose, looseText } from '@/utils/loose'
+import { isLoose } from '@/utils/loose'
+import { houseTags } from '@/utils/warn'
 
 export function Toasts() {
   const msgs = useSyncExternalStore(subscribeToast, currentToast)
@@ -369,7 +370,34 @@ const PRICED = new Set(['cho_duyet', 'da_duyet', 'da_chi'])
 /** Bảng hồ sơ dùng ở nhiều trang. */
 /** pay: hiện link Chi trả ở hồ sơ chờ thanh toán (kế toán). */
 // noMoney: bỏ cột Tiền (thẩm định viên).
-export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle, pay, noMoney }) {
+/** Tag cảnh báo ngắn 1 dòng (slide 20): rê chuột xem toàn văn. */
+export function WarnTags({ h }) {
+  const tags = houseTags(h)
+  if (!tags.length) return null
+  return (
+    <span className="warn-tags">
+      {tags.map((t, i) => (
+        <span key={i} className={`warn-tag tone-${t.tone}`} title={t.title}>
+          {t.tone !== 'ai' && <Icon name={t.tone === 'bad' ? 'xCircle' : 'alert'} size={12} />}
+          {t.text}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/** Số ngày hồ sơ đã chờ duyệt (slide 24): quá 14 ngày tô đỏ. */
+function WaitTag({ at }) {
+  const n = daysAgo(at)
+  if (n == null) return null
+  return <span className={`warn-tag tone-${n > 14 ? 'bad' : 'ok'}`}>Chờ {n} ngày</span>
+}
+
+const SCOPE_SHORT = { ngoai: 'Ngoài', trong_ngoai: 'Trong + ngoài' }
+
+/** Bảng hồ sơ. queue: hàng chờ duyệt (slide 22, 24, 27): cột Giai đoạn, Loại chụp, tag Chờ N ngày, Thiếu STK, không có
+ *  cột Trạng thái, Ngày tạo. thumbs: "Có ảnh" (slide 26): dải 3 ảnh lớn, CTV · ảnh đạt · tiền ghi dưới địa chỉ. */
+export function HouseTable({ rows, showCtv = true, selectable, selected, onToggle, pay, noMoney, queue, thumbs }) {
   const { role } = useAuth()
   if (!rows.length) return <Empty title="Không có hồ sơ nào" />
   // bấm số tiền xem cách tính (slide Mai 19/12/2026 mục 5): vai trò được xem tiền hồ sơ
@@ -381,11 +409,13 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
           <tr>
             {selectable && <th />}
             <th>Hồ sơ</th>
-            {showCtv && <th>CTV</th>}
-            <th>Ảnh đạt</th>
-            <th>Trạng thái</th>
-            {!noMoney && <th className="num">Tiền</th>}
-            <th>Ngày tạo</th>
+            {!thumbs && showCtv && <th>CTV</th>}
+            {!thumbs && <th>Ảnh đạt</th>}
+            {!thumbs && queue && <th>Giai đoạn</th>}
+            {!thumbs && queue && <th>Loại chụp</th>}
+            {!queue && <th>Trạng thái</th>}
+            {!thumbs && !noMoney && <th className="num">Tiền</th>}
+            {!queue && <th>Ngày tạo</th>}
           </tr>
         </thead>
         <tbody>
@@ -398,34 +428,41 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                   </td>
                 )}
                 <td>
-                  <Link to={`/houses/${r.id}`} className="row-link">
-                    <Cover id={r.cover_id} />
+                  <Link to={`/houses/${r.id}${queue ? '?tu=hang-cho' : ''}`} className={`row-link${thumbs ? ' with-strip' : ''}`}>
+                    {thumbs ? <Strip r={r} /> : <Cover id={r.cover_id} />}
                     <span>
                       <span className="id">{hsId(r.id)}</span>
                       {r.vip && <span className="vip-tag" title="CTV chụp công trình này đầu tiên">VIP</span>}
                       {r.source === 'inbox' && <span className="src">Messenger</span>}
                       <span className="d-block row-title">{r.address || <span className="muted">(chưa có địa chỉ)</span>}</span>
-                      {r.dup && (
-                        <small className="text-warn d-block inline">
-                          <Icon name="alert" size={13} /> {isLoose(r) ? looseText(r) : r.dup}
-                        </small>
+                      {thumbs && (
+                        <span className="d-block strip-meta">
+                          {r.ctv_name} · {r.photos_valid ?? 0}/{r.photos_total ?? 0} ảnh đạt · <b>{`${(r.amount || 0).toLocaleString('vi-VN')}đ`}</b>
+                        </span>
                       )}
-                      {r.ai_diff && (
-                        <small className="text-warn d-block inline">
-                          <Icon name="alert" size={13} /> AI đọc trên ảnh khác {aiDiffText(r.ai_diff)}
-                        </small>
+                      <WarnTags h={r} />
+                      {queue && (
+                        <span className="warn-tags">
+                          <WaitTag at={r.submitted_at || r.created_at} />
+                          {!r.ctv_bank && r.source !== 'inbox' && <span className="warn-tag tone-bad">Thiếu STK</span>}
+                        </span>
                       )}
                     </span>
                   </Link>
                 </td>
-                {showCtv && (
+                {!thumbs && showCtv && (
                   <td>
                     <Link to={`/ctvs/${r.ctv_id}`} className="ctv-name">
                       {r.ctv_name}
                     </Link>
                   </td>
                 )}
-                <td className="mono">{r.photos_total != null ? `${r.photos_valid ?? 0}/${r.photos_total}` : '—'}</td>
+                {!thumbs && <td className="mono">{r.photos_total != null ? `${r.photos_valid ?? 0}/${r.photos_total}` : '—'}</td>}
+                {!thumbs && queue && <td>{r.stage ? <span className="badge tone-done">{r.stage}</span> : <span className="muted">—</span>}</td>}
+                {!thumbs && queue && (
+                  <td>{SCOPE_SHORT[effScope(r)] ? <span className="badge tone-draft">{SCOPE_SHORT[effScope(r)]}</span> : <span className="muted">—</span>}</td>
+                )}
+                {!queue && (
                 <td>
                   {isLoose(r) && r.status === 'da_chi' ? <Pill tone="bad">Đã chi, chưa xác minh</Pill> : isLoose(r) && r.status !== 'tu_choi' ? <Pill tone="wait">Chờ phân loại</Pill> : <StatusBadge status={r.status} />}
                   {pay && r.status === 'da_duyet' && !isLoose(r) && (
@@ -434,14 +471,30 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                     </Link>
                   )}
                 </td>
-                {!noMoney && <MoneyCell r={r} detail={detail} />}
-                <td className="muted mono">{vnDate(r.created_at)}</td>
+                )}
+                {!thumbs && !noMoney && <MoneyCell r={r} detail={detail} />}
+                {!queue && <td className="muted mono">{vnDate(r.created_at)}</td>}
               </tr>
             )
           })}
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** Dải 3 ảnh lớn của hàng chờ (slide 26), ảnh biển báo đứng đầu. */
+function Strip({ r }) {
+  const ids = r.thumbs?.length ? r.thumbs : r.cover_id ? [r.cover_id] : []
+  return (
+    <span className="thumb-strip">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="strip-cell">
+          {ids[i] ? <AuthImage path={`/photos/${ids[i]}?size=card`} className="thumb" /> : <span className="thumb img-ph" />}
+          {i === 0 && ids[0] && r.thumb_sign && <span className="strip-sign">Biển báo</span>}
+        </span>
+      ))}
+    </span>
   )
 }
 

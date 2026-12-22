@@ -23,6 +23,7 @@ const (
 	PageSize      = 50
 	ListLimit     = 200
 	MaxReasonLen  = 500
+	MaxDupLen     = 2000 // cảnh báo trùng / AI: cắt ở ranh giới từ (clip)
 	MaxAddressLen = 300
 	// SubmitMinPhotos: số ảnh đạt tối thiểu để gửi duyệt. Tiền vẫn theo Settings.MinPhotos (dưới mức đó: 0đ).
 	SubmitMinPhotos = 1
@@ -78,6 +79,20 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string([]rune(s)[:n])
+}
+
+// clip như truncate nhưng cắt ở khoảng trắng gần nhất và thêm "…", không để chữ đứt giữa chừng
+// (slide 30: "chủ đầu tư Trun").
+func clip(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if n < 2 || utf8.RuneCountInString(s) <= n {
+		return truncate(s, n)
+	}
+	cut := string([]rune(s)[:n-1])
+	if i := strings.LastIndexAny(cut, " \n\t"); i > 0 {
+		cut = strings.TrimRight(cut[:i], " ,.;:")
+	}
+	return cut + "…"
 }
 
 // BankFrom ghép 3 ô ngân hàng thành 1 chuỗi; "" nếu thiếu hoặc số TK sai.

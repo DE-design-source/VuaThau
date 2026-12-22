@@ -169,6 +169,8 @@ func run() error {
 			pusher, notifier = c, c
 		}
 	}
+	chiTraSvc := service.NewChiTraService(repository.NewChiTraRepository(db), userRepo, houseRepo, logRepo, notifier)
+	houseSvc.SetBankReminder(chiTraSvc.AutoRemindBank)
 	usageSvc := service.NewAppUsageService(repository.NewAppUsageRepository(db), repository.NewSyncRepository(db),
 		lark.NewWebhook(cfg.LarkUsageHook), pusher, service.AppUsageOptions{GoneDays: cfg.AppGoneDays, ReportHour: cfg.AppReportHour})
 	usageSvc.Start(ctx)
@@ -263,8 +265,7 @@ func run() error {
 			HealthChecks:   checks,
 			AppDownloads:   dlSvc,
 			AppUsage:       handler.NewAppUsageHandler(usageSvc, cfg.JWTSecret, userRepo.GetByID),
-			ChiTra: handler.NewChiTraHandler(service.NewChiTraService(repository.NewChiTraRepository(db), userRepo, houseRepo, logRepo, notifier),
-				houseSvc),
+			ChiTra:         handler.NewChiTraHandler(chiTraSvc, houseSvc),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Tải tới 20 ảnh x 20MB qua 4G, và AI kiểm ảnh: cần thời gian dài

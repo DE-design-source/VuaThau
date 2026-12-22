@@ -170,6 +170,7 @@ type HouseDetail struct {
 	MediaSig  string       `json:"media_sig"`
 	QueueLeft int          `json:"queue_left"` // hồ sơ chờ duyệt khác (không kể hồ sơ đang mở)
 	QueueNext *int64       `json:"queue_next"` // hồ sơ chờ duyệt kế tiếp theo thứ tự admin đang duyệt
+	QueuePos  int          `json:"queue_pos"`  // thứ tự hồ sơ này trong hàng chờ (từ 1; 0: không chờ duyệt), slide 28
 	Journal   []JournalSet `json:"journal"`    // nhật ký ảnh công trình: bộ ảnh đã duyệt cùng công trình, theo giai đoạn
 }
 
@@ -211,6 +212,8 @@ type Overview struct {
 }
 
 type HouseService interface {
+	// SetBankReminder: bật tự nhắc CTV chưa có tài khoản nhận tiền khi duyệt hồ sơ (slide 22).
+	SetBankReminder(f BankReminder)
 	// Price: bảng tách cách tính tiền 1 hồ sơ (slide Mai 19/12/2026 mục 5).
 	Price(ctx context.Context, by *model.User, id int64) (*HousePrice, error)
 	// offset: bỏ qua bao nhiêu hồ sơ đầu (tải thêm); 0 là trang đầu.
@@ -323,29 +326,30 @@ type HouseService interface {
 }
 
 type houseService struct {
-	houses    repository.HouseRepository
-	photos    repository.PhotoRepository
-	logs      repository.LogRepository
-	users     repository.UserRepository
-	payments  repository.PaymentRepository
-	settings  repository.SettingsRepository
-	files     *storage.Files
-	ai        ai.Reader
-	ocr       ocr.Finder
-	geo       Geocoder
-	drive     *gdrive.Client // nil: tắt
-	public    string
-	inbox     *inboxSync                // nil: không lấy hồ sơ Messenger
-	mediaKey  []byte                    // ký link xem video
-	pub       publicMapCache            // bản đồ công khai: nhớ tạm theo tỉnh
-	ctvGeo    ctvGeoCache               // toạ độ địa chỉ CTV (lớp Cộng tác viên trên bản đồ)
-	sync      repository.SyncRepository // quy tắc duyệt ảnh của admin (khoá ai_rules)
-	rules     aiRulesCache
-	aiOpts    aiOptionsCache                              // cấu hình AI (khoá ai_options)
-	customers repository.CustomerRepository               // khách hàng của CTV kinh doanh (nil: tắt)
-	dezon     repository.DezonRepository                  // công trình dezon.vn trên bản đồ (nil: tắt)
-	ntAlias   func(ctx context.Context) map[string]string // nhóm ảnh CTV đã gộp vào nhà thầu khác (nil: không gộp)
-	leads     LeadSource                                  // nguồn khách hàng (dezon.tech; nil: tắt)
+	remindBank BankReminder // nil: không tự nhắc (SetBankReminder)
+	houses     repository.HouseRepository
+	photos     repository.PhotoRepository
+	logs       repository.LogRepository
+	users      repository.UserRepository
+	payments   repository.PaymentRepository
+	settings   repository.SettingsRepository
+	files      *storage.Files
+	ai         ai.Reader
+	ocr        ocr.Finder
+	geo        Geocoder
+	drive      *gdrive.Client // nil: tắt
+	public     string
+	inbox      *inboxSync                // nil: không lấy hồ sơ Messenger
+	mediaKey   []byte                    // ký link xem video
+	pub        publicMapCache            // bản đồ công khai: nhớ tạm theo tỉnh
+	ctvGeo     ctvGeoCache               // toạ độ địa chỉ CTV (lớp Cộng tác viên trên bản đồ)
+	sync       repository.SyncRepository // quy tắc duyệt ảnh của admin (khoá ai_rules)
+	rules      aiRulesCache
+	aiOpts     aiOptionsCache                              // cấu hình AI (khoá ai_options)
+	customers  repository.CustomerRepository               // khách hàng của CTV kinh doanh (nil: tắt)
+	dezon      repository.DezonRepository                  // công trình dezon.vn trên bản đồ (nil: tắt)
+	ntAlias    func(ctx context.Context) map[string]string // nhóm ảnh CTV đã gộp vào nhà thầu khác (nil: không gộp)
+	leads      LeadSource                                  // nguồn khách hàng (dezon.tech; nil: tắt)
 
 	bg      sync.WaitGroup
 	aiSem   chan struct{} // giới hạn số lượt AI chạy cùng lúc
@@ -389,6 +393,9 @@ type HouseDeps struct {
 	ContractorAliases func(ctx context.Context) map[string]string
 }
 
+// BankReminder: nhắc CTV chưa có tài khoản nhận tiền khi hồ sơ được duyệt (ChiTraService.AutoRemindBank).
+type BankReminder func(ctx context.Context, by *model.User, ctvID int64)
+
 func NewHouseService(d HouseDeps) HouseService {
 	if d.AI == nil {
 		d.AI = ai.New(false, "", "")
@@ -402,12 +409,22 @@ func NewHouseService(d HouseDeps) HouseService {
 	return s
 }
 
+func (s *houseService) SetBankReminder(f BankReminder) { s.remindBank = f }
+
 func (s *houseService) Wait() { s.bg.Wait() }
 
 func ptr[T any](v T) *T { return &v }
 
 // withStats gắn ảnh bìa, số ảnh, số ảnh đạt cho danh sách hồ sơ.
 func withStats(ctx context.Context, photos repository.PhotoRepository, rows []model.House) error {
+	return statsWith(ctx, photos, rows, 0)
+}
+
+// queueThumbs: số ảnh nhỏ mỗi dòng hàng chờ duyệt (slide 26).
+const queueThumbs = 3
+
+// statsWith như withStats, thêm tối đa thumbs ảnh (ảnh bìa trước, rồi ảnh đẹp nhất) vào House.Thumbs.
+func statsWith(ctx context.Context, photos repository.PhotoRepository, rows []model.House, thumbs int) error {
 	ids := make([]int64, len(rows))
 	for i := range rows {
 		ids[i] = rows[i].ID
@@ -424,6 +441,9 @@ func withStats(ctx context.Context, photos repository.PhotoRepository, rows []mo
 		rows[i].PhotosValid = fillFor(&rows[i], ps, now)
 		if len(ps) > 0 {
 			rows[i].CoverID = ptr(ps[bestCover(ps)].ID)
+		}
+		if thumbs > 0 && len(ps) > 0 {
+			rows[i].Thumbs, rows[i].ThumbSign = pickThumbs(ps, thumbs)
 		}
 	}
 	return nil
@@ -1209,7 +1229,7 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 		if dup == "" { // thẩm định viên gửi trùng: ghi lý do trùng cho người duyệt thấy
 			dup = hit.Reason
 		}
-		dup = truncate(dup, MaxReasonLen)
+		dup = clip(dup, MaxDupLen)
 	}
 	vs, err := s.photos.Videos(ctx, id)
 	if err != nil {
@@ -1271,6 +1291,12 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 	if err != nil {
 		return nil, err
 	}
+	pos := 0
+	if h.Status == model.StatusPending {
+		if pos, err = s.houses.QueuePos(ctx, id, desc); err != nil {
+			return nil, err
+		}
+	}
 	valid := fillFor(h, ps, s.now())
 	sortPhotos(ps, s.photoOrder(ctx)) // quy tắc xếp ảnh ở trang Cấu hình
 	h.PhotosTotal, h.PhotosValid = len(ps), valid
@@ -1288,7 +1314,7 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 	if err != nil {
 		return nil, err
 	}
-	d := &HouseDetail{House: h, Photos: ps, Logs: logs, Valid: valid, Pay: pr.WithVideo(pr.AmountFor(valid, h.EffScope()), len(vs)), QueueLeft: left, QueueNext: next,
+	d := &HouseDetail{House: h, Photos: ps, Logs: logs, Valid: valid, Pay: pr.WithVideo(pr.AmountFor(valid, h.EffScope()), len(vs)), QueueLeft: left, QueueNext: next, QueuePos: pos,
 		PayScope: map[string]int64{
 			model.ScopeOut:  pr.WithVideo(pr.AmountFor(valid, model.ScopeOut), len(vs)),
 			model.ScopeBoth: pr.WithVideo(pr.AmountFor(valid, model.ScopeBoth), len(vs)),
@@ -1680,7 +1706,29 @@ func (s *houseService) Queue(ctx context.Context, q QueueQuery) ([]model.House, 
 	if !q.Paged {
 		slices.Reverse(rows) // hồ sơ gửi trước duyệt trước
 	}
-	return rows, total, withStats(ctx, s.photos, rows)
+	return rows, total, statsWith(ctx, s.photos, rows, queueThumbs)
+}
+
+// pickThumbs: n ảnh cho hàng chờ (slide 26): ảnh biển báo (ảnh đã che SĐT, như thứ tự "sign_first") đứng đầu, còn lại
+// theo độ hợp làm ảnh đại diện. sign: ảnh đầu là ảnh biển báo.
+func pickThumbs(ps []model.Photo, n int) (ids []int64, sign bool) {
+	idx := make([]int, len(ps))
+	for i := range idx {
+		idx[i] = i
+	}
+	slices.SortStableFunc(idx, func(a, b int) int {
+		if sa, sb := ps[a].Masked > 0, ps[b].Masked > 0; sa != sb {
+			if sa {
+				return -1
+			}
+			return 1
+		}
+		return ps[b].CoverRank() - ps[a].CoverRank()
+	})
+	for _, i := range idx[:min(n, len(idx))] {
+		ids = append(ids, ps[i].ID)
+	}
+	return ids, ps[idx[0]].Masked > 0
 }
 
 func (s *houseService) ApproveMany(ctx context.Context, by *model.User, ids []int64) (string, int, error) {
@@ -1738,6 +1786,13 @@ func (s *houseService) Review(ctx context.Context, by *model.User, id int64, act
 		return nil, fail(ErrConflict, "Hồ sơ không ở trạng thái chờ duyệt.")
 	}
 	s.note(ctx, by, act, id, reason)
+	if to == model.StatusApproved && strings.TrimSpace(h.CTVBank) == "" && s.remindBank != nil {
+		s.bg.Add(1)
+		go func(ctx context.Context) {
+			defer s.bg.Done()
+			s.remindBank(ctx, by, h.CTVID)
+		}(context.WithoutCancel(ctx))
+	}
 	next, left, err := s.houses.NextPending(ctx, id, desc)
 	if err != nil {
 		return nil, err

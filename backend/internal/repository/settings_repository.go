@@ -14,6 +14,9 @@ type SettingsRepository interface {
 	// Kinds: danh sách chức năng / loại CTV (admin sửa ở Cấu hình), theo thứ tự.
 	Kinds(ctx context.Context) ([]string, error)
 	SaveKinds(ctx context.Context, kinds []string) error
+	// Tips: câu mẫu ghi chú thẩm định (migration 055), theo thứ tự.
+	Tips(ctx context.Context) (model.AppraisalTips, error)
+	SaveTips(ctx context.Context, t model.AppraisalTips) error
 }
 
 type settingsRepository struct {
@@ -98,6 +101,47 @@ func (r *settingsRepository) SaveKinds(ctx context.Context, kinds []string) erro
 	for i, k := range kinds {
 		if _, err := tx.Exec(ctx, `INSERT INTO ctv_kinds (name, pos) VALUES ($1, $2)`, k, i); err != nil {
 			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *settingsRepository) Tips(ctx context.Context) (model.AppraisalTips, error) {
+	t := model.AppraisalTips{Good: []string{}, Care: []string{}}
+	rows, err := r.db.Query(ctx, `SELECT kind, text FROM appraisal_tips ORDER BY pos, text`)
+	if err != nil {
+		return t, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k, s string
+		if err := rows.Scan(&k, &s); err != nil {
+			return t, err
+		}
+		if k == "tot" {
+			t.Good = append(t.Good, s)
+		} else {
+			t.Care = append(t.Care, s)
+		}
+	}
+	return t, rows.Err()
+}
+
+// SaveTips thay cả danh sách câu mẫu.
+func (r *settingsRepository) SaveTips(ctx context.Context, t model.AppraisalTips) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `DELETE FROM appraisal_tips`); err != nil {
+		return err
+	}
+	for kind, list := range map[string][]string{"tot": t.Good, "luu_y": t.Care} {
+		for i, s := range list {
+			if _, err := tx.Exec(ctx, `INSERT INTO appraisal_tips (kind, text, pos) VALUES ($1, $2, $3)`, kind, s, i); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit(ctx)

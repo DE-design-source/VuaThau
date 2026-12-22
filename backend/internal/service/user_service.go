@@ -101,6 +101,8 @@ type UserService interface {
 	SetCTVLogin(ctx context.Context, by *model.User, id int64, phone string) (string, error)
 	SetCTVBank(ctx context.Context, by *model.User, id int64, name, no, owner string) (string, error)
 	SaveKinds(ctx context.Context, by *model.User, kinds []string) ([]string, string, error)
+	// SaveTips: admin sửa câu mẫu ghi chú thẩm định (slide 31).
+	SaveTips(ctx context.Context, by *model.User, in model.AppraisalTips) (model.AppraisalTips, string, error)
 	// NormalizeRegions: đổi khu vực CTV lưu dạng tên ("TP HCM", "Đắk Lắk" NFD...) về mã tỉnh chuẩn (chạy lúc khởi động).
 	NormalizeRegions(ctx context.Context) (int, error)
 }
@@ -685,6 +687,41 @@ func (s *userService) SaveKinds(ctx context.Context, by *model.User, in []string
 	}
 	_ = s.logs.Add(ctx, by.ID, ActSettings, nil, nil, "Chức năng CTV: "+strings.Join(kinds, ", "))
 	return kinds, "Đã lưu danh sách chức năng.", nil
+}
+
+// cleanTips: bỏ trùng, bỏ ô trống; tối đa 20 câu mỗi nhóm, mỗi câu tối đa 60 ký tự.
+func cleanTips(in []string, group string) ([]string, error) {
+	out := []string{}
+	for _, t := range in {
+		t = strings.Join(strings.Fields(t), " ")
+		if t == "" || slices.Contains(out, t) {
+			continue
+		}
+		if utf8.RuneCountInString(t) > 60 {
+			return nil, fail(ErrInvalidInput, "Câu mẫu dài quá 60 ký tự: %s", t)
+		}
+		out = append(out, t)
+	}
+	if len(out) > 20 {
+		return nil, fail(ErrInvalidInput, "Tối đa 20 câu mẫu %s.", group)
+	}
+	return out, nil
+}
+
+func (s *userService) SaveTips(ctx context.Context, by *model.User, in model.AppraisalTips) (model.AppraisalTips, string, error) {
+	var t model.AppraisalTips
+	var err error
+	if t.Good, err = cleanTips(in.Good, "điểm tốt"); err != nil {
+		return t, "", err
+	}
+	if t.Care, err = cleanTips(in.Care, "cần lưu ý"); err != nil {
+		return t, "", err
+	}
+	if err := s.settings.SaveTips(ctx, t); err != nil {
+		return t, "", err
+	}
+	_ = s.logs.Add(ctx, by.ID, ActSettings, nil, nil, "Câu mẫu thẩm định: "+strings.Join(append(slices.Clone(t.Good), t.Care...), ", "))
+	return t, "Đã lưu câu mẫu.", nil
 }
 
 func (s *userService) CTV(ctx context.Context, id int64, page int) (*CTVDetail, error) {

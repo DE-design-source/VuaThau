@@ -77,6 +77,7 @@ function Form({ vals, reload }) {
       <AiRulesBox />
       <InboxBox />
       <KindsBox />
+      <TipsBox />
       <form
         className="card stack narrow"
         onSubmit={(e) => {
@@ -200,6 +201,39 @@ function AiRulesBox() {
         <pre className="ai-prompt">{d.default_prompt}</pre>
       </details>
     </div>
+  )
+}
+
+/** Câu mẫu ghi chú thẩm định (slide 31): thẩm định viên, admin bấm để thêm vào ghi chú. */
+function TipsBox() {
+  const cfg = useCfg()
+  const [act, busy] = useAct(reloadCfg)
+  const [v, setV] = useState(null) // null: chưa sửa, hiện theo cấu hình
+  if (!cfg) return null
+  const cur = v ?? { good: (cfg.appraisal_tips?.good || []).join('\n'), care: (cfg.appraisal_tips?.care || []).join('\n') }
+  const lines = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean)
+  return (
+    <form
+      className="card stack narrow"
+      onSubmit={(e) => {
+        e.preventDefault()
+        act('tips', () => configApi.saveTips({ good: lines(cur.good), care: lines(cur.care) })).then((j) => j && setV(null))
+      }}
+    >
+      <h2>Câu mẫu ghi chú thẩm định</h2>
+      <p className="muted">Mỗi dòng 1 câu mẫu.</p>
+      <label className="field">
+        <span>Điểm tốt</span>
+        <textarea className="input" rows={Math.max(3, lines(cur.good).length + 1)} value={cur.good} onChange={(e) => setV({ ...cur, good: e.target.value })} />
+      </label>
+      <label className="field">
+        <span>Cần lưu ý</span>
+        <textarea className="input" rows={Math.max(3, lines(cur.care).length + 1)} value={cur.care} onChange={(e) => setV({ ...cur, care: e.target.value })} />
+      </label>
+      <Button type="submit" loading={busy === 'tips'} disabled={v === null}>
+        Lưu câu mẫu
+      </Button>
+    </form>
   )
 }
 

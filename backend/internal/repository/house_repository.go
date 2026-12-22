@@ -171,6 +171,8 @@ type HouseRepository interface {
 	// hay admin vừa sửa tay).
 	RepriceIf(ctx context.Context, id, from, to int64) (bool, error)
 	NextPending(ctx context.Context, after int64, desc bool) (*int64, int, error)
+	// QueuePos: thứ tự (từ 1) của hồ sơ chờ duyệt id trong hàng chờ theo thứ tự admin đang duyệt; 0: không chờ duyệt.
+	QueuePos(ctx context.Context, id int64, desc bool) (int, error)
 	// Prices / SetPrices: bảng giá chụp lại lúc gửi duyệt (nil: hồ sơ cũ chưa lưu, tính theo giá hiện tại).
 	Prices(ctx context.Context, id int64) (*model.PriceSet, error)
 	SetPrices(ctx context.Context, id int64, p model.PriceSet) error
@@ -209,7 +211,7 @@ func NewHouseRepository(db *pgxpool.Pool) HouseRepository {
 
 const houseCols = `h.id, h.ctv_id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), u.bank, h.status, h.address, h.lat, h.lng, h.contractor_name,
 	h.contractor_phone, h.floors, h.stage, h.note, h.dup, h.amount, h.ai_state, h.ai_json, h.batch_id, h.drive, h.created_at,
-	h.source, h.dup_of, h.submitted_at, COALESCE(h.province, ''), h.scope, h.scope_ai, h.kind, h.ward, h.sent_at, h.last_sent_at`
+	h.source, h.dup_of, h.submitted_at, COALESCE(h.province, ''), h.scope, h.scope_ai, h.kind, h.ward, h.sent_at, h.last_sent_at, u.bank_reminded_at`
 
 const houseFrom = ` FROM houses h JOIN users u ON u.id = h.ctv_id `
 
@@ -217,7 +219,7 @@ func scanHouse(row pgx.Row) (*model.House, error) {
 	var h model.House
 	err := row.Scan(&h.ID, &h.CTVID, &h.CTVName, &h.CTVLogin, &h.CTVInboxTel, &h.CTVBank, &h.Status, &h.Address, &h.Lat, &h.Lng,
 		&h.ContractorName, &h.ContractorPhone, &h.Floors, &h.Stage, &h.Note, &h.Dup, &h.Amount, &h.AIState, &h.AIJSON,
-		&h.BatchID, &h.Drive, &h.CreatedAt, &h.Source, &h.DupOf, &h.SubmittedAt, &h.Province, &h.Scope, &h.ScopeAI, &h.Kind, &h.Ward, &h.SentAt, &h.LastSentAt)
+		&h.BatchID, &h.Drive, &h.CreatedAt, &h.Source, &h.DupOf, &h.SubmittedAt, &h.Province, &h.Scope, &h.ScopeAI, &h.Kind, &h.Ward, &h.SentAt, &h.LastSentAt, &h.CTVBankRemindedAt)
 	if err == nil {
 		if p := province.ByCode(h.Province); p != nil {
 			h.ProvinceName = p.Name
@@ -749,6 +751,18 @@ func (r *houseRepository) NextPending(ctx context.Context, after int64, desc boo
 		return nil, 0, err
 	}
 	return &id, left, nil
+}
+
+func (r *houseRepository) QueuePos(ctx context.Context, id int64, desc bool) (int, error) {
+	cmp := "<"
+	if desc {
+		cmp = ">"
+	}
+	var pos int
+	err := r.db.QueryRow(ctx, `WITH c AS (SELECT created_at AS ca FROM houses WHERE id = $1 AND status = 'cho_duyet')
+		SELECT CASE WHEN EXISTS (SELECT 1 FROM c) THEN 1 + (SELECT COUNT(*) FROM houses h, c
+			WHERE h.status = 'cho_duyet' AND (h.created_at, h.id) `+cmp+` (c.ca, $1)) ELSE 0 END`, id).Scan(&pos)
+	return pos, err
 }
 
 func (r *houseRepository) SetAIState(ctx context.Context, id int64, state string) error {

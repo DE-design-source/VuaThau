@@ -181,3 +181,24 @@ func TestTestAccountHidden(t *testing.T) {
 		t.Fatalf("nhật ký khoá: %q", n)
 	}
 }
+
+// Slide 22 (22/12/2026): duyệt hồ sơ của CTV chưa có tài khoản nhận tiền thì tự gửi nhắc, mỗi CTV tối đa 1 lần / ngày.
+func TestApproveRemindsMissingBank(t *testing.T) {
+	t.Parallel()
+	push := &fakeNotifier{}
+	e := newTestEnv(t, withNotifier(push))
+	ctv, admin := e.register(t, "CTV chưa có STK"), e.staff(t, model.RoleAdmin)
+	a, b := e.newHouse(t, ctv, 5, 22220, 10.44), e.newHouse(t, ctv, 5, 22320, 10.45)
+	e.roExec(t, `UPDATE users SET bank = '' WHERE id = $1`, ctv.User.ID)
+	e.roExec(t, `INSERT INTO app_installs (install_id, user_id, push_token) VALUES ('ra-2212', $1, 'tok')`, ctv.User.ID)
+	for _, id := range []int64{a, b} {
+		expectStatus(t, raReview(t, e, admin.AccessToken, id, map[string]any{"action": "duyet"}), http.StatusOK)
+		e.house.Wait()
+	}
+	if push.n.Load() != 1 {
+		t.Fatalf("số lần nhắc: %d, muốn 1", push.n.Load())
+	}
+	if roOne[bool](t, e, `SELECT bank_reminded_at IS NULL FROM users WHERE id = $1`, ctv.User.ID) {
+		t.Fatal("chưa ghi ngày nhắc")
+	}
+}

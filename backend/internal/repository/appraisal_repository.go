@@ -22,6 +22,8 @@ type AppraisalRepository interface {
 	ForHouse(ctx context.Context, hid int64, saleOnly bool) ([]model.AppraisalBy, error)
 	// Visible: hồ sơ thẩm định viên được chấm (saleVisible: chờ duyệt, trả lại, đã duyệt, đã chi).
 	Visible(ctx context.Context, hid int64) (bool, error)
+	// Scope: loại chụp hiệu lực của hồ sơ (EffScope), để ẩn tiêu chí không áp dụng.
+	Scope(ctx context.Context, hid int64) (string, error)
 }
 
 type appraisalRepository struct{ db *pgxpool.Pool }
@@ -81,4 +83,15 @@ func (r *appraisalRepository) Visible(ctx context.Context, hid int64) (bool, err
 	var ok bool
 	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM houses h WHERE h.id = $1 AND `+saleVisible+`)`, hid).Scan(&ok)
 	return ok, err
+}
+
+// Scope: loại chụp hiệu lực của hồ sơ (như model.House.EffScope). Không có hồ sơ: ErrNotFound.
+func (r *appraisalRepository) Scope(ctx context.Context, hid int64) (string, error) {
+	h := &model.House{}
+	err := r.db.QueryRow(ctx, `SELECT COALESCE(scope, ''), COALESCE(scope_ai, ''), COALESCE(source, '') FROM houses WHERE id = $1`,
+		hid).Scan(&h.Scope, &h.ScopeAI, &h.Source)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return h.EffScope(), err
 }

@@ -30,6 +30,7 @@ func NewAppraisalService(repo repository.AppraisalRepository) *AppraisalService 
 type AppraisalView struct {
 	Criteria []model.Criterion `json:"criteria"`
 	MaxStars int               `json:"max_stars"`
+	NA       []string          `json:"na"` // key tiêu chí không áp dụng cho hồ sơ này (model.AppraisalNA)
 	*model.Appraisal
 }
 
@@ -41,8 +42,20 @@ type AppraisalInput struct {
 // canAppraise: thẩm định viên, CTV được bật quyền thẩm định, và admin (góp ý 17/12/2026: admin chấm ở trang công trình).
 func canAppraise(u *model.User) bool { return u.Appraises() || u.Role == model.RoleAdmin }
 
-func appraisalView(a *model.Appraisal) *AppraisalView {
-	return &AppraisalView{Criteria: model.AppraisalCriteria, MaxStars: model.AppraisalMaxStars, Appraisal: a}
+func appraisalView(a *model.Appraisal, na []string) *AppraisalView {
+	return &AppraisalView{Criteria: model.AppraisalCriteria, MaxStars: model.AppraisalMaxStars, NA: na, Appraisal: a}
+}
+
+// na: tiêu chí không áp dụng cho hồ sơ hid theo loại chụp.
+func (s *AppraisalService) na(ctx context.Context, hid int64) ([]string, error) {
+	scope, err := s.repo.Scope(ctx, hid)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, fail(ErrNotFound, "Không tìm thấy hồ sơ.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return model.AppraisalNA(scope), nil
 }
 
 // visible: thẩm định viên chỉ chấm hồ sơ chờ duyệt, trả lại, đã duyệt, đã chi (như app, bản đồ); admin chấm mọi hồ sơ.
@@ -74,7 +87,11 @@ func (s *AppraisalService) Get(ctx context.Context, u *model.User, hid int64) (*
 	if err != nil {
 		return nil, err
 	}
-	return appraisalView(a), nil
+	na, err := s.na(ctx, hid)
+	if err != nil {
+		return nil, err
+	}
+	return appraisalView(a, na), nil
 }
 
 func (s *AppraisalService) Save(ctx context.Context, u *model.User, hid int64, in AppraisalInput) (*AppraisalView, string, error) {
@@ -84,13 +101,17 @@ func (s *AppraisalService) Save(ctx context.Context, u *model.User, hid int64, i
 	if err := s.visible(ctx, u, hid); err != nil {
 		return nil, "", err
 	}
+	na, err := s.na(ctx, hid)
+	if err != nil {
+		return nil, "", err
+	}
 	scores := map[string]int{}
 	for k, v := range in.Scores {
 		known := slices.ContainsFunc(model.AppraisalCriteria, func(c model.Criterion) bool { return c.Key == k })
 		if !known || v < 0 || v > model.AppraisalMaxStars {
 			return nil, "", fail(ErrInvalidInput, "Mỗi tiêu chí chấm từ 1 đến %d sao.", model.AppraisalMaxStars)
 		}
-		if v > 0 {
+		if v > 0 && !slices.Contains(na, k) { // tiêu chí không áp dụng: bỏ qua
 			scores[k] = v
 		}
 	}
@@ -105,7 +126,7 @@ func (s *AppraisalService) Save(ctx context.Context, u *model.User, hid int64, i
 		}
 		return nil, "", err
 	}
-	return appraisalView(a), "Đã lưu thẩm định.", nil
+	return appraisalView(a, na), "Đã lưu thẩm định.", nil
 }
 
 // AppraisalSummary: điểm thẩm định của 1 hồ sơ cho admin, sale (phân quyền v0.5: sale xem điểm để giới thiệu nhà thầu
@@ -116,6 +137,7 @@ type AppraisalSummary struct {
 	Rows     []model.AppraisalBy `json:"rows"`
 	Total    float64             `json:"total"`
 	MaxTotal int                 `json:"max_total"`
+	NA       []string            `json:"na"`
 }
 
 func (s *AppraisalService) Summary(ctx context.Context, u *model.User, hid int64) (*AppraisalSummary, error) {
@@ -129,16 +151,22 @@ func (s *AppraisalService) Summary(ctx context.Context, u *model.User, hid int64
 	if err != nil {
 		return nil, err
 	}
-	res := &AppraisalSummary{Criteria: model.AppraisalCriteria, MaxStars: model.AppraisalMaxStars, Rows: rows,
-		MaxTotal: len(model.AppraisalCriteria) * model.AppraisalMaxStars}
+	na, err := s.na(ctx, hid)
+	if err != nil {
+		return nil, err
+	}
+	res := &AppraisalSummary{Criteria: model.AppraisalCriteria, MaxStars: model.AppraisalMaxStars, Rows: rows, NA: na,
+		MaxTotal: (len(model.AppraisalCriteria) - len(na)) * model.AppraisalMaxStars}
 	n := 0
 	for _, a := range rows {
 		if len(a.Scores) == 0 {
 			continue
 		}
 		sum := 0
-		for _, v := range a.Scores {
-			sum += v
+		for k, v := range a.Scores {
+			if !slices.Contains(na, k) { // phiếu chấm trước khi đổi loại chụp: không tính tiêu chí không áp dụng
+				sum += v
+			}
 		}
 		res.Total += float64(sum)
 		n++

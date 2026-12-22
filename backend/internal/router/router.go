@@ -264,6 +264,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("PUT /api/v1/ctvs/{id}/login", role(u.CTVLogin, admin, kd))
 	mux.Handle("PUT /api/v1/ctvs/{id}/bank", role(u.CTVBank, admin, kd))
 	mux.Handle("PUT /api/v1/ctv-kinds", role(u.CTVKinds, admin, kd))
+	mux.Handle("PUT /api/v1/appraisal-tips", role(u.AppraisalTips, admin, kd))
 	mux.Handle("POST /api/v1/ctvs/{id}/adjustments", role(p.AddAdjustment, admin, kd))
 	mux.Handle("DELETE /api/v1/adjustments/{id}", role(p.DeleteAdjustment, admin, kd))
 	mux.Handle("GET /api/v1/batches", role(p.Batches, admin, ketoan, kd))

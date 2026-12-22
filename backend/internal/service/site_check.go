@@ -137,7 +137,7 @@ func dist(m float64) string {
 func (s *houseService) hit(n siteCand, block bool, why, warn string) *SiteHit {
 	reason := fmt.Sprintf("Trùng công trình hồ sơ %s: CTV %s đã gửi ngày %s%s, %s.", hsID(n.c.ID), n.c.CTVName,
 		n.c.SubmittedAt.In(VN).Format("02/01/2006"), dist(n.m), strings.TrimSuffix(why, "."))
-	return &SiteHit{Of: n.c, Meters: n.m, Block: block, Reason: truncate(reason, MaxReasonLen), Warn: warn}
+	return &SiteHit{Of: n.c, Meters: n.m, Block: block, Reason: clip(reason, MaxDupLen), Warn: warn}
 }
 
 // compareImages: tối đa samePhotos ảnh thu nhỏ của hồ sơ, ưu tiên ảnh công trình.

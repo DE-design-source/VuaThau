@@ -203,3 +203,6 @@ export function photoPath(p, q = '') {
   const qs = [q, p.rotate ? `r=${p.rotate}` : ''].filter(Boolean).join('&')
   return `/photos/${p.id}${qs ? '?' + qs : ''}`
 }
+
+/** Loại chụp hiệu lực của hồ sơ (như House.EffScope máy chủ): admin chọn, không thì Messenger = ngoài, không thì AI gợi ý. */
+export const effScope = (h) => h?.scope || (!h?.scope_ai && h?.source === 'inbox' ? 'ngoai' : h?.scope_ai || '')

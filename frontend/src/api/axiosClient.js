@@ -89,6 +89,7 @@ const DONE = [
   [/\/settings\/ai-rules$/, () => 'Đã lưu quy tắc AI.'],
   [/\/settings\/photo-order$/, () => 'Đã đổi thứ tự ảnh.'],
   [/\/ctv-kinds$/, () => 'Đã lưu danh sách chức năng CTV.'],
+  [/\/appraisal-tips$/, () => 'Đã lưu câu mẫu.'],
   [/\/settings$/, () => 'Đã lưu cài đặt.'],
 ]
 const BY_METHOD = { post: 'Đã gửi.', put: 'Đã lưu.', patch: 'Đã lưu.', delete: 'Đã xoá.' }

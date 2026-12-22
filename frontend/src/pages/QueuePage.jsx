@@ -9,7 +9,7 @@ import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
 import adminApi from '@/api/adminApi'
 import { toast } from '@/services/toast'
-import { hsNumber } from '@/utils/format'
+import { daysAgo, effScope, hsNumber } from '@/utils/format'
 import { isLoose } from '@/utils/loose'
 import { Button, DateRange, Empty, Filters, HouseTable, PageHead, PageState, Select, hsId } from '@/components/ui'
 
@@ -22,19 +22,51 @@ const norm = (s) =>
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
 
+/** Hồ sơ có cảnh báo trùng / AI (không kể nhãn Chờ phân loại). */
+const hasWarn = (r) => (!!r.dup && !isLoose(r)) || Object.keys(r.ai_diff || {}).length > 0
+const noBank = (r) => !r.ctv_bank && r.source !== 'inbox'
+
+// Tab hàng chờ (slide 24): đếm trên các hồ sơ đã tải
+const TABS = [
+  ['', 'Cần duyệt', (r) => !isLoose(r)],
+  ['phan-loai', 'Chờ phân loại (Messenger)', isLoose],
+  ['canh-bao', 'Có cảnh báo AI', (r) => !isLoose(r) && hasWarn(r)],
+]
+
+// Chip lọc nhanh (slide 25)
+const QUICK = [
+  ['sach', 'Không cảnh báo (duyệt nhanh)', (r) => !hasWarn(r)],
+  ['canh-bao', 'Có cảnh báo AI', hasWarn],
+  ['trung', 'Nghi trùng', (r) => !!r.dup && !isLoose(r)],
+  ['stk', 'Thiếu STK', noBank],
+  ['7-ngay', 'Chờ > 7 ngày', (r) => (daysAgo(r.submitted_at || r.created_at) ?? 0) > 7],
+]
+const QUICK_ICON = { 'canh-bao': '⚠ ', trung: '⛔ ' }
+
+/** Chế độ hiện danh sách (slide 26): gọn (ảnh nhỏ) / có ảnh (dải 3 ảnh); nhớ trên máy admin. */
+const VIEW_KEY = 'queue-view'
+
 /** Số hồ sơ mỗi lần tải (trang đầu + mỗi lần "Xem thêm"). */
 const PAGE = 200
 
 export default function QueuePage() {
   const [sp, setSp] = useSearchParams()
   const f = { q: sp.get('q') || '', src: sp.get('src') || '', from: sp.get('from') || '', to: sp.get('to') || '', sort: sp.get('sort') || 'moi' }
+  // tab, chip lọc nhanh, khu vực, CTV, loại chụp, tiền: đổi là lọc ngay (cũng nằm trên URL)
+  const g = { tab: sp.get('tab') || '', nhanh: sp.get('nhanh') || '', kv: sp.get('kv') || '', ctv: sp.get('ctv') || '', chup: sp.get('chup') || '', tien: sp.get('tien') || '' }
+  const [view, setViewState] = useState(() => localStorage.getItem(VIEW_KEY) || 'gon')
+  const setView = (v) => {
+    localStorage.setItem(VIEW_KEY, v)
+    setViewState(v)
+  }
+  const [allKv, setAllKv] = useState(false)
   // trang đầu theo thứ tự đang chọn; các trang sau tải thêm bằng "Xem thêm" (máy chủ trả total = tổng số đang chờ)
   const { data: d, err, reload } = usePage(() => adminApi.queue({ limit: PAGE, sort: f.sort }), [f.sort])
   const [act, busy] = useAct(reload)
   const [sel, setSel] = useState(() => new Set())
   const [dr, setDr, dirty] = useDraft({ q: f.q, src: f.src, from: f.from, to: f.to })
   const set = (chg) => {
-    const next = { ...f, ...chg }
+    const next = { ...f, ...g, ...chg }
     if (next.sort === 'moi') delete next.sort
     setSp(Object.fromEntries(Object.entries(next).filter(([, v]) => v)))
     setSel(new Set())
@@ -70,7 +102,7 @@ export default function QueuePage() {
       setMoreBusy(false)
     }
   }
-  const rows = useMemo(() => {
+  const base = useMemo(() => {
     // mã hồ sơ ở mọi dạng ("02229", "HS02229", "HS 2229", "hs-2229"); SĐT so theo chữ số (gõ "0901 234 567" vẫn ra)
     const k = norm(f.q.trim())
     const id = hsNumber(f.q)
@@ -89,6 +121,32 @@ export default function QueuePage() {
     const t = (r) => new Date(r.created_at).getTime() || 0
     return out.sort((a, b) => (f.sort === 'cu' ? t(a) - t(b) || a.id - b.id : t(b) - t(a) || b.id - a.id))
   }, [all, f.q, f.src, f.from, f.to, f.sort])
+  const tabOf = TABS.find(([k]) => k === g.tab) || TABS[0]
+  const inTab = useMemo(() => base.filter(tabOf[2]), [base, tabOf])
+  // khu vực: tỉnh nhiều hồ sơ nhất trước; "+ khác" mở hết
+  const kvs = useMemo(() => {
+    const n = {}
+    for (const r of inTab) if (r.province_name) n[r.province_name] = (n[r.province_name] || 0) + 1
+    return Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b, 'vi'))
+  }, [inTab])
+  const ctvs = useMemo(() => {
+    const m = new Map()
+    for (const r of inTab) if (r.ctv_id) m.set(String(r.ctv_id), r.ctv_name)
+    return [...m].sort((a, b) => a[1].localeCompare(b[1], 'vi'))
+  }, [inTab])
+  const amounts = useMemo(() => [...new Set(inTab.map((r) => r.amount || 0))].sort((a, b) => a - b), [inTab])
+  const rows = useMemo(() => {
+    const q = QUICK.find(([k]) => k === g.nhanh)
+    return inTab.filter(
+      (r) =>
+        (!q || q[2](r)) &&
+        (!g.kv || r.province_name === g.kv) &&
+        (!g.ctv || String(r.ctv_id) === g.ctv) &&
+        (!g.chup || effScope(r) === g.chup) &&
+        (!g.tien || String(r.amount || 0) === g.tien),
+    )
+  }, [inTab, g.nhanh, g.kv, g.ctv, g.chup, g.tien])
+  const pick = (k, v) => set({ ...dr, q: dr.q.trim(), [k]: g[k] === v ? '' : v })
 
   if (!d) return <PageState err={err} retry={reload} />
   const toggle = (id) =>
@@ -100,8 +158,9 @@ export default function QueuePage() {
     })
   const pickable = rows.filter((r) => !isLoose(r)) // hồ sơ Chờ phân loại: chưa duyệt được
   const allOn = pickable.length > 0 && pickable.every((r) => sel.has(r.id))
-  const filtered = f.q || f.src || f.from || f.to
-  const NO_F = { q: '', src: '', from: '', to: '' }
+  const filtered = f.q || f.src || f.from || f.to || g.nhanh || g.kv || g.ctv || g.chup || g.tien
+  const NO_F = { q: '', src: '', from: '', to: '', nhanh: '', kv: '', ctv: '', chup: '', tien: '' }
+  const shownKv = allKv || kvs.length <= 5 ? kvs : kvs.slice(0, 5)
 
   const approve = async () => {
     if (!window.confirm(`Duyệt ${sel.size} hồ sơ đã chọn?`)) return
@@ -118,7 +177,7 @@ export default function QueuePage() {
         {rows.length > 0 && (
           <>
             {/* trang hồ sơ đi tiếp theo đúng thứ tự đang xem (mặc định mới nhất trước; ?order=asc: cũ nhất trước) */}
-            <Link className="btn btn-secondary" to={`/houses/${rows[0].id}${f.sort === 'cu' ? '?order=asc' : ''}`}>
+            <Link className="btn btn-secondary" to={`/houses/${rows[0].id}?tu=hang-cho${f.sort === 'cu' ? '&order=asc' : ''}`}>
               Duyệt lần lượt từ {hsId(rows[0].id)}
             </Link>
             <Button onClick={approve} disabled={!sel.size} loading={busy === 'many'}>
@@ -135,7 +194,7 @@ export default function QueuePage() {
           placeholder="Tìm mã hồ sơ, địa chỉ, nhà thầu, tên CTV"
           onSubmit={() => (dirty ? set({ ...dr, q: dr.q.trim() }) : reload())}
           dirty={dirty}
-          active={[f.q, f.src, f.from || f.to].filter(Boolean).length}
+          active={[f.q, f.src, f.from || f.to, g.nhanh, g.kv, g.ctv, g.chup, g.tien].filter(Boolean).length}
           onClear={() => {
             setDr(NO_F)
             set(NO_F)
@@ -166,8 +225,85 @@ export default function QueuePage() {
         </Filters>
       )}
 
+      {all.length > 0 && (
+        <div className="card q-quick">
+          <div className="q-row">
+            <span className="q-lbl">Lọc nhanh</span>
+            <div className="chips">
+              {QUICK.map(([k, label]) => (
+                <button key={k} type="button" className={`chip ${g.nhanh === k ? 'chip-on' : ''}`} onClick={() => pick('nhanh', k)}>
+                  {g.nhanh === k ? '✓ ' : QUICK_ICON[k] || ''}
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {kvs.length > 0 && (
+            <div className="q-row">
+              <span className="q-lbl">Khu vực</span>
+              <div className="chips">
+                {shownKv.map((k) => (
+                  <button key={k} type="button" className={`chip ${g.kv === k ? 'chip-on' : ''}`} onClick={() => pick('kv', k)}>
+                    {k}
+                  </button>
+                ))}
+                {!allKv && kvs.length > 5 && (
+                  <button type="button" className="chip" onClick={() => setAllKv(true)}>
+                    + khác
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          <div className="q-row">
+            <span className="q-lbl">CTV · Loại chụp · Số tiền</span>
+            <div className="q-sels">
+              <Select
+                label="CTV"
+                value={g.ctv}
+                onChange={(ctv) => set({ ...dr, q: dr.q.trim(), ctv })}
+                options={[{ value: '', label: 'Tất cả' }, ...ctvs.map(([value, label]) => ({ value, label }))]}
+              />
+              <Select
+                label="Loại chụp"
+                value={g.chup}
+                onChange={(chup) => set({ ...dr, q: dr.q.trim(), chup })}
+                options={[
+                  { value: '', label: 'Tất cả' },
+                  { value: 'ngoai', label: 'Chỉ chụp ngoài' },
+                  { value: 'trong_ngoai', label: 'Chụp trong + ngoài' },
+                ]}
+              />
+              <Select
+                label="Tiền"
+                value={g.tien}
+                onChange={(tien) => set({ ...dr, q: dr.q.trim(), tien })}
+                options={[{ value: '', label: 'Tất cả' }, ...amounts.map((a) => ({ value: String(a), label: `${a.toLocaleString('vi-VN')}đ` }))]}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {all.length ? (
         <div className="card">
+          <div className="row-between q-head">
+            <div className="q-tabs" role="tablist">
+              {TABS.map(([k, label, fn]) => (
+                <button key={k} type="button" role="tab" aria-selected={tabOf[0] === k} className={tabOf[0] === k ? 'on' : ''} onClick={() => set({ ...dr, q: dr.q.trim(), tab: k })}>
+                  {label} <b>{base.filter(fn).length}</b>
+                </button>
+              ))}
+            </div>
+            <div className="q-view" role="group" aria-label="Hiển thị">
+              <button type="button" className={view === 'gon' ? 'on' : ''} onClick={() => setView('gon')}>
+                Gọn
+              </button>
+              <button type="button" className={view === 'anh' ? 'on' : ''} onClick={() => setView('anh')}>
+                Có ảnh
+              </button>
+            </div>
+          </div>
           <div className="row-between">
             <label className="check-all">
               <input type="checkbox" checked={allOn} disabled={!pickable.length} onChange={() => setSel(allOn ? new Set() : new Set(pickable.map((r) => r.id)))} /> Chọn tất cả
@@ -175,7 +311,7 @@ export default function QueuePage() {
             </label>
             {filtered && (
               <span className="muted">
-                {rows.length}/{all.length} hồ sơ
+                {rows.length}/{inTab.length} hồ sơ
               </span>
             )}
           </div>
@@ -189,7 +325,7 @@ export default function QueuePage() {
               </Button>
             </div>
           )}
-          <HouseTable rows={rows} selectable selected={sel} onToggle={toggle} />
+          <HouseTable rows={rows} selectable selected={sel} onToggle={toggle} queue thumbs={view === 'anh'} />
           {extra.more && (
             <div className="pager">
               <span className="muted">

@@ -158,6 +158,8 @@ type Config struct {
 	VideoBonus int64 `json:"video_bonus"`
 	// Loại công trình (ô chọn trên app, ô lọc bản đồ): [{key, label}]. Khác ctv_kinds (chức năng CTV).
 	Kinds []model.Kind `json:"kinds"`
+	// Câu mẫu ghi chú thẩm định (slide 31), admin sửa ở Cấu hình.
+	AppraisalTips model.AppraisalTips `json:"appraisal_tips"`
 }
 
 type PaymentService interface {
@@ -220,13 +222,17 @@ func (s *paymentService) Config(ctx context.Context, googleClientID string) (*Co
 	if err != nil {
 		return nil, err
 	}
+	tips, err := s.settings.Tips(ctx)
+	if err != nil {
+		return nil, err
+	}
 	pay := make([]int64, model.MaxPhotos+1)
 	for n := range pay {
 		pay[n] = st.Amount(n)
 	}
 	return &Config{Statuses: model.Statuses, StatusOrder: model.StatusOrder, MinPhotos: st.MinPhotos, MaxPhotos: model.MaxPhotos,
 		PayMin: st.PayMin, Pay: pay, Stages: model.Stages, Banks: Banks, Reasons: Reasons, GoogleClientID: googleClientID, Provinces: province.All(),
-		CTVKinds: kinds, VideoBonus: st.VideoBonus, Kinds: model.Kinds}, nil
+		CTVKinds: kinds, VideoBonus: st.VideoBonus, Kinds: model.Kinds, AppraisalTips: tips}, nil
 }
 
 func (s *paymentService) Settings(ctx context.Context) (model.Settings, error) {

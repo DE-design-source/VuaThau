@@ -15,7 +15,8 @@ export default function AppraisalsView({ id, hideEmpty = false, title = 'Thẩm 
   if (!d || err) return null
   const rows = d.rows || []
   if (!rows.length && hideEmpty) return null
-  const criteria = d.criteria || []
+  const na = d.na || [] // slide 23: tiêu chí không áp dụng theo loại chụp, không tính vào điểm
+  const criteria = (d.criteria || []).filter((c) => !na.includes(c.key))
   const max = d.max_stars || 4
   // sao trung bình từng tiêu chí (chỉ tính phiếu đã chấm tiêu chí đó)
   const avg = (k) => {
@@ -43,7 +44,14 @@ export default function AppraisalsView({ id, hideEmpty = false, title = 'Thẩm 
       {rows.length > 0 && (
         <>
           <ul className="td-list">
-            {criteria.map((c) => {
+            {(d.criteria || []).map((c) => {
+              if (na.includes(c.key))
+                return (
+                  <li key={c.key} className="td-na">
+                    <span>{c.label}</span>
+                    <span className="td-na-tag">Không áp dụng</span>
+                  </li>
+                )
               const a = avg(c.key)
               return (
                 <li key={c.key}>

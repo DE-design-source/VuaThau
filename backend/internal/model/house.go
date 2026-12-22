@@ -115,45 +115,49 @@ func KindLabel(k string) string {
 
 // House: 1 hồ sơ (1 căn nhà đang xây). Các trường ctv_* và cover/photos_* được ghép khi đọc.
 type House struct {
-	ID              int64             `json:"id"`
-	CTVID           int64             `json:"ctv_id"`
-	CTVName         string            `json:"ctv_name"`
-	CTVLogin        string            `json:"-"`                   // tên đăng nhập (CTV Messenger chưa có SĐT: mã "mess_...")
-	CTVInboxTel     string            `json:"-"`                   // SĐT bên Messenger (thô)
-	CTVPhone        string            `json:"ctv_phone,omitempty"` // SĐT gọi được, "" nếu chưa có (service điền)
-	CTVBank         string            `json:"ctv_bank,omitempty"`
-	Status          string            `json:"status"`
-	Address         string            `json:"address"`
-	Lat             *float64          `json:"lat"`
-	Lng             *float64          `json:"lng"`
-	ContractorName  string            `json:"contractor_name"`
-	ContractorPhone string            `json:"contractor_phone"`
-	Floors          *int              `json:"floors"`
-	Kind            string            `json:"kind"` // loại công trình (Kinds), '' = chưa rõ
-	Ward            string            `json:"ward"` // phường / xã mới (tên trong wards.json), '' = chưa tra / không rõ
-	Stage           string            `json:"stage"`
-	Note            string            `json:"note"`
-	Dup             string            `json:"dup"`
-	Amount          int64             `json:"amount"`
-	AIState         string            `json:"ai_state"`
-	AIJSON          []byte            `json:"-"`
-	AIDiff          map[string]string `json:"ai_diff,omitempty"` // ô đang lưu khác giá trị AI đọc trên ảnh: khoá → giá trị AI
-	BatchID         *int64            `json:"batch_id"`
-	Drive           string            `json:"-"`
-	CreatedAt       time.Time         `json:"created_at"`
-	Source          string            `json:"source"` // app | inbox (Messenger)
-	DupOf           *int64            `json:"dup_of"` // hồ sơ trùng công trình (đã chụp trước)
-	SubmittedAt     *time.Time        `json:"submitted_at"`
-	SentAt          *time.Time        `json:"-"`        // lúc gửi duyệt gần nhất từ app (cửa sổ sửa ảnh, xem MediaEditUntil)
-	LastSentAt      *time.Time        `json:"-"`        // lần CTV gửi duyệt gần nhất, không bị xoá khi admin xử lý (migration 047)
-	Province        string            `json:"province"` // mã tỉnh mới (34 tỉnh, từ 1/7/2025), vd VN79
-	Scope           string            `json:"scope"`    // loại chụp admin chọn: ngoai | trong_ngoai ('' = theo AI / hồ sơ cũ)
-	ScopeAI         string            `json:"scope_ai"` // AI gợi ý từ ảnh: ngoai | trong_ngoai ('' = chưa có)
-	ProvinceName    string            `json:"province_name"`
-	CoverID         *int64            `json:"cover_id"`
-	PhotosTotal     int               `json:"photos_total"`
-	PhotosValid     int               `json:"photos_valid"`
-	VIP             bool              `json:"vip"` // chụp công trình này đầu tiên (không có hồ sơ nào gần đó gửi sớm hơn)
+	ID          int64  `json:"id"`
+	CTVID       int64  `json:"ctv_id"`
+	CTVName     string `json:"ctv_name"`
+	CTVLogin    string `json:"-"`                   // tên đăng nhập (CTV Messenger chưa có SĐT: mã "mess_...")
+	CTVInboxTel string `json:"-"`                   // SĐT bên Messenger (thô)
+	CTVPhone    string `json:"ctv_phone,omitempty"` // SĐT gọi được, "" nếu chưa có (service điền)
+	CTVBank     string `json:"ctv_bank,omitempty"`
+	// CTVBankRemindedAt: lần gần nhất nhắc CTV bổ sung tài khoản nhận tiền (slide 22); nil: chưa nhắc.
+	CTVBankRemindedAt *time.Time        `json:"ctv_bank_reminded_at,omitempty"`
+	Status            string            `json:"status"`
+	Address           string            `json:"address"`
+	Lat               *float64          `json:"lat"`
+	Lng               *float64          `json:"lng"`
+	ContractorName    string            `json:"contractor_name"`
+	ContractorPhone   string            `json:"contractor_phone"`
+	Floors            *int              `json:"floors"`
+	Kind              string            `json:"kind"` // loại công trình (Kinds), '' = chưa rõ
+	Ward              string            `json:"ward"` // phường / xã mới (tên trong wards.json), '' = chưa tra / không rõ
+	Stage             string            `json:"stage"`
+	Note              string            `json:"note"`
+	Dup               string            `json:"dup"`
+	Amount            int64             `json:"amount"`
+	AIState           string            `json:"ai_state"`
+	AIJSON            []byte            `json:"-"`
+	AIDiff            map[string]string `json:"ai_diff,omitempty"` // ô đang lưu khác giá trị AI đọc trên ảnh: khoá → giá trị AI
+	BatchID           *int64            `json:"batch_id"`
+	Drive             string            `json:"-"`
+	CreatedAt         time.Time         `json:"created_at"`
+	Source            string            `json:"source"` // app | inbox (Messenger)
+	DupOf             *int64            `json:"dup_of"` // hồ sơ trùng công trình (đã chụp trước)
+	SubmittedAt       *time.Time        `json:"submitted_at"`
+	SentAt            *time.Time        `json:"-"`        // lúc gửi duyệt gần nhất từ app (cửa sổ sửa ảnh, xem MediaEditUntil)
+	LastSentAt        *time.Time        `json:"-"`        // lần CTV gửi duyệt gần nhất, không bị xoá khi admin xử lý (migration 047)
+	Province          string            `json:"province"` // mã tỉnh mới (34 tỉnh, từ 1/7/2025), vd VN79
+	Scope             string            `json:"scope"`    // loại chụp admin chọn: ngoai | trong_ngoai ('' = theo AI / hồ sơ cũ)
+	ScopeAI           string            `json:"scope_ai"` // AI gợi ý từ ảnh: ngoai | trong_ngoai ('' = chưa có)
+	ProvinceName      string            `json:"province_name"`
+	CoverID           *int64            `json:"cover_id"`
+	Thumbs            []int64           `json:"thumbs,omitempty"`     // hàng chờ duyệt: tối đa 3 ảnh, ảnh biển báo trước (slide 26)
+	ThumbSign         bool              `json:"thumb_sign,omitempty"` // ảnh đầu của Thumbs là ảnh biển báo
+	PhotosTotal       int               `json:"photos_total"`
+	PhotosValid       int               `json:"photos_valid"`
+	VIP               bool              `json:"vip"` // chụp công trình này đầu tiên (không có hồ sơ nào gần đó gửi sớm hơn)
 }
 
 // Loại chụp: chỉ bên ngoài công trình / cả bên trong lẫn bên ngoài (tính tiền khác nhau).

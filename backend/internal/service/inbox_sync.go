@@ -488,7 +488,7 @@ func (s *houseService) submitInbox(ctx context.Context, hid int64, lat, lng *flo
 		}
 		warn += hit.Warn
 	}
-	warn = truncate(warn, MaxReasonLen)
+	warn = clip(warn, MaxDupLen)
 	amount, err := s.priceOf(ctx, st, hid, valid, model.ScopeOut)
 	if err != nil {
 		return false, err

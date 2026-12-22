@@ -38,3 +38,18 @@ type Appraisal struct {
 	Note      string         `json:"note"`
 	UpdatedAt *time.Time     `json:"updated_at"` // nil: chưa lưu lần nào
 }
+
+// AppraisalNA: tiêu chí không áp dụng theo loại chụp (slide 23, 22/12/2026): hồ sơ chỉ chụp ngoài không thấy bê tông,
+// MEP, sàn, trần nên không chấm, không tính vào điểm.
+func AppraisalNA(scope string) []string {
+	if scope == ScopeOut {
+		return []string{"be_tong", "mep", "ht_san", "ht_tran"}
+	}
+	return []string{}
+}
+
+// AppraisalTips: câu mẫu bấm để thêm vào ghi chú thẩm định (slide 31), admin sửa ở Cấu hình.
+type AppraisalTips struct {
+	Good []string `json:"good"` // điểm tốt
+	Care []string `json:"care"` // cần lưu ý
+}

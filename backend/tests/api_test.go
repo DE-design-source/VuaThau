@@ -162,6 +162,8 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		ContractorAliases: ntSvc.Aliases})
 	paySvc := service.NewPaymentService(payRepo, houseRepo, photoRepo, userRepo, logRepo, settingsRepo, files)
 	ntApp.WithSites(houseSvc)
+	chiTraSvc := service.NewChiTraService(repository.NewChiTraRepository(db), userRepo, houseRepo, logRepo, settings.notifier)
+	houseSvc.SetBankReminder(chiTraSvc.AutoRemindBank)
 
 	deps := router.Deps{
 		Config:         cfg,
@@ -179,7 +181,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		AppUsage: handler.NewAppUsageHandler(service.NewAppUsageService(repository.NewAppUsageRepository(db), repository.NewSyncRepository(db),
 			nil, nil, service.AppUsageOptions{}), cfg.JWTSecret, userRepo.GetByID),
 		Contractors: handler.NewContractorHandler(ntSvc, "https://form.test").WithLogin(authSvc.PhoneLogin),
-		ChiTra:      handler.NewChiTraHandler(service.NewChiTraService(repository.NewChiTraRepository(db), userRepo, houseRepo, logRepo, settings.notifier), houseSvc),
+		ChiTra:      handler.NewChiTraHandler(chiTraSvc, houseSvc),
 	}
 
 	srv := httptest.NewServer(router.New(deps))

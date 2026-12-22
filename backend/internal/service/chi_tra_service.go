@@ -37,6 +37,9 @@ type ChiTraService interface {
 	State(ctx context.Context, ctvID int64) (*CTVPayState, error)
 	SetTest(ctx context.Context, by *model.User, ctvID int64, on bool) (string, error)
 	RemindBank(ctx context.Context, by *model.User, ctvID int64) (string, error)
+	// AutoRemindBank: duyệt hồ sơ của CTV chưa có tài khoản nhận tiền thì tự nhắc (slide 22, 22/12/2026), mỗi CTV tối đa
+	// 1 lần / ngày; lỗi chỉ ghi log.
+	AutoRemindBank(ctx context.Context, by *model.User, ctvID int64)
 	AddComplaint(ctx context.Context, by *model.User, ctvID int64, houseID *int64, note string) (string, error)
 	ResolveComplaint(ctx context.Context, by *model.User, id int64) (string, error)
 	// HouseComplaints: thắc mắc chưa xử lý của 1 hồ sơ.
@@ -130,6 +133,22 @@ func (s *chiTraService) RemindBank(ctx context.Context, by *model.User, ctvID in
 	}
 	_ = s.logs.Add(ctx, by.ID, ActRemindBank, nil, nil, fmt.Sprintf("%s (%s)", u.Name, u.Username))
 	return fmt.Sprintf("Đã gửi thông báo app nhắc %s bổ sung tài khoản nhận tiền.", u.Name), nil
+}
+
+// autoRemindGap: khoảng cách tối thiểu giữa 2 lần tự nhắc cùng 1 CTV.
+const autoRemindGap = 24 * time.Hour
+
+func (s *chiTraService) AutoRemindBank(ctx context.Context, by *model.User, ctvID int64) {
+	u, err := s.ctv(ctx, ctvID)
+	if err != nil || strings.TrimSpace(u.Bank) != "" || s.push == nil {
+		return
+	}
+	if _, at, err := s.repo.Flags(ctx, ctvID); err != nil || (at != nil && s.now().Sub(*at) < autoRemindGap) {
+		return
+	}
+	if _, err := s.RemindBank(ctx, by, ctvID); err != nil {
+		log.Printf("tự nhắc tài khoản CTV #%d khi duyệt: %v", ctvID, err)
+	}
 }
 
 func (s *chiTraService) AddComplaint(ctx context.Context, by *model.User, ctvID int64, houseID *int64, note string) (string, error) {

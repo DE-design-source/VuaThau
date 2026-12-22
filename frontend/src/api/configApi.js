@@ -27,6 +27,8 @@ const configApi = {
 
   /** Admin: danh sách chức năng CTV -> { message, kinds } */
   saveKinds: (kinds) => axiosClient.put('/ctv-kinds', { kinds }),
+  /** Câu mẫu ghi chú thẩm định { good: [], care: [] } (slide 31, admin) */
+  saveTips: (tips) => axiosClient.put('/appraisal-tips', tips),
 }
 
 export default configApi

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
+import useCfg from '@/hooks/useCfg'
 import houseApi from '@/api/houseApi'
 import { Button, Icon, PageState } from '@/components/ui'
 import VoiceNote from './VoiceNote'
@@ -23,11 +24,15 @@ export default function AppraisalBox({ id, onSaved }) {
 
 function Form({ id, d, reload }) {
   const [act, busy] = useAct(reload)
-  const [scores, setScores] = useState(d.scores || {})
+  const tips = useCfg()?.appraisal_tips
+  const na = d.na || [] // slide 23: tiêu chí không áp dụng theo loại chụp (chỉ chụp ngoài: bê tông, MEP, sàn, trần)
+  const [scores, setScores] = useState(() => Object.fromEntries(Object.entries(d.scores || {}).filter(([k]) => !na.includes(k))))
   const [note, setNote] = useState(d.note || '')
   const max = d.max_stars || 4
-  const criteria = d.criteria || []
+  const criteria = (d.criteria || []).filter((c) => !na.includes(c.key))
   const done = criteria.filter((c) => scores[c.key] > 0).length
+  // slide 31: bấm câu mẫu thêm vào cuối ghi chú, nối bằng " · "
+  const addTip = (t) => setNote((n) => (n.trim() ? `${n.trimEnd()} · ${t}` : t).slice(0, 2000))
   // slide (Mai) 18/12: điểm theo thang trung bình 4 (vd 3,2/4) = trung bình sao các tiêu chí đã chấm
   const mean = done ? criteria.reduce((s, c) => s + (scores[c.key] || 0), 0) / done : 0
   // bấm lại đúng số sao đang chọn: bỏ chấm tiêu chí đó
@@ -48,7 +53,13 @@ function Form({ id, d, reload }) {
         </span>
       </div>
       <ul className="td-list">
-        {criteria.map((c) => (
+        {(d.criteria || []).map((c) =>
+          na.includes(c.key) ? (
+            <li key={c.key} className="td-na">
+              <span>{c.label}</span>
+              <span className="td-na-tag">Không áp dụng</span>
+            </li>
+          ) : (
           <li key={c.key}>
             <span>{c.label}</span>
             <span className="td-stars" role="group" aria-label={c.label}>
@@ -61,7 +72,8 @@ function Form({ id, d, reload }) {
               ))}
             </span>
           </li>
-        ))}
+          ),
+        )}
       </ul>
       <div className="td-foot">
         <div className="td-note-head">
@@ -69,6 +81,24 @@ function Form({ id, d, reload }) {
           {/* chữ chép từ ghi âm nối vào cuối ghi chú đang có */}
           <VoiceNote onOk={(t) => setNote((n) => (n.trim() ? `${n.trimEnd()}\n${t}` : t).slice(0, 2000))} />
         </div>
+        {[
+          ['tot', 'Điểm tốt', tips?.good],
+          ['luu-y', 'Cần lưu ý', tips?.care],
+        ].map(
+          ([k, label, list]) =>
+            list?.length > 0 && (
+              <div key={k} className={`td-tips td-tips-${k}`}>
+                <span>{label}</span>
+                <div className="chips">
+                  {list.map((t) => (
+                    <button key={t} type="button" className="chip" onClick={() => addTip(t)}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ),
+        )}
         <textarea
           id="td-note"
           rows={4}
@@ -83,6 +113,7 @@ function Form({ id, d, reload }) {
             <strong>
               {(Math.round(mean * 10) / 10).toString().replace('.', ',')}/{max}
             </strong>
+            {na.length > 0 && <small className="muted"> ({criteria.length} tiêu chí áp dụng)</small>}
           </span>
           <Button
             variant={isSaved ? 'secondary' : 'primary'}
