@@ -139,7 +139,7 @@ export default function AccountingPage() {
           {waiting.length ? (
             <>
               {sorter}
-              <p className="muted">Cần thanh toán sớm: bấm Thanh toán sớm.</p>
+              <p className="muted">Cần thanh toán ngoại lệ: bấm Thanh toán ngoại lệ.</p>
               <Table rows={waiting} min={min} waiting remind={remind} busy={busy} />
             </>
           ) : (
@@ -285,7 +285,7 @@ function Table({ rows, selectable, sel, toggle, all, setAll, waiting, min, lack,
                 <td className="num">
                   {/* chưa có STK vẫn trả được (22/12/2026: kế toán có STK ở danh sách riêng); nút nhắc nằm dưới */}
                   <Link className="btn btn-secondary" to={`/payouts/${r.ctv_id}`}>
-                    {!waiting ? 'Thanh toán' : r.total > 0 ? 'Thanh toán sớm' : 'Xem'}
+                    {!waiting ? 'Thanh toán' : r.total > 0 ? 'Thanh toán ngoại lệ' : 'Xem'}
                   </Link>
                   {(lack || waiting) && noBank(r) && (
                     <>

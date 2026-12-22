@@ -820,7 +820,7 @@ func TestNghiemThuFlow(t *testing.T) {
 	if len(acc.Ready) != 0 || len(acc.Waiting) != 1 {
 		t.Fatalf("accounting before: %s", r.Raw)
 	}
-	// Thanh toán sớm khi chưa đủ hồ sơ: người lập phiếu (kế toán, kiểm duyệt, admin từ 18/12); lý do không bắt buộc (22/12/2026),
+	// Thanh toán ngoại lệ khi chưa đủ hồ sơ: người lập phiếu (kế toán, kiểm duyệt, admin từ 18/12); lý do không bắt buộc (22/12/2026),
 	// có lý do thì vào lịch sử phiếu chi; huỷ thì về chờ thanh toán
 	payURL := fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID)
 	early := func(ex bool, reason string) map[string]any {

@@ -44,7 +44,7 @@ export default function PayPage() {
   const copy = (t) => copyText(t, `Đã chép: ${t}`)
 
   const pay = () => {
-    if (!window.confirm(`Xác nhận đã thanh toán ${money(total)} cho ${ctv.name}?${early ? `\nThanh toán sớm: ${picked.length}/${min} hồ sơ.` : ''}`)) return
+    if (!window.confirm(`Xác nhận đã thanh toán ${money(total)} cho ${ctv.name}?${early ? `\nThanh toán ngoại lệ: ${picked.length}/${min} hồ sơ.` : ''}`)) return
     // gửi kèm đúng danh sách + tổng tiền đang thấy (số vừa chuyển khoản): máy chủ từ chối nếu dữ liệu vừa đổi, tránh ghi phiếu lệch
     act('pay', async () => {
       const res = await accountingApi.pay(id, { house_ids: picked.map((r) => r.id), pick: true, adjustment_ids: adjs.map((a) => a.id), total, ref, exception: early, reason: reason.trim() })
@@ -128,12 +128,12 @@ export default function PayPage() {
           {payable && early && (
             <>
               <p className="text-warn">
-                {partial ? `Lần này thanh toán ${picked.length}/${min} hồ sơ.` : `CTV mới có ${rows.length}/${min} hồ sơ đã duyệt.`} Vẫn thanh toán sớm được. Lý do (nếu có) lưu vào lịch sử phiếu chi.
+                {partial ? `Lần này thanh toán ${picked.length}/${min} hồ sơ.` : `CTV mới có ${rows.length}/${min} hồ sơ đã duyệt.`} Vẫn thanh toán ngoại lệ được. Lý do (nếu có) lưu vào lịch sử phiếu chi.
               </p>
               <input
                 className="input"
-                placeholder="Lý do thanh toán sớm (không bắt buộc)"
-                aria-label="Lý do thanh toán sớm"
+                placeholder="Lý do thanh toán ngoại lệ (không bắt buộc)"
+                aria-label="Lý do thanh toán ngoại lệ"
                 maxLength={300}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -142,7 +142,7 @@ export default function PayPage() {
           )}
           <Button onClick={pay} disabled={!payable} loading={busy === 'pay'}>
             Xác nhận đã thanh toán {money(total)}
-            {payable && early ? ' (thanh toán sớm)' : ''}
+            {payable && early ? ' (thanh toán ngoại lệ)' : ''}
           </Button>
           {!payable && <p className="muted">Chưa thanh toán được: cần có hồ sơ hoặc khoản cộng / khấu trừ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
         </div>

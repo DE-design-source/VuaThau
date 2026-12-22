@@ -12,7 +12,7 @@ import (
 )
 
 // Góp ý 19/12/2026: kế toán trả lẻ, chọn hồ sơ (vd chỉ hồ sơ hôm nay, chưa trả hồ sơ tháng trước). Hồ sơ không chọn
-// vẫn chờ thanh toán; dưới số hồ sơ tối thiểu là thanh toán sớm (từ 22/12/2026 không bắt buộc lý do).
+// vẫn chờ thanh toán; dưới số hồ sơ tối thiểu là thanh toán ngoại lệ (từ 22/12/2026 không bắt buộc lý do).
 func TestPayPickedHouses(t *testing.T) {
 	t.Parallel()
 	e := newTestEnv(t)
@@ -45,7 +45,7 @@ func TestPayPickedHouses(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodPost, path, kt.AccessToken, body([]int64{ids[0]}, p.Total, "x")), http.StatusConflict)
 	// trả lẻ 1 hồ sơ, dưới tối thiểu, không ghi lý do (22/12/2026: không bắt buộc)
 	expectStatus(t, e.do(t, http.MethodPost, path, kt.AccessToken, body([]int64{ids[0]}, one, "")), http.StatusCreated)
-	if n := roOne[string](t, e, `SELECT note FROM house_logs WHERE batch_id IS NOT NULL ORDER BY id DESC LIMIT 1`); !strings.Contains(n, "thanh toán sớm") {
+	if n := roOne[string](t, e, `SELECT note FROM house_logs WHERE batch_id IS NOT NULL ORDER BY id DESC LIMIT 1`); !strings.Contains(n, "thanh toán ngoại lệ") {
 		t.Fatalf("lịch sử phiếu chi: %q", n)
 	}
 	if s := roOne[string](t, e, `SELECT status FROM houses WHERE id = $1`, ids[0]); s != model.StatusPaid {

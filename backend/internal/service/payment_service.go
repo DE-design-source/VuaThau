@@ -457,7 +457,7 @@ func (s *paymentService) Pay(ctx context.Context, by *model.User, ctvID int64, i
 	if _, err := s.ctv(ctx, ctvID); err != nil {
 		return "", 0, err
 	}
-	reason := truncate(strings.TrimSpace(in.Reason), 300) // thanh toán sớm: lý do không bắt buộc (22/12/2026)
+	reason := truncate(strings.TrimSpace(in.Reason), 300) // thanh toán ngoại lệ: lý do không bắt buộc (22/12/2026)
 	st, err := s.settings.Get(ctx)
 	if err != nil {
 		return "", 0, err

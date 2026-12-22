@@ -237,7 +237,7 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 		(in.SeenTotal != nil && *in.SeenTotal != total) {
 		return 0, 0, ErrStale
 	}
-	// phiếu chỉ gồm khoản cộng / khấu trừ (CTV đã được trả hết hồ sơ) cũng lập được. Chưa đủ PayMin hồ sơ: thanh toán sớm,
+	// phiếu chỉ gồm khoản cộng / khấu trừ (CTV đã được trả hết hồ sơ) cũng lập được. Chưa đủ PayMin hồ sơ: thanh toán ngoại lệ,
 	// lý do không bắt buộc (22/12/2026; trước đây bắt buộc)
 	early := len(houses) < in.PayMin
 	if len(houses)+len(adjs) == 0 {
@@ -266,7 +266,7 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 	}
 	note := pluralNote(len(hids), len(aids), total, in.Ref)
 	if early {
-		note += ", thanh toán sớm (chưa đủ " + itoa64(int64(in.PayMin)) + " hồ sơ)"
+		note += ", thanh toán ngoại lệ (chưa đủ " + itoa64(int64(in.PayMin)) + " hồ sơ)"
 		if in.Reason != "" {
 			note += ": " + in.Reason
 		}
