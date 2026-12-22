@@ -1,7 +1,8 @@
 ﻿# Triển khai backend Go + web quản lý lên máy chủ (chạy trên Windows, từ thư mục gốc repo VuaThau):
 #   powershell -ExecutionPolicy Bypass -File deploy\server\deploy.ps1
 # Cần: Go, Node/npm, ssh/scp với host "vps" trong ~/.ssh/config. Máy chủ không phải biên dịch gì.
-# App bản web cho iPhone (/app/): build từ app Flutter BuildMap (buildmap/fe, cây thư mục buildmap/webVuathau/VuaThau);
+# App bản web cho iPhone (/app/): build từ app Flutter BuildMap: buildmap/fe (cây thư mục buildmap/webVuathau/VuaThau)
+# hoặc Web-app-Vua-th-u/fe nằm cạnh VuaThau (E:\app-vuathau, từ 22/12/2026);
 # từ 05/12/2026 thay app cũ app-Vua-Thau-. -App <đường dẫn>: chỉ định thư mục app khác.
 # Không thấy app (hoặc -SkipApp): không build lại, GIỮ bản /app/ đang chạy trên máy chủ (chép từ bản trước sang).
 param([string]$HostName = "vps", [string]$Dir = "/opt/vuathau-nt", [switch]$SkipApp, [string]$App = "")
@@ -14,13 +15,17 @@ New-Item -ItemType Directory -Force "$stage\bin", "$stage\migrations" | Out-Null
 Write-Host "== web"
 Push-Location "$root\frontend"; npm run build; if ($LASTEXITCODE) { throw "npm build lỗi" }; Pop-Location
 
-$app = if ($App) { $App } else { Join-Path (Split-Path -Parent (Split-Path -Parent $root)) "fe" }
-$withApp = (-not $SkipApp) -and (Test-Path "$app\pubspec.yaml")
+$app = if ($App) { $App } else {
+  @((Join-Path (Split-Path -Parent (Split-Path -Parent $root)) "fe"), (Join-Path (Split-Path -Parent $root) "Web-app-Vua-th-u\fe")) |
+    Where-Object { Test-Path "$_\pubspec.yaml" } | Select-Object -First 1
+}
+$withApp = (-not $SkipApp) -and $app -and (Test-Path "$app\pubspec.yaml")
 if ($withApp) {
   Write-Host "== app bản web (/app/) từ $app"
   # Máy chủ thật; không có dòng này app gọi localhost:8080.
   Push-Location $app; flutter build web --release --base-href /app/ --dart-define=API_BASE_URL=https://map.vuathau.com.vn; if ($LASTEXITCODE) { throw "flutter build web lỗi" }; Pop-Location
-} else { Write-Host "== không build app (/app/ giữ bản đang chạy)" }
+} elseif ($SkipApp) { Write-Host "== không build app (/app/ giữ bản đang chạy)" }
+else { Write-Warning "KHÔNG THẤY APP BuildMap (thêm -App <thư mục fe>): /app/ giữ bản đang chạy, KHÔNG cập nhật" }
 
 Write-Host "== api (linux/amd64)"
 Push-Location "$root\backend"
