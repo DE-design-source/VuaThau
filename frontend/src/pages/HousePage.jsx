@@ -342,6 +342,24 @@ function House({ id, d, reload, order, fromQueue }) {
         {/* ---------------- cột phải ---------------- */}
         <div className="hp-right">
           <div className="hp-actions">
+            {/* thanh duyệt kèm tóm tắt ở đầu cột phải (góp ý 22/12/2026: đưa lên trên lại, thay slide 21 dính đáy) */}
+            {admin && h.status === 'cho_duyet' && (
+              <Review
+                id={id}
+                h={h}
+                d={d}
+                act={act}
+                busy={busy}
+                left={d.queue_left}
+                next={d.queue_next}
+                order={order}
+                fromQueue={fromQueue}
+                reasons={cfg?.reasons || REASONS}
+                mediaSig={d.media_sig}
+                unsaved={infoDirty}
+                loose={isLoose(h)}
+              />
+            )}
             {admin && ['da_duyet', 'tra_lai', 'tu_choi'].includes(h.status) && (
               <div className="hp-done">
                 <div>
@@ -383,24 +401,6 @@ function House({ id, d, reload, order, fromQueue }) {
           {role === 'admin' && <AppraisalsView key={sheets} id={id} title="Phiếu đã chấm" />}
         </div>
       </div>
-      {/* slide 21: thanh hành động dính đáy màn hình kèm tóm tắt */}
-      {admin && h.status === 'cho_duyet' && (
-        <Review
-          id={id}
-          h={h}
-          d={d}
-          act={act}
-          busy={busy}
-          left={d.queue_left}
-          next={d.queue_next}
-          order={order}
-          fromQueue={fromQueue}
-          reasons={cfg?.reasons || REASONS}
-          mediaSig={d.media_sig}
-          unsaved={infoDirty}
-          loose={isLoose(h)}
-        />
-      )}
     </section>
   )
 }

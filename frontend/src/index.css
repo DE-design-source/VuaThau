@@ -6953,18 +6953,14 @@ html.no-scroll body {
   display: flex;
   margin: 6px 0 0 auto;
 }
-/* slide 21: thanh duyệt dính đáy màn hình */
+/* thanh duyệt kèm tóm tắt, đầu cột phải (22/12/2026: bỏ dính đáy của slide 21) */
 .hp-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 20;
   gap: 10px;
   padding: 12px 16px;
-  margin: 0 -8px;
+  border: 1px solid var(--color-border);
   border-top: 2px solid var(--color-primary);
-  border-radius: var(--radius) var(--radius) 0 0;
+  border-radius: var(--radius);
   background: var(--color-surface);
-  box-shadow: 0 -6px 16px rgb(0 0 0 / 0.08);
 }
 .hp-bar-sum {
   display: flex;
