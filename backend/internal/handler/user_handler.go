@@ -312,5 +312,6 @@ func (h *UserHandler) CTV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	service.SaleCTVDetail(middleware.UserFromContext(r.Context()), d)
+	service.AccountantRows(middleware.UserFromContext(r.Context()), d.Rows)
 	ok(w, d)
 }

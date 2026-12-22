@@ -34,8 +34,14 @@ function Batch({ id, d, reload }) {
     act('proof', async () => {
       let res
       if (ref !== (b.ref || '')) res = await accountingApi.updateRef(id, ref)
-      if (file) res = await accountingApi.uploadReceipt(id, file)
-      return res
+      if (!file) return res
+      try {
+        return await accountingApi.uploadReceipt(id, file)
+      } catch (e) {
+        if (!res) throw e
+        // mã giao dịch đã lưu, chỉ ảnh lỗi: vẫn tải lại để thấy mã vừa lưu (không thì bấm lại sẽ ghi trùng)
+        return { data: { message: [res.data?.message, e.message].filter(Boolean) } }
+      }
     })
   // in / lưu PDF: luôn nền sáng
   const print = () => {

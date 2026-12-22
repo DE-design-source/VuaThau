@@ -33,6 +33,16 @@ func accountantDetail(d *HouseDetail) {
 	}
 }
 
+// AccountantRows: danh sách hồ sơ (trang chi trả, trang CTV, phiếu chi) gửi cho kế toán: bỏ nhà thầu, giá trị AI đọc khác.
+func AccountantRows(u *model.User, rows []model.House) {
+	if !isAccountant(u) {
+		return
+	}
+	for i := range rows {
+		accountantHouse(&rows[i])
+	}
+}
+
 func accountantOverview(o *Overview) {
 	for i := range o.Rows {
 		accountantHouse(&o.Rows[i])

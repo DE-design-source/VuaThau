@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"vuathau/backend/internal/model"
@@ -96,15 +95,9 @@ func inboxTel(info []byte) string {
 	return v.Phone
 }
 
-// transferNote: nội dung chuyển khoản. Dùng SĐT thật của CTV; chưa có SĐT thì mã số CTV ("CTV123"),
-// không bao giờ in mã đăng nhập "mess_..." của CTV Messenger.
-func transferNote(phone string, ctvID int64, n int) string {
-	who := phone
-	if who == "" {
-		who = fmt.Sprintf("CTV%d", ctvID)
-	}
-	return fmt.Sprintf("VUATHAU NGHIEM THU %s %d HS", who, n)
-}
+// TransferNote: nội dung chuyển khoản, như nhau ở file Excel / CSV, trang chi trả và mã VietQR
+// (người dùng chốt 22/12/2026). Không dấu, 43 ký tự: vừa giới hạn nội dung của ngân hàng.
+const TransferNote = "Vua Thau chuyen khoan nghiem thu cong trinh"
 
 // errReceiptCanceled: phiếu chi đã huỷ thì không nhận ảnh biên lai (audit 14e).
 var errReceiptCanceled = fail(ErrForbidden, "Phiếu chi đã huỷ, không tải hoặc thay ảnh biên lai được.")

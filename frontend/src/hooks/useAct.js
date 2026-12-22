@@ -8,6 +8,8 @@ import { toast } from '@/services/toast'
  * Gửi thao tác ghi lên API: báo data.message (1 câu hoặc mảng câu), rồi đi tới trang `go` (nếu có) hoặc tải lại trang đang xem.
  *   act(what, () => api.call(...), { go: (data) => '/batches/' + data.batch_id })
  * what: tên nút đang bận (busy). go: chuỗi hoặc hàm (data) => chuỗi | falsy. Trả data, lỗi trả null.
+ * fresh: máy chủ báo số liệu vừa đổi (409) thì tải lại trang ngay để lần bấm sau dùng số mới
+ * (không tải lại thì trang giữ số cũ, bấm mấy lần cũng bị từ chối).
  */
 export default function useAct(reload) {
   const [busy, setBusy] = useState('')
@@ -16,7 +18,7 @@ export default function useAct(reload) {
   const { pathname } = useLocation()
 
   const act = useCallback(
-    async (what, call, { go } = {}) => {
+    async (what, call, { go, fresh } = {}) => {
       setBusy(what)
       try {
         const res = await call()
@@ -29,6 +31,7 @@ export default function useAct(reload) {
         return data
       } catch (e) {
         toast(e.message)
+        if (fresh && e.status === 409) reload?.()
         return null
       } finally {
         setBusy('')

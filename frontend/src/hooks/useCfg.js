@@ -25,14 +25,16 @@ export function reloadCfg() {
   return loadCfg().catch(() => {})
 }
 
-export default function useCfg() {
+/** fresh: đọc lại cấu hình khi mở trang (trang tiền dùng số hồ sơ tối thiểu: admin vừa đổi thì không dùng số cũ). */
+export default function useCfg(fresh = false) {
   const [cfg, setCfg] = useState(cache)
   useEffect(() => {
     subs.add(setCfg)
-    if (!cache) loadCfg().catch(() => {})
+    if (fresh) reloadCfg()
+    else if (!cache) loadCfg().catch(() => {})
     return () => {
       subs.delete(setCfg)
     }
-  }, [])
+  }, [fresh])
   return cfg
 }

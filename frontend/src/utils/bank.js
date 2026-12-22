@@ -36,9 +36,3 @@ export function vietQrUrl(bank, amount, memo) {
   return qrImage(vietQrText({ bin: BIN[key(b.name)], no: b.no, amount, memo }))
 }
 
-/** Tên viết liền không dấu cho nội dung chuyển khoản: "Hùng Hữu" -> "HungHuu"; cả nội dung tối đa 40 ký tự */
-export const memoName = (s) =>
-  words(s)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
-    .join('')
-    .slice(0, 29)

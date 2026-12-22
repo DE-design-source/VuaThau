@@ -1143,6 +1143,8 @@ input[type='checkbox'] {
 
 .facts dd {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere; /* nội dung chuyển khoản, STK dài: xuống dòng, không tràn ngang trên điện thoại */
 }
 
 /* Giá trị AI đọc trên ảnh khác giá trị đang lưu */

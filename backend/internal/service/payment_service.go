@@ -346,7 +346,7 @@ func (s *paymentService) Export(ctx context.Context, format string, ids []int64)
 		for _, r := range rows {
 			b := BankParts(r.Bank)
 			_ = w.Write([]string{r.Name, r.Phone, b.Name, b.No, b.Owner, fmt.Sprint(r.HouseCount), fmt.Sprint(r.Total),
-				transferNote(r.Phone, r.CTVID, r.HouseCount)})
+				TransferNote})
 		}
 		w.Flush()
 		return buf.Bytes(), "text/csv; charset=utf-8", "can-thanh-toan.csv", w.Error()
@@ -358,7 +358,7 @@ func (s *paymentService) Export(ctx context.Context, format string, ids []int64)
 		if owner == "" {
 			owner = r.Name
 		}
-		table = append(table, []any{k + 1, b.No, owner, b.Name, r.Total, transferNote(r.Phone, r.CTVID, r.HouseCount), r.Name, r.Phone})
+		table = append(table, []any{k + 1, b.No, owner, b.Name, r.Total, TransferNote, r.Name, r.Phone})
 	}
 	data, err := xlsx.Build(table)
 	return data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -451,7 +451,7 @@ func (s *paymentService) Payout(ctx context.Context, ctvID int64) (*PayoutPage, 
 	if len(info) > 0 && json.Unmarshal(info, &who) == nil {
 		p.MessengerName = who.Name
 	}
-	p.Memo = transferNote(p.Phone, u.ID, len(p.Rows))
+	p.Memo = TransferNote
 	return p, nil
 }
 
@@ -479,7 +479,7 @@ func (s *paymentService) Pay(ctx context.Context, by *model.User, ctvID int64, i
 		PayMin: st.PayMin, HouseIDs: in.HouseIDs, Pick: in.Pick, AdjIDs: in.AdjustmentIDs, Reason: reason, SeenTotal: in.Total})
 	if err != nil {
 		if errors.Is(err, repository.ErrStale) && in.Total != nil {
-			return "", 0, fail(ErrConflict, "Số liệu vừa đổi, tải lại trang rồi kiểm lại.")
+			return "", 0, fail(ErrConflict, "Chưa ghi nhận: số liệu vừa đổi, trang đã tải lại số mới. Kiểm lại rồi bấm lần nữa.")
 		}
 		return "", 0, payError(err)
 	}
@@ -595,6 +595,7 @@ func (s *paymentService) Batch(ctx context.Context, u *model.User, id int64) (*B
 			d.Rows[i].Amount = a
 		}
 	}
+	AccountantRows(u, d.Rows)
 	if d.Adjustments, err = s.payments.BatchAdjustments(ctx, id, onlyCTV); err != nil {
 		return nil, err
 	}

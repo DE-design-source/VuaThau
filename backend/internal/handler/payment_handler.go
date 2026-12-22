@@ -136,6 +136,7 @@ func (h *PaymentHandler) Payout(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
+	service.AccountantRows(me(r), res.Rows)
 	ok(w, res)
 }
 

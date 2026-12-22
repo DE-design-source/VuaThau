@@ -9,7 +9,7 @@ import useAuth from '@/hooks/useAuth'
 import accountingApi from '@/api/accountingApi'
 import ctvApi from '@/api/ctvApi'
 import { toast } from '@/services/toast'
-import { BankTags, Button, Empty, Kpi, PageHead, PageState, PayTabs, Pill, ProofForm, TestToggle } from '@/components/ui'
+import { BankTags, Button, Empty, Filters, Kpi, PageHead, PageState, PayTabs, Pill, ProofForm, TestToggle } from '@/components/ui'
 import { bankParts, daysAgo, money, today, vnDate } from '@/utils/format'
 import { saveBlob } from '@/utils/download'
 import { withReceipt } from '@/utils/proof'
@@ -19,6 +19,8 @@ const SORTS = [
   ['tien', 'Số tiền', (a, b) => b.total - a.total],
   ['hs', 'Số hồ sơ', (a, b) => b.house_count - a.house_count],
 ]
+// bỏ dấu để tìm (không import từ utils/mapLayers: kéo chunk bản đồ vào trang chính, React chưa sẵn lúc chạy)
+const fold = (s) => (s || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
 const noBank = (r) => !String(r.bank || '').trim()
 const sumOf = (rows) => rows.reduce((s, r) => s + r.total, 0)
 
@@ -29,20 +31,28 @@ export default function AccountingPage() {
   const { data: d, err, reload } = usePage(() => accountingApi.overview(test), [test])
   const paid = usePage(() => accountingApi.batchSummary({ test }), [test])
   const [act, busy] = useAct(reload)
-  const cfg = useCfg()
+  const cfg = useCfg(true)
   const { role } = useAuth()
   // tải file chuyển khoản (Excel / CSV): chỉ kế toán (máy chủ chặn người kiểm duyệt)
   const canExport = role === 'ketoan'
   const [sel, setSel] = useState(() => new Set())
   const [sort, setSort] = useState('cho')
   const [confirming, setConfirming] = useState(false)
+  const [q, setQ] = useState('') // tìm CTV: tên, SĐT, tên Messenger, ngân hàng / số tài khoản / chủ tài khoản
   if (!d) return <PageState err={err} retry={reload} />
   const min = cfg?.pay_min ?? 5
   const by = SORTS.find(([k]) => k === sort)[2]
+  const k = fold(q.trim())
+  const digits = q.replace(/\D/g, '')
+  // SĐT, STK: so cả khi gõ có dấu cách / dấu chấm
+  const hit = (r) =>
+    !k ||
+    fold([r.name, r.messenger_name, r.phone, r.username, r.bank].join(' ')).includes(k) ||
+    (digits.length >= 3 && [r.phone, r.username, r.bank].some((s) => String(s || '').replace(/\D/g, '').includes(digits)))
   const ready = d.ready || []
-  const waiting = [...(d.waiting || [])].sort(by)
-  const payable = ready.filter((r) => !noBank(r)).sort(by)
-  const lack = ready.filter(noBank).sort(by)
+  const waiting = (d.waiting || []).filter(hit).sort(by)
+  const payable = ready.filter((r) => !noBank(r) && hit(r)).sort(by)
+  const lack = ready.filter((r) => noBank(r) && hit(r)).sort(by)
   const picked = payable.filter((r) => sel.has(r.ctv_id))
   const sum = sumOf(picked)
   const setPicked = (s) => {
@@ -61,7 +71,8 @@ export default function AccountingPage() {
       .exportFile({ format, ids: picked.map((r) => r.ctv_id) })
       .then((b) => saveBlob(b, format === 'xlsx' ? `chuyen-khoan-${today()}.xlsx` : `can-thanh-toan-${today()}.csv`))
       .catch((e) => toast(e.message))
-  const remind = (r) => act(`remind${r.ctv_id}`, () => ctvApi.remindBank(r.ctv_id))
+  // CTV vừa tự bổ sung STK (máy chủ báo 409): tải lại để CTV chuyển sang danh sách trả được
+  const remind = (r) => act(`remind${r.ctv_id}`, () => ctvApi.remindBank(r.ctv_id), { fresh: true })
 
   const payMany = async ({ ref, file: img }) => {
     // gửi kèm đúng tổng tiền đang thấy: dữ liệu vừa đổi thì máy chủ từ chối (409), tránh trả nhầm
@@ -69,8 +80,9 @@ export default function AccountingPage() {
     const j = await act('many', async () => {
       const res = await accountingApi.payMany({ ref, items })
       return withReceipt(res, res.data.paid || [], img)
-    }, { go: '/batches' })
-    if (j) setPicked(new Set())
+      // có CTV bị bỏ qua (số liệu vừa đổi, chưa đủ điều kiện): ở lại, tải lại số mới để kiểm rồi xác nhận tiếp; trả hết mới sang Phiếu chi
+    }, { go: (data) => (data.paid?.length && !data.skipped ? '/batches' : null) })
+    if (j && !j.skipped) setPicked(new Set())
   }
   const sorter = (
     <div className="chips">
@@ -99,14 +111,16 @@ export default function AccountingPage() {
         <Kpi
           label="Chưa đủ điều kiện"
           value={money((d.owed?.amount || 0) - (d.total || 0))}
-          sub={`${waiting.length} CTV · bấm để xem`}
+          sub={`${d.waiting?.length || 0} CTV · bấm để xem`}
           tone="wait"
           to={`/accounting?tab=chua-du${test ? '&test=1' : ''}`}
           hint="Chưa đủ số hồ sơ, hoặc tổng tiền (sau thưởng/trừ) chưa lớn hơn 0đ."
         />
       </div>
 
-      <PayTabs on={waitTab ? 'chua' : 'cho'} counts={{ cho: ready.length, chua: waiting.length, da: paid.data?.paid }} />
+      <PayTabs on={waitTab ? 'chua' : 'cho'} counts={{ cho: ready.length, chua: d.waiting?.length || 0, da: paid.data?.paid }} />
+
+      <Filters q={q} onQ={setQ} placeholder="Tìm tên CTV, SĐT, số tài khoản" onSubmit={() => {}} active={q ? 1 : 0} onClear={() => setQ('')} />
 
       {waitTab ? (
         <div className="card stack">
@@ -117,7 +131,7 @@ export default function AccountingPage() {
               <Table rows={waiting} min={min} waiting remind={remind} busy={busy} />
             </>
           ) : (
-            <Empty title="Không có CTV nào chưa đủ điều kiện" />
+            <Empty title={q ? 'Không có CTV nào khớp' : 'Không có CTV nào chưa đủ điều kiện'} />
           )}
         </div>
       ) : (
@@ -141,7 +155,10 @@ export default function AccountingPage() {
             {payable.length ? (
               <Table rows={payable} selectable sel={sel} toggle={toggle} all={all} setAll={() => setPicked(all ? new Set() : new Set(payable.map((r) => r.ctv_id)))} />
             ) : (
-              <Empty title="Chưa có CTV nào đủ điều kiện" text={lack.length ? undefined : 'Khi admin duyệt đủ hồ sơ cho 1 CTV, người đó sẽ hiện ở đây.'} />
+              <Empty
+                title={q ? 'Không có CTV nào khớp' : 'Chưa có CTV nào đủ điều kiện'}
+                text={lack.length || q ? undefined : 'Khi admin duyệt đủ hồ sơ cho 1 CTV, người đó sẽ hiện ở đây.'}
+              />
             )}
           </div>
 

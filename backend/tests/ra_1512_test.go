@@ -183,7 +183,7 @@ func TestPayOneChecksSeenTotal(t *testing.T) {
 	path := fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID)
 	r := e.do(t, http.MethodPost, path, kt.AccessToken, raPayBody(seen, map[string]any{"total": seen.Total}))
 	expectStatus(t, r, http.StatusConflict)
-	if !strings.Contains(r.Body.Error, "Số liệu vừa đổi") {
+	if !strings.Contains(r.Body.Error, "số liệu vừa đổi") {
 		t.Fatalf("câu báo: %s", r.Raw)
 	}
 	var n int

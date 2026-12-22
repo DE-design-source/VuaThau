@@ -7,14 +7,10 @@ import (
 	"vuathau/backend/internal/model"
 )
 
-// Audit 13: nội dung chuyển khoản không in mã "mess_...": SĐT thật, không có thì mã số CTV.
-func TestTransferNoteNoMessCode(t *testing.T) {
-	if got := transferNote("0912345678", 7, 5); got != "VUATHAU NGHIEM THU 0912345678 5 HS" {
-		t.Errorf("có SĐT: %q", got)
-	}
-	got := transferNote("", 42, 3)
-	if got != "VUATHAU NGHIEM THU CTV42 3 HS" || strings.Contains(got, "mess_") {
-		t.Errorf("chưa có SĐT: %q", got)
+// Nội dung chuyển khoản (chốt 22/12/2026): cố định, không dấu, không in mã "mess_..." (audit 13), vừa 50 ký tự.
+func TestTransferNoteFixed(t *testing.T) {
+	if TransferNote != "Vua Thau chuyen khoan nghiem thu cong trinh" || len(TransferNote) > 50 || strings.Contains(TransferNote, "mess_") {
+		t.Errorf("nội dung: %q", TransferNote)
 	}
 }
 

@@ -12,7 +12,7 @@ import useAuth from '@/hooks/useAuth'
 import accountingApi from '@/api/accountingApi'
 import { BankTags, Button, HouseTable, PageHead, PageState, ProofDrop } from '@/components/ui'
 import { copyText, money } from '@/utils/format'
-import { memoName, vietQrUrl } from '@/utils/bank'
+import { vietQrUrl } from '@/utils/bank'
 import { withReceipt } from '@/utils/proof'
 import AdjustBox from './parts/AdjustBox'
 
@@ -20,7 +20,7 @@ export default function PayPage() {
   const { ctvId: id } = useParams()
   const { data: d, err, reload } = usePage(() => accountingApi.payout(id), [id])
   const [act, busy] = useAct(reload)
-  const cfg = useCfg()
+  const cfg = useCfg(true)
   const { role } = useAuth()
   const [ref, setRef] = useState('')
   const [img, setImg] = useState(null) // ảnh UNC
@@ -33,7 +33,7 @@ export default function PayPage() {
   const partial = picked.length < rows.length
   // tổng = tiền hồ sơ đang tick + thưởng/trừ (d.total của máy chủ gồm mọi hồ sơ)
   const total = d.total - rows.reduce((t, r) => t + (skip.has(r.id) ? r.amount || 0 : 0), 0)
-  const memo = `VUATHAU PC ${memoName(ctv.name)}` // slide Mai 19/12/2026 mục 14
+  const memo = d.memo // nội dung chuyển khoản: máy chủ đặt, cùng câu với file Excel (chốt 22/12/2026)
   const hasBank = !!String(ctv.bank || bank.no || '').trim() // mục 2: chưa có tài khoản thì chưa ghi đã trả được
   const qr = hasBank ? vietQrUrl(ctv.bank, total, memo) : ''
   const selected = new Set(picked.map((r) => r.id))
@@ -50,6 +50,7 @@ export default function PayPage() {
       return withReceipt(res, [res.data.batch_id], img)
     }, {
       go: (data) => (data.batch_id ? `/batches/${data.batch_id}` : '/accounting'),
+      fresh: true,
     })
   }
 

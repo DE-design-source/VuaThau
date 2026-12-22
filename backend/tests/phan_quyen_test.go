@@ -178,6 +178,21 @@ func TestPhanQuyenFields(t *testing.T) {
 			t.Fatalf("danh sách kế toán có nhà thầu: %+v", h)
 		}
 	}
+	// trang chi trả, trang 1 CTV của kế toán cũng không có nhà thầu (22/12/2026: trước đây 2 trang này trả nguyên hồ sơ)
+	for _, path := range []string{fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID), fmt.Sprintf("/api/v1/ctvs/%d", ctv.User.ID)} {
+		var pg struct {
+			Rows []model.House `json:"rows"`
+		}
+		decodeData(t, e.do(t, http.MethodGet, path, kt.AccessToken, nil), &pg)
+		if len(pg.Rows) == 0 {
+			t.Fatalf("%s: không có hồ sơ", path)
+		}
+		for _, h := range pg.Rows {
+			if h.ContractorPhone != "" || h.ContractorName != "" {
+				t.Fatalf("%s: kế toán thấy nhà thầu: %+v", path, h)
+			}
+		}
+	}
 
 	// sale: danh sách CTV có SĐT, không tiền; trang 1 CTV có số tài khoản đầy đủ, không thu nhập / hồ sơ
 	var list struct {

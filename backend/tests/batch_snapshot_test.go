@@ -76,10 +76,10 @@ func TestBatchSnapshotAndOwedConsistency(t *testing.T) {
 		t.Fatalf("todo kế toán = %d, muốn 1", me.Todo)
 	}
 
-	// File chuyển khoản: không có "mess_", nội dung CK dùng mã số CTV
+	// File chuyển khoản: không có "mess_", nội dung CK cố định (chốt 22/12/2026)
 	raw := e.getRaw(t, "/api/v1/accounting/export?format=csv", kt.AccessToken)
 	if raw.Status != http.StatusOK || strings.Contains(string(raw.Raw), "mess_") ||
-		!strings.Contains(string(raw.Raw), fmt.Sprintf("VUATHAU NGHIEM THU CTV%d 5 HS", ctv.User.ID)) {
+		!strings.Contains(string(raw.Raw), "Vua Thau chuyen khoan nghiem thu cong trinh") {
 		t.Fatalf("csv: %d %s", raw.Status, raw.Raw)
 	}
 
