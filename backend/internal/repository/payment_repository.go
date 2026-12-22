@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -45,7 +44,6 @@ var (
 	ErrNotEnough  = errors.New("chưa đủ số hồ sơ đã duyệt")
 	ErrZeroTotal  = errors.New("tổng tiền phải lớn hơn 0")
 	ErrNotPayable = errors.New("phiếu chi đã huỷ")
-	ErrNoBank     = errors.New("CTV chưa có tài khoản nhận tiền")
 )
 
 // PayInput: những gì kế toán nhìn thấy lúc bấm trả. Nil = không đối chiếu.
@@ -186,13 +184,10 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Khoá dòng CTV: 2 lần bấm cùng lúc không trả trùng. Chưa có tài khoản nhận tiền thì không lập phiếu (slide Mai 19/12/2026 mục 2).
-	var bank string
-	if err := tx.QueryRow(ctx, `SELECT bank FROM users WHERE id = $1 FOR UPDATE`, in.CTVID).Scan(&bank); err != nil {
+	// Khoá dòng CTV: 2 lần bấm cùng lúc không trả trùng. CTV chưa có tài khoản nhận tiền trong hệ thống vẫn lập phiếu được
+	// (22/12/2026: kế toán có STK ở danh sách riêng, không đợi CTV nhập trong app; trước đây chặn theo slide 19/12 mục 2).
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, in.CTVID); err != nil {
 		return 0, 0, err
-	}
-	if strings.TrimSpace(bank) == "" {
-		return 0, 0, ErrNoBank
 	}
 	type item struct {
 		ID     int64
@@ -242,9 +237,10 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 		(in.SeenTotal != nil && *in.SeenTotal != total) {
 		return 0, 0, ErrStale
 	}
-	// phiếu chỉ gồm thưởng/trừ (CTV đã được trả hết hồ sơ) cũng lập được; chưa đủ PayMin hồ sơ thì như mọi phiếu: trả ngoại lệ
+	// phiếu chỉ gồm khoản cộng / khấu trừ (CTV đã được trả hết hồ sơ) cũng lập được. Chưa đủ PayMin hồ sơ: thanh toán sớm,
+	// lý do không bắt buộc (22/12/2026; trước đây bắt buộc)
 	early := len(houses) < in.PayMin
-	if len(houses)+len(adjs) == 0 || (early && in.Reason == "") {
+	if len(houses)+len(adjs) == 0 {
 		return 0, 0, ErrNotEnough
 	}
 	if total <= 0 {
@@ -270,7 +266,10 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 	}
 	note := pluralNote(len(hids), len(aids), total, in.Ref)
 	if early {
-		note += ", trả ngoại lệ (chưa đủ " + itoa64(int64(in.PayMin)) + " hồ sơ): " + in.Reason
+		note += ", thanh toán sớm (chưa đủ " + itoa64(int64(in.PayMin)) + " hồ sơ)"
+		if in.Reason != "" {
+			note += ": " + in.Reason
+		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO house_logs (user_id, action, batch_id, note) VALUES ($1, 'Đã thanh toán', $2, $3)`,
 		in.By, bid, note); err != nil {
@@ -282,7 +281,7 @@ func (r *paymentRepository) Pay(ctx context.Context, in PayInput) (int64, int64,
 func pluralNote(houses, adjs int, total int64, ref string) string {
 	s := itoa64(int64(houses)) + " hồ sơ"
 	if adjs > 0 {
-		s += ", " + itoa64(int64(adjs)) + " khoản thưởng/trừ"
+		s += ", " + itoa64(int64(adjs)) + " khoản cộng / khấu trừ"
 	}
 	s += ", " + moneyStr(total)
 	if ref != "" {

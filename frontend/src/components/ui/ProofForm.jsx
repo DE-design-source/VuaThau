@@ -12,7 +12,7 @@ export function ProofDrop({ file, onFile }) {
   const take = (f) => f?.type.startsWith('image/') && onFile(f)
   return (
     <div className="field">
-      <span>Ảnh UNC / biên lai (khuyến nghị)</span>
+      <span>Ảnh uỷ nhiệm chi / biên lai (khuyến nghị)</span>
       <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => { take(e.target.files?.[0]); e.target.value = '' }} />
       <button
         type="button"

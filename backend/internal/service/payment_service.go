@@ -368,11 +368,9 @@ func (s *paymentService) Export(ctx context.Context, format string, ids []int64)
 func payError(err error) error {
 	switch {
 	case errors.Is(err, repository.ErrStale):
-		return fail(ErrConflict, "Chưa ghi nhận: danh sách hồ sơ hoặc thưởng/trừ vừa thay đổi, kiểm tra lại.")
+		return fail(ErrConflict, "Chưa ghi nhận: danh sách hồ sơ hoặc khoản cộng / khấu trừ vừa thay đổi, kiểm tra lại.")
 	case errors.Is(err, repository.ErrNotEnough):
 		return fail(ErrInvalidInput, "Chưa ghi nhận: CTV chưa đủ số hồ sơ đã duyệt để thanh toán.")
-	case errors.Is(err, repository.ErrNoBank):
-		return fail(ErrInvalidInput, "Chưa ghi nhận: CTV chưa có tài khoản nhận tiền.")
 	case errors.Is(err, repository.ErrZeroTotal):
 		return fail(ErrInvalidInput, "Chưa ghi nhận: tổng tiền phải lớn hơn 0đ.")
 	}
@@ -459,12 +457,7 @@ func (s *paymentService) Pay(ctx context.Context, by *model.User, ctvID int64, i
 	if _, err := s.ctv(ctx, ctvID); err != nil {
 		return "", 0, err
 	}
-	reason := ""
-	if in.Exception {
-		if reason = truncate(in.Reason, 300); reason == "" {
-			return "", 0, fail(ErrInvalidInput, "Chưa ghi nhận: trả ngoại lệ cần ghi lý do.")
-		}
-	}
+	reason := truncate(strings.TrimSpace(in.Reason), 300) // thanh toán sớm: lý do không bắt buộc (22/12/2026)
 	st, err := s.settings.Get(ctx)
 	if err != nil {
 		return "", 0, err
@@ -724,7 +717,7 @@ func (s *paymentService) AddAdjustment(ctx context.Context, by *model.User, ctvI
 	}
 	reason = truncate(reason, 300)
 	if amount == 0 || amount > 99_999_999 || amount < -99_999_999 || reason == "" {
-		return "", fail(ErrInvalidInput, "Chưa thêm: chọn thưởng hoặc trừ, nhập số tiền và lý do.")
+		return "", fail(ErrInvalidInput, "Chưa thêm: chọn khoản cộng hoặc khấu trừ, nhập số tiền và lý do.")
 	}
 	if houseID != nil && *houseID == 0 {
 		houseID = nil
@@ -744,9 +737,9 @@ func (s *paymentService) AddAdjustment(ctx context.Context, by *model.User, ctvI
 		return "", err
 	}
 	_ = s.logs.Add(ctx, by.ID, ActAdjust, nil, nil, fmt.Sprintf("%s: %s, %s", u.Name, Money(amount), reason))
-	word := "thưởng"
+	word := "cộng"
 	if amount < 0 {
-		word, amount = "trừ", -amount
+		word, amount = "khấu trừ", -amount
 	}
 	return fmt.Sprintf("Đã %s %s cho %s, tính vào lần thanh toán tới.", word, Money(amount), u.Name), nil
 }
@@ -754,7 +747,7 @@ func (s *paymentService) AddAdjustment(ctx context.Context, by *model.User, ctvI
 func (s *paymentService) DeleteAdjustment(ctx context.Context, by *model.User, id int64) (string, error) {
 	a, err := s.payments.Adjustment(ctx, id)
 	if errors.Is(err, repository.ErrNotFound) {
-		return "", fail(ErrNotFound, "Không tìm thấy khoản thưởng / trừ.")
+		return "", fail(ErrNotFound, "Không tìm thấy khoản cộng / khấu trừ.")
 	}
 	if err != nil {
 		return "", err
@@ -770,7 +763,7 @@ func (s *paymentService) DeleteAdjustment(ctx context.Context, by *model.User, i
 		name = u.Name
 	}
 	_ = s.logs.Add(ctx, by.ID, ActAdjDel, nil, nil, fmt.Sprintf("%s: %s, %s", name, Money(a.Amount), a.Note))
-	return "Đã xoá khoản thưởng / trừ.", nil
+	return "Đã xoá khoản cộng / khấu trừ.", nil
 }
 
 // ---------- Báo cáo ----------

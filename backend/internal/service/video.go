@@ -280,7 +280,7 @@ func (s *houseService) AdminAddVideos(ctx context.Context, by *model.User, id in
 	switch {
 	case h.Status != model.StatusPending && h.Status != model.StatusApproved:
 		if h.Status == model.StatusPaid {
-			money = ", hồ sơ đã chi, giữ nguyên tiền"
+			money = ", hồ sơ đã thanh toán, giữ nguyên tiền"
 		}
 	case h.Amount != old:
 		money = ", tiền đang sửa tay, giữ nguyên"

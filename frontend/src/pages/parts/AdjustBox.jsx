@@ -22,7 +22,7 @@ export default function AdjustBox({ ctvId, adjs, act, busy, houses = [], house, 
   const signed = (Number(amount.replace(/\D/g, '')) || 0) * (plus ? 1 : -1)
   return (
     <div className="card stack" id="thuong-tru">
-      <h2>Thưởng / trừ tiền</h2>
+      <h2>Khoản cộng / khấu trừ</h2>
       {adjs.length ? (
         <ul className="list">
           {adjs.map((a) => (
@@ -71,10 +71,10 @@ export default function AdjustBox({ ctvId, adjs, act, busy, houses = [], house, 
         >
           <div className="sign-seg">
             <button type="button" className={plus ? 'on plus' : ''} aria-pressed={plus} onClick={() => setPlus(true)}>
-              + Thưởng
+              + Khoản cộng
             </button>
             <button type="button" className={plus ? '' : 'on minus'} aria-pressed={!plus} onClick={() => setPlus(false)}>
-              − Trừ
+              − Khấu trừ
             </button>
           </div>
           <label className="field">

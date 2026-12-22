@@ -31,8 +31,9 @@ func ctAccounting(t *testing.T, e *testEnv, tok, q string) service.Accounting {
 	return a
 }
 
-// Slide Mai 19/12/2026 mục 2, 16: CTV chưa có tài khoản không lập được phiếu, nhắc qua thông báo app; "Chờ từ".
-func TestPayNeedsBankAndRemind(t *testing.T) {
+// Slide Mai 19/12/2026 mục 16: nhắc CTV chưa có tài khoản qua thông báo app; "Chờ từ". Mục 2 (không lập được phiếu)
+// bỏ ngày 22/12/2026: chưa có STK trong hệ thống vẫn trả được, kể cả trả ngoại lệ (kế toán có STK ở danh sách riêng).
+func TestPayWithoutBankAndRemind(t *testing.T) {
 	t.Parallel()
 	push := &fakeNotifier{}
 	e := newTestEnv(t, withNotifier(push))
@@ -51,11 +52,6 @@ func TestPayNeedsBankAndRemind(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodPost, remind, kt.AccessToken, nil), http.StatusConflict) // đã có tài khoản
 
 	e.roExec(t, `UPDATE users SET bank = '' WHERE id = $1`, ctv.User.ID)
-	p := raGetPayout(t, e, kt.AccessToken, ctv.User.ID)
-	path := fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID)
-	body := raPayBody(p, map[string]any{"exception": true, "reason": "trả sớm"})
-	expectStatus(t, e.do(t, http.MethodPost, path, kt.AccessToken, body), http.StatusBadRequest)
-
 	expectStatus(t, e.do(t, http.MethodPost, remind, kt.AccessToken, nil), http.StatusConflict) // chưa có máy nào
 	e.roExec(t, `INSERT INTO app_installs (install_id, user_id, push_token) VALUES ('ra-2112', $1, 'tok')`, ctv.User.ID)
 	expectStatus(t, e.do(t, http.MethodPost, remind, kt.AccessToken, nil), http.StatusOK)
@@ -63,8 +59,15 @@ func TestPayNeedsBankAndRemind(t *testing.T) {
 		t.Fatal("chưa gửi thông báo hoặc chưa ghi ngày nhắc")
 	}
 	expectStatus(t, e.do(t, http.MethodPost, remind, ctv.AccessToken, nil), http.StatusForbidden)
-	e.roExec(t, `UPDATE users SET bank = 'ACB · 0123456789 · A' WHERE id = $1`, ctv.User.ID)
+
+	p := raGetPayout(t, e, kt.AccessToken, ctv.User.ID)
+	path := fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID)
+	body := raPayBody(p, map[string]any{"exception": true, "reason": "trả sớm"})
+	// 22/12/2026: chưa có STK trong hệ thống vẫn ghi nhận đã trả (kế toán có STK ở danh sách riêng)
 	expectStatus(t, e.do(t, http.MethodPost, path, kt.AccessToken, body), http.StatusCreated)
+	if n := roOne[int](t, e, `SELECT COUNT(*) FROM houses WHERE id = $1 AND status = 'da_chi'`, id); n != 1 {
+		t.Fatal("hồ sơ chưa sang đã chi")
+	}
 }
 
 // Mục 3: hồ sơ đã duyệt từ trước mà còn Chờ phân loại không vào thanh toán, kể cả lúc lập phiếu.

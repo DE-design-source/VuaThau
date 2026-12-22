@@ -820,15 +820,20 @@ func TestNghiemThuFlow(t *testing.T) {
 	if len(acc.Ready) != 0 || len(acc.Waiting) != 1 {
 		t.Fatalf("accounting before: %s", r.Raw)
 	}
-	// Trả ngoại lệ khi chưa đủ hồ sơ: người lập phiếu (kế toán, kiểm duyệt, admin từ 18/12), phải có lý do, lý do vào lịch sử phiếu chi; huỷ thì về chờ thanh toán
+	// Thanh toán sớm khi chưa đủ hồ sơ: người lập phiếu (kế toán, kiểm duyệt, admin từ 18/12); lý do không bắt buộc (22/12/2026),
+	// có lý do thì vào lịch sử phiếu chi; huỷ thì về chờ thanh toán
 	payURL := fmt.Sprintf("/api/v1/payouts/%d", ctv.User.ID)
 	early := func(ex bool, reason string) map[string]any {
 		return map[string]any{"house_ids": []int64{hid}, "adjustment_ids": []int64{}, "exception": ex, "reason": reason}
 	}
-	expectStatus(t, e.do(t, http.MethodPost, payURL, kt.AccessToken, early(false, "")), http.StatusBadRequest)
-	expectStatus(t, e.do(t, http.MethodPost, payURL, kt.AccessToken, early(false, "quên bật ngoại lệ")), http.StatusBadRequest)
-	expectStatus(t, e.do(t, http.MethodPost, payURL, kt.AccessToken, early(true, "   ")), http.StatusBadRequest)
-	expectStatus(t, e.do(t, http.MethodPost, payURL, admin.AccessToken, early(true, "")), http.StatusBadRequest)
+	r = e.do(t, http.MethodPost, payURL, kt.AccessToken, early(true, "   "))
+	expectStatus(t, r, http.StatusCreated)
+	var noWhy struct {
+		BatchID int64 `json:"batch_id"`
+	}
+	decodeData(t, r, &noWhy)
+	expectStatus(t, e.do(t, http.MethodPost, fmt.Sprintf("/api/v1/batches/%d/cancel", noWhy.BatchID), kt.AccessToken,
+		map[string]string{"reason": "Thử không lý do"}), http.StatusOK)
 	// không có hồ sơ nào thì ngoại lệ cũng không trả được
 	expectStatus(t, e.do(t, http.MethodPost, fmt.Sprintf("/api/v1/payouts/%d", other.User.ID), kt.AccessToken,
 		map[string]any{"house_ids": []int64{}, "adjustment_ids": []int64{}, "exception": true, "reason": "x"}), http.StatusBadRequest)

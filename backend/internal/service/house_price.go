@@ -91,7 +91,7 @@ func (s *houseService) Price(ctx context.Context, by *model.User, id int64) (*Ho
 	for _, a := range adjs {
 		p.Adjust += a.Amount
 	}
-	p.Lines = append(p.Lines, PriceLine{Label: "Thưởng / trừ", Amount: p.Adjust, Group: "adjust"})
+	p.Lines = append(p.Lines, PriceLine{Label: "Khoản cộng / khấu trừ", Amount: p.Adjust, Group: "adjust"})
 	p.Total = p.Amount + p.Adjust
 	return p, nil
 }

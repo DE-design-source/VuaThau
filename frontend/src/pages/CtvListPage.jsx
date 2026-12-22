@@ -287,7 +287,7 @@ export default function CtvListPage() {
                   <th className="num">Hồ sơ</th>
                   <th className="num">Chờ duyệt</th>
                   <th className="num">Đã duyệt</th>
-                  {!sale && <th className="num">Đã trả</th>}
+                  {!sale && <th className="num">Đã thanh toán</th>}
                   {!sale && <th className="num">Còn nợ</th>}
                   <th>Nộp gần nhất</th>
                   <th>Ghi chú</th>

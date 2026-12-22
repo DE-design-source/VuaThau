@@ -53,7 +53,9 @@ export default function AccountingPage() {
   const waiting = (d.waiting || []).filter(hit).sort(by)
   const payable = ready.filter((r) => !noBank(r) && hit(r)).sort(by)
   const lack = ready.filter((r) => noBank(r) && hit(r)).sort(by)
-  const picked = payable.filter((r) => sel.has(r.ctv_id))
+  // CTV chưa có STK trong hệ thống vẫn chọn trả được (22/12/2026: kế toán có STK ở danh sách riêng)
+  const picked = [...payable, ...lack].filter((r) => sel.has(r.ctv_id))
+  const inFile = picked.filter((r) => !noBank(r)).length // file chuyển khoản chỉ có CTV có STK
   const sum = sumOf(picked)
   const setPicked = (s) => {
     setSel(s)
@@ -65,7 +67,17 @@ export default function AccountingPage() {
     else n.add(id)
     setPicked(n)
   }
-  const all = payable.length > 0 && picked.length === payable.length
+  const allOf = (rows) => rows.length > 0 && rows.every((r) => sel.has(r.ctv_id))
+  const all = allOf(payable)
+  const allLack = allOf(lack)
+  const flip = (rows, on) => {
+    const n = new Set(sel)
+    for (const r of rows) {
+      if (on) n.delete(r.ctv_id)
+      else n.add(r.ctv_id)
+    }
+    setPicked(n)
+  }
   const file = (format) =>
     accountingApi
       .exportFile({ format, ids: picked.map((r) => r.ctv_id) })
@@ -97,7 +109,7 @@ export default function AccountingPage() {
 
   return (
     <section className="stack">
-      <PageHead title="Chi trả CTV">
+      <PageHead title="Thanh toán CTV">
         <TestToggle />
       </PageHead>
       <div className="kpis">
@@ -105,7 +117,7 @@ export default function AccountingPage() {
           label="Chờ thanh toán"
           value={money(d.owed?.amount)}
           sub={`${d.owed?.houses ?? 0} hồ sơ · ${d.owed?.ctvs ?? 0} CTV`}
-          hint="Mọi hồ sơ đã duyệt chưa trả của CTV còn tài khoản, đã cộng thưởng/trừ. Cùng số với trang Công trình."
+          hint="Mọi hồ sơ đã duyệt chưa trả của CTV còn tài khoản, đã tính khoản cộng / khấu trừ. Cùng số với trang Công trình."
         />
         <Kpi label="Đủ điều kiện" value={money(d.total)} sub={`${ready.length} CTV`} tone="ok" hint={`Đủ ${min} hồ sơ đã duyệt và tổng tiền lớn hơn 0đ.`} />
         <Kpi
@@ -114,7 +126,7 @@ export default function AccountingPage() {
           sub={`${d.waiting?.length || 0} CTV · bấm để xem`}
           tone="wait"
           to={`/accounting?tab=chua-du${test ? '&test=1' : ''}`}
-          hint="Chưa đủ số hồ sơ, hoặc tổng tiền (sau thưởng/trừ) chưa lớn hơn 0đ."
+          hint="Chưa đủ số hồ sơ, hoặc tổng tiền (sau khoản cộng / khấu trừ) chưa lớn hơn 0đ."
         />
       </div>
 
@@ -127,7 +139,7 @@ export default function AccountingPage() {
           {waiting.length ? (
             <>
               {sorter}
-              <p className="muted">Cần trả sớm: bấm Trả ngoại lệ và ghi lý do.</p>
+              <p className="muted">Cần thanh toán sớm: bấm Thanh toán sớm.</p>
               <Table rows={waiting} min={min} waiting remind={remind} busy={busy} />
             </>
           ) : (
@@ -143,7 +155,7 @@ export default function AccountingPage() {
                 {canExport && (
                   <div className="row-wrap">
                     <Button variant="secondary" onClick={() => file('xlsx')} disabled={!payable.length}>
-                      Tải Excel chuyển khoản{picked.length ? ` (${picked.length})` : ''}
+                      Tải Excel chuyển khoản{inFile ? ` (${inFile})` : ''}
                     </Button>
                     <Button variant="ghost" onClick={() => file('csv')} disabled={!payable.length}>
                       CSV
@@ -153,7 +165,7 @@ export default function AccountingPage() {
               </div>
             )}
             {payable.length ? (
-              <Table rows={payable} selectable sel={sel} toggle={toggle} all={all} setAll={() => setPicked(all ? new Set() : new Set(payable.map((r) => r.ctv_id)))} />
+              <Table rows={payable} selectable sel={sel} toggle={toggle} all={all} setAll={() => flip(payable, all)} />
             ) : (
               <Empty
                 title={q ? 'Không có CTV nào khớp' : 'Chưa có CTV nào đủ điều kiện'}
@@ -165,12 +177,12 @@ export default function AccountingPage() {
           {lack.length > 0 && (
             <div className="card stack">
               <div className="lack-head">
-                <h2>⚠ Thiếu tài khoản nhận</h2>
+                <h2>⚠ Chưa có số tài khoản</h2>
                 <Pill tone="wait">
                   {lack.length} CTV · {money(sumOf(lack))}
                 </Pill>
               </div>
-              <Table rows={lack} lack remind={remind} busy={busy} />
+              <Table rows={lack} lack remind={remind} busy={busy} selectable sel={sel} toggle={toggle} all={allLack} setAll={() => flip(lack, allLack)} />
             </div>
           )}
 
@@ -178,7 +190,7 @@ export default function AccountingPage() {
             <div className="pay-stick">
               {confirming && (
                 <ProofForm
-                  title={`Xác nhận đã chuyển khoản · ${picked.length === 1 ? picked[0].name : `${picked.length} CTV`} · ${money(sum)}`}
+                  title={`Xác nhận đã thanh toán · ${picked.length === 1 ? picked[0].name : `${picked.length} CTV`} · ${money(sum)}`}
                   busy={busy === 'many'}
                   onSubmit={payMany}
                 />
@@ -190,7 +202,7 @@ export default function AccountingPage() {
                 <button type="button" className="link-btn" onClick={() => setPicked(new Set())}>
                   Bỏ chọn
                 </button>
-                {!confirming && <Button onClick={() => setConfirming(true)}>Xác nhận đã chuyển khoản</Button>}
+                {!confirming && <Button onClick={() => setConfirming(true)}>Xác nhận đã thanh toán</Button>}
               </div>
             </div>
           )}
@@ -271,17 +283,17 @@ function Table({ rows, selectable, sel, toggle, all, setAll, waiting, min, lack,
                   )}
                 </td>
                 <td className="num">
-                  {(lack || waiting) && noBank(r) ? (
+                  {/* chưa có STK vẫn trả được (22/12/2026: kế toán có STK ở danh sách riêng); nút nhắc nằm dưới */}
+                  <Link className="btn btn-secondary" to={`/payouts/${r.ctv_id}`}>
+                    {!waiting ? 'Thanh toán' : r.total > 0 ? 'Thanh toán sớm' : 'Xem'}
+                  </Link>
+                  {(lack || waiting) && noBank(r) && (
                     <>
-                      <Button variant="secondary" loading={busy === `remind${r.ctv_id}`} onClick={() => remind(r)}>
+                      <Button variant="ghost" className="btn-sm pay-remind" loading={busy === `remind${r.ctv_id}`} onClick={() => remind(r)}>
                         Nhắc bổ sung STK
                       </Button>
                       {r.bank_reminded_at && <small className="muted d-block">Đã nhắc {vnDate(r.bank_reminded_at)}</small>}
                     </>
-                  ) : (
-                    <Link className="btn btn-secondary" to={`/payouts/${r.ctv_id}`}>
-                      {!waiting ? 'Chi trả' : r.total > 0 ? 'Trả ngoại lệ' : 'Xem'}
-                    </Link>
                   )}
                 </td>
               </tr>

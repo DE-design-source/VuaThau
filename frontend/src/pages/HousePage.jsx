@@ -183,7 +183,7 @@ function House({ id, d, reload, order, fromQueue }) {
           {h.dup && !(h.status === 'tu_choi' && h.dup === h.note) && !isLoose(h) && <DupNote dup={h.dup} />}
           {h.dup && !(h.status === 'tu_choi' && h.dup === h.note) && isLoose(h) && (
             <div className="note tone-warn inline">
-              <Icon name="alert" size={16} /> {looseText(h)} {h.status === 'da_chi' && <Pill tone="bad">Đã chi, chưa xác minh</Pill>}
+              <Icon name="alert" size={16} /> {looseText(h)} {h.status === 'da_chi' && <Pill tone="bad">Đã thanh toán, chưa xác minh</Pill>}
             </div>
           )}
           {h.ai_diff && (
@@ -292,7 +292,7 @@ function House({ id, d, reload, order, fromQueue }) {
                   </div>
                   {bank.no && bank.no.replace(/\D/g, '') !== (h.ctv_phone || '').replace(/\D/g, '') &&<small className="muted">Số tài khoản: {bank.no}</small>}
                   {!h.ctv_bank && h.source !== 'inbox' && h.status !== 'da_chi' && !rejected && (
-                    <NoBank h={h} amount={amount} act={act} busy={busy} />
+                    <NoBank h={h} act={act} busy={busy} />
                   )}
                 </div>
               </>
@@ -372,7 +372,7 @@ function House({ id, d, reload, order, fromQueue }) {
                 to={`/payouts/${h.ctv_id}`}
                 title="Sang trang trả tiền: trả gộp mọi hồ sơ chờ thanh toán của CTV này"
               >
-                Chi trả cho CTV này
+                Thanh toán cho CTV này
               </Link>
             )}
           </div>
@@ -563,7 +563,7 @@ function AddPhotos({ id, n, status, act, busy }) {
       return { data: { message: says } } // có phần đã lên máy chủ: tải lại trang để thấy
     })
   }
-  const money = status === 'cho_duyet' || status === 'da_duyet' ? ' Tiền hồ sơ tự tính lại.' : status === 'da_chi' ? ' Hồ sơ đã chi: giữ nguyên tiền.' : ''
+  const money = status === 'cho_duyet' || status === 'da_duyet' ? ' Tiền hồ sơ tự tính lại.' : status === 'da_chi' ? ' Hồ sơ đã thanh toán: giữ nguyên tiền.' : ''
   return (
     <div className="hp-add">
       <input
@@ -596,7 +596,7 @@ function RemovePhoto({ id, pid, n, total, status, act, busy, onClose }) {
   const box = useRef(null)
   useEffect(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), [])
   // slide 29: "Xoá ảnh 2? Hồ sơ còn 5/6 ảnh, tiền hồ sơ có thể thay đổi. CTV sẽ thấy trong lịch sử."
-  const money = status === 'da_chi' ? 'hồ sơ đã chi nên giữ nguyên tiền' : 'tiền hồ sơ có thể thay đổi'
+  const money = status === 'da_chi' ? 'hồ sơ đã thanh toán nên giữ nguyên tiền' : 'tiền hồ sơ có thể thay đổi'
   return (
     <form
       ref={box}
@@ -836,13 +836,13 @@ function AIRead({ v, use }) {
 }
 
 /** CTV chưa có tài khoản ngân hàng (slide 22): báo trước khi duyệt, nút nhắc CTV bổ sung STK trong app. */
-function NoBank({ h, amount, act, busy }) {
+function NoBank({ h, act, busy }) {
   return (
     <div className="note tone-bad hp-nobank">
       <b className="inline">
         <Icon name="alert" size={15} /> CTV chưa có tài khoản ngân hàng
       </b>
-      <span>Kế toán sẽ chưa chuyển được {money(amount)}. Gửi nhắc để CTV bổ sung STK trong app.</span>
+      <span>Gửi nhắc để CTV bổ sung STK trong app.</span>
       <div className="inline">
         <Button className="btn-sm" onClick={() => act('remind', () => ctvApi.remindBank(h.ctv_id))} loading={busy === 'remind'}>
           Nhắc CTV bổ sung STK

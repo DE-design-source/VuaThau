@@ -464,10 +464,10 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                 )}
                 {!queue && (
                 <td>
-                  {isLoose(r) && r.status === 'da_chi' ? <Pill tone="bad">Đã chi, chưa xác minh</Pill> : isLoose(r) && r.status !== 'tu_choi' ? <Pill tone="wait">Chờ phân loại</Pill> : <StatusBadge status={r.status} />}
+                  {isLoose(r) && r.status === 'da_chi' ? <Pill tone="bad">Đã thanh toán, chưa xác minh</Pill> : isLoose(r) && r.status !== 'tu_choi' ? <Pill tone="wait">Chờ phân loại</Pill> : <StatusBadge status={r.status} />}
                   {pay && r.status === 'da_duyet' && !isLoose(r) && (
                     <Link to={`/payouts/${r.ctv_id}`} className="btn btn-secondary" style={{ marginTop: 6, width: 'fit-content' }}>
-                      Chi trả
+                      Thanh toán
                     </Link>
                   )}
                 </td>

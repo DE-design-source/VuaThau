@@ -34,16 +34,17 @@ export default function PayPage() {
   // tổng = tiền hồ sơ đang tick + thưởng/trừ (d.total của máy chủ gồm mọi hồ sơ)
   const total = d.total - rows.reduce((t, r) => t + (skip.has(r.id) ? r.amount || 0 : 0), 0)
   const memo = d.memo // nội dung chuyển khoản: máy chủ đặt, cùng câu với file Excel (chốt 22/12/2026)
-  const hasBank = !!String(ctv.bank || bank.no || '').trim() // mục 2: chưa có tài khoản thì chưa ghi đã trả được
+  // chưa có tài khoản trong hệ thống: không có mã QR nhưng vẫn ghi đã trả được (22/12/2026: kế toán có STK ở danh sách riêng)
+  const hasBank = !!String(ctv.bank || bank.no || '').trim()
   const qr = hasBank ? vietQrUrl(ctv.bank, total, memo) : ''
   const selected = new Set(picked.map((r) => r.id))
   const toggle = (hid) => setSkip((s) => { const n = new Set(s); if (n.has(hid)) n.delete(hid); else n.add(hid); return n })
-  const payable = hasBank && (picked.length > 0 || adjs.length > 0) && total > 0
+  const payable = (picked.length > 0 || adjs.length > 0) && total > 0
   const early = picked.length < min // chưa đủ hồ sơ: trả ngoại lệ
   const copy = (t) => copyText(t, `Đã chép: ${t}`)
 
   const pay = () => {
-    if (!window.confirm(`Xác nhận đã chuyển ${money(total)} cho ${ctv.name}?${early ? `\nTrả ngoại lệ: ${picked.length}/${min} hồ sơ.` : ''}`)) return
+    if (!window.confirm(`Xác nhận đã thanh toán ${money(total)} cho ${ctv.name}?${early ? `\nThanh toán sớm: ${picked.length}/${min} hồ sơ.` : ''}`)) return
     // gửi kèm đúng danh sách + tổng tiền đang thấy (số vừa chuyển khoản): máy chủ từ chối nếu dữ liệu vừa đổi, tránh ghi phiếu lệch
     act('pay', async () => {
       const res = await accountingApi.pay(id, { house_ids: picked.map((r) => r.id), pick: true, adjustment_ids: adjs.map((a) => a.id), total, ref, exception: early, reason: reason.trim() })
@@ -56,7 +57,7 @@ export default function PayPage() {
 
   return (
     <section className="stack">
-      <PageHead title={`Chi trả cho ${ctv.name}`} sub={`${d.phone || 'Chưa có SĐT'} · ${rows.length} hồ sơ đã duyệt`}>
+      <PageHead title={`Thanh toán cho ${ctv.name}`} sub={`${d.phone || 'Chưa có SĐT'} · ${rows.length} hồ sơ đã duyệt`}>
         <Link className="btn btn-secondary" to={`/ctvs/${ctv.id}`}>
           Hồ sơ CTV
         </Link>
@@ -127,30 +128,30 @@ export default function PayPage() {
           {payable && early && (
             <>
               <p className="text-warn">
-                {partial ? `Lần này trả ${picked.length}/${min} hồ sơ.` : `CTV mới có ${rows.length}/${min} hồ sơ đã duyệt.`} Vẫn trả được, nhưng cần ghi lý do (lưu vào lịch sử phiếu chi).
+                {partial ? `Lần này thanh toán ${picked.length}/${min} hồ sơ.` : `CTV mới có ${rows.length}/${min} hồ sơ đã duyệt.`} Vẫn thanh toán sớm được. Lý do (nếu có) lưu vào lịch sử phiếu chi.
               </p>
               <input
                 className="input"
-                placeholder="Lý do trả ngoại lệ (bắt buộc)"
-                aria-label="Lý do trả ngoại lệ"
+                placeholder="Lý do thanh toán sớm (không bắt buộc)"
+                aria-label="Lý do thanh toán sớm"
                 maxLength={300}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
             </>
           )}
-          <Button onClick={pay} disabled={!payable || (early && !reason.trim())} loading={busy === 'pay'}>
-            Đã chuyển khoản {money(total)}
-            {payable && early ? ' (ngoại lệ)' : ''}
+          <Button onClick={pay} disabled={!payable} loading={busy === 'pay'}>
+            Xác nhận đã thanh toán {money(total)}
+            {payable && early ? ' (thanh toán sớm)' : ''}
           </Button>
-          {!payable && hasBank && <p className="muted">Chưa trả được: cần có hồ sơ hoặc thưởng/trừ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
+          {!payable && <p className="muted">Chưa thanh toán được: cần có hồ sơ hoặc khoản cộng / khấu trừ chờ thanh toán và tổng tiền lớn hơn 0đ.</p>}
         </div>
         {/* thêm / xoá thưởng, trừ: người kiểm duyệt (kế toán chỉ xem, phân quyền v0.5) */}
         <AdjustBox ctvId={ctv.id} adjs={adjs} act={act} busy={busy} houses={rows} editable={role === 'admin' || role === 'kiemduyet'} />
       </div>
 
       <div className="card stack">
-        <h2>Hồ sơ được trả lần này</h2>
+        <h2>Hồ sơ thanh toán lần này</h2>
         <HouseTable rows={rows} showCtv={false} selectable selected={selected} onToggle={toggle} />
       </div>
     </section>

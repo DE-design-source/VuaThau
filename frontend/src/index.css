@@ -6948,6 +6948,11 @@ html.no-scroll body {
   padding: 0 12px;
   font-size: 13px;
 }
+/* Chi trả CTV: nút nhắc bổ sung STK nằm dưới nút Chi trả / Trả ngoại lệ */
+.pay-remind {
+  display: flex;
+  margin: 6px 0 0 auto;
+}
 /* slide 21: thanh duyệt dính đáy màn hình */
 .hp-bar {
   position: sticky;

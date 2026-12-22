@@ -137,13 +137,13 @@ function ReportCharts({ d, group, groupWord }) {
   if (periods.length)
     cards.push(
       <div key="money" className="card stack">
-        <h2>Tiền đã chi theo {groupWord}</h2>
+        <h2>Tiền đã thanh toán theo {groupWord}</h2>
         <BarChart
-          label={`Tiền đã chi theo ${groupWord}`}
+          label={`Tiền đã thanh toán theo ${groupWord}`}
           labels={labels}
           tips={tips}
           format={money}
-          series={[{ name: 'Đã chi', color: 'var(--tone-done)', values: keys.map((k) => pk[k]?.total || 0) }]}
+          series={[{ name: 'Đã thanh toán', color: 'var(--tone-done)', values: keys.map((k) => pk[k]?.total || 0) }]}
         />
       </div>,
     )
@@ -170,7 +170,7 @@ function ReportCharts({ d, group, groupWord }) {
             label="Top CTV"
             labels={paidCTVs.map(ctvName)}
             format={money}
-            series={[{ name: 'Đã chi', color: 'var(--tone-done)', values: paidCTVs.map((c) => c.total || 0) }]}
+            series={[{ name: 'Đã thanh toán', color: 'var(--tone-done)', values: paidCTVs.map((c) => c.total || 0) }]}
           />
         ) : (
           <BarChart
@@ -220,7 +220,7 @@ export default function ReportPage() {
 
   return (
     <section className="stack">
-      <PageHead title="Báo cáo" sub="Tiền đã chi cho cộng tác viên và luồng duyệt hồ sơ.">
+      <PageHead title="Báo cáo" sub="Tiền đã thanh toán cho cộng tác viên và luồng duyệt hồ sơ.">
         <Button variant="secondary" onClick={excel}>
           Tải Excel chi tiết
         </Button>
@@ -240,9 +240,9 @@ export default function ReportPage() {
       </div>
 
       <div className="kpis kpis-4">
-        <Kpi label="Đã chi" value={money(d.total)} tone="done" hint="Tổng tiền các phiếu chi đã chi xong, tạo trong khoảng này." />
-        <Kpi label="Số lần chi" value={d.batches ?? 0} hint="Số phiếu chi đã chi xong trong khoảng này." />
-        <Kpi label="Hồ sơ được trả" value={d.houses ?? 0} hint="Số hồ sơ nằm trong các phiếu chi đã chi trong khoảng này." />
+        <Kpi label="Đã thanh toán" value={money(d.total)} tone="done" hint="Tổng tiền các phiếu chi đã thanh toán, tạo trong khoảng này." />
+        <Kpi label="Số lần chi" value={d.batches ?? 0} hint="Số phiếu chi đã thanh toán trong khoảng này." />
+        <Kpi label="Hồ sơ đã thanh toán" value={d.houses ?? 0} hint="Số hồ sơ nằm trong các phiếu chi đã thanh toán trong khoảng này." />
         <Kpi label="CTV mới đăng ký" value={d.new_ctvs ?? 0} hint="Số tài khoản cộng tác viên tạo trong khoảng này." />
         {FLOW.map(([k, label, tone, hint]) => (
           <Kpi key={k} label={label} value={d.flow?.[k] || 0} tone={tone} sub="hồ sơ" hint={hint} />

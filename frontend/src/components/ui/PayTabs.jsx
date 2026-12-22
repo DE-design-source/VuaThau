@@ -8,12 +8,12 @@ export function PayTabs({ on, counts = {} }) {
   const [sp] = useSearchParams()
   const test = sp.get('test') === '1'
   const tabs = [
-    ['cho', '/accounting', 'Chờ trả'],
-    ['chua', '/accounting?tab=chua-du', 'Chưa đủ ĐK'],
-    ['da', '/batches', 'Đã trả · phiếu chi'],
+    ['cho', '/accounting', 'Chờ thanh toán'],
+    ['chua', '/accounting?tab=chua-du', 'Chưa đủ hồ sơ'],
+    ['da', '/batches', 'Đã thanh toán'],
   ]
   return (
-    <nav className="nt-tabs pay-tabs" role="tablist" aria-label="Chi trả CTV">
+    <nav className="nt-tabs pay-tabs" role="tablist" aria-label="Thanh toán CTV">
       {tabs.map(([k, to, label]) => (
         <Link key={k} to={test ? `${to}${to.includes('?') ? '&' : '?'}test=1` : to} role="tab" aria-selected={on === k} className={on === k ? 'on' : ''}>
           {label}

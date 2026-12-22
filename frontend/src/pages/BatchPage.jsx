@@ -57,7 +57,7 @@ function Batch({ id, d, reload }) {
       <div className="page-head">
         <div className="row-wrap">
           <h1>Phiếu chi #{b.id}</h1>
-          {b.status === 'huy' ? <Pill tone="bad">Đã huỷ</Pill> : <Pill tone="done">Đã chi</Pill>}
+          {b.status === 'huy' ? <Pill tone="bad">Đã huỷ</Pill> : <Pill tone="done">Đã thanh toán</Pill>}
         </div>
         <div className="page-actions no-print">
           <Button variant="secondary" onClick={print}>
@@ -65,7 +65,7 @@ function Batch({ id, d, reload }) {
           </Button>
           {kt && (
             <Button variant="secondary" className="btn-danger" aria-expanded={canceling} onClick={() => setCanceling(!canceling)}>
-              Huỷ phiếu
+              Huỷ phiếu chi
             </Button>
           )}
         </div>
@@ -80,7 +80,7 @@ function Batch({ id, d, reload }) {
           }}
         >
           <h2>Huỷ phiếu chi ghi nhầm</h2>
-          <p className="muted">Hồ sơ về lại Chờ thanh toán, thưởng/trừ về chưa trả. Phiếu vẫn được giữ để đối soát.</p>
+          <p className="muted">Hồ sơ về lại Chờ thanh toán, khoản cộng / khấu trừ về chưa thanh toán. Phiếu vẫn được giữ để đối soát.</p>
           <input className="input" placeholder="Lý do huỷ" value={why} onChange={(e) => setWhy(e.target.value)} />
           <Button type="submit" variant="secondary" className="btn-danger" disabled={!why.trim()} loading={busy === 'cancel'}>
             Huỷ phiếu chi
@@ -105,7 +105,7 @@ function Batch({ id, d, reload }) {
           <dd>{vnTime(b.created_at)}</dd>
           <dt>Người lập</dt>
           <dd>{b.by_name || '—'}</dd>
-          <dt>Mã GD / UNC</dt>
+          <dt>Mã giao dịch / Uỷ nhiệm chi</dt>
           <dd>{nothing ? <Pill tone="bad">Chưa có</Pill> : b.ref || 'Có ảnh biên lai'}</dd>
         </dl>
       </div>
@@ -162,7 +162,7 @@ function Batch({ id, d, reload }) {
 
       {d.adjustments?.length > 0 && (
         <div className="card stack">
-          <h2>Thưởng / trừ</h2>
+          <h2>Khoản cộng / khấu trừ</h2>
           <ul className="list">
             {d.adjustments.map((a) => (
               <li key={a.id} className="row-between">

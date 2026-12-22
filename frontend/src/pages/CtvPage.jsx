@@ -51,7 +51,7 @@ export default function CtvPage() {
         )}
         {['admin', 'ketoan', 'kiemduyet'].includes(role) && (
           <Link className="btn btn-primary" to={`/payouts/${ctv.id}`}>
-            Chi trả
+            Thanh toán
           </Link>
         )}
       </PageHead>

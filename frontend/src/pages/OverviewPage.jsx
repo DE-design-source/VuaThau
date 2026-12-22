@@ -68,7 +68,7 @@ export default function OverviewPage() {
                 : s === 'tu_choi'
                 ? 'Hồ sơ bị từ chối không được trả tiền cho CTV.'
                 : s === 'da_duyet'
-                  ? `Tiền các hồ sơ này (theo bộ lọc), chưa cộng thưởng/trừ. Tổng chờ thanh toán (mọi CTV còn tài khoản, đã cộng thưởng/trừ, giống trang Chi trả CTV): ${money(d.owed?.amount)}.`
+                  ? `Tiền các hồ sơ này (theo bộ lọc), chưa tính khoản cộng / khấu trừ. Tổng chờ thanh toán (mọi CTV còn tài khoản, đã tính khoản cộng / khấu trừ, giống trang Thanh toán CTV): ${money(d.owed?.amount)}.`
                   : undefined
             }
           />

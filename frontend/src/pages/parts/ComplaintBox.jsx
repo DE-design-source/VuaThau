@@ -55,7 +55,7 @@ export default function ComplaintBox({ ctvId, rows, houses, act, busy, onAdjust 
             )}
             {onAdjust && (
               <Button variant="secondary" onClick={() => onAdjust(c.house_id)}>
-                Thêm thưởng/trừ
+                Thêm khoản cộng / khấu trừ
               </Button>
             )}
             <Button variant="secondary" loading={busy === `claim${c.id}`} onClick={() => act(`claim${c.id}`, () => ctvApi.resolveComplaint(c.id))}>

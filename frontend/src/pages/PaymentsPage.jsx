@@ -1,5 +1,5 @@
 // Phiếu chi đã lập (/batches): mỗi lần trả cho 1 CTV, kể cả phiếu đã huỷ.
-// Phiếu chi do admin, kế toán, người kiểm duyệt lập ở tab Chờ trả (/accounting, /payouts/:ctvId); trang này chỉ đường sang đó
+// Phiếu chi do admin, kế toán, người kiểm duyệt lập ở tab Chờ thanh toán (/accounting, /payouts/:ctvId); trang này chỉ đường sang đó
 // và báo số hồ sơ / tiền đang chờ thanh toán (owed). Chưa có phiếu nào: hiện luôn các CTV đủ điều kiện trả ngay (slide Mai mục 65).
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -12,7 +12,7 @@ import { fold } from '@/utils/mapLayers'
 
 const STATUS = [
   { value: '', label: 'Tất cả' },
-  { value: 'da_chi', label: 'Đã chi' },
+  { value: 'da_chi', label: 'Đã thanh toán' },
   { value: 'huy', label: 'Đã huỷ' },
 ]
 const vnDay = (s) => new Date(s).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -23,7 +23,7 @@ function Overview({ s, err, retry }) {
   if (!s) return err ? <PageState err={err} retry={retry} /> : null
   return (
     <div className="kpis kpis-top">
-      <Kpi label="Đã chi" value={money(s.paid_total)} tone="done" sub="7 ngày gần nhất">
+      <Kpi label="Đã thanh toán" value={money(s.paid_total)} tone="done" sub="7 ngày gần nhất">
         <Spark days={s.days || []} />
       </Kpi>
       <Kpi label="CTV đã nhận" value={s.ctvs || 0} />
@@ -39,7 +39,7 @@ function Spark({ days }) {
   const v = keys.map((x) => by[x] || 0)
   const max = Math.max(...v, 1)
   return (
-    <svg className="spark" viewBox="0 0 160 28" preserveAspectRatio="none" role="img" aria-label="Đã chi 7 ngày gần nhất">
+    <svg className="spark" viewBox="0 0 160 28" preserveAspectRatio="none" role="img" aria-label="Đã thanh toán 7 ngày gần nhất">
       <title>{keys.map((x, i) => `${vnDate(x)}: ${money(v[i])}`).join('\n')}</title>
       <polyline points={v.map((n, i) => `${2 + i * 26},${26 - (n / max) * 24}`).join(' ')} fill="none" stroke="var(--tone-done)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
@@ -88,7 +88,7 @@ function ReadyList() {
           </tbody>
         </table>
       </div>
-      {ready.length > SHOW && <Link to="/accounting">Xem đủ {ready.length} CTV ở tab Chờ trả</Link>}
+      {ready.length > SHOW && <Link to="/accounting">Xem đủ {ready.length} CTV ở tab Chờ thanh toán</Link>}
     </div>
   )
 }
@@ -124,12 +124,12 @@ export default function PaymentsPage() {
   const canPay = ['admin', 'ketoan', 'kiemduyet'].includes(role) // máy chủ: admin, kế toán, người kiểm duyệt lập phiếu chi
   const waitingLink = '/houses?status=da_duyet'
   const owedText = owed.houses
-    ? `Chờ thanh toán ${money(owed.amount)}: ${owed.houses} hồ sơ đã duyệt của ${owed.ctvs} CTV, đã cộng thưởng/trừ. Đủ điều kiện trả ngay: ${owed.ready_ctvs || 0} CTV, ${money(owed.ready_amount)}.`
+    ? `Chờ thanh toán ${money(owed.amount)}: ${owed.houses} hồ sơ đã duyệt của ${owed.ctvs} CTV, đã tính khoản cộng / khấu trừ. Đủ điều kiện trả ngay: ${owed.ready_ctvs || 0} CTV, ${money(owed.ready_amount)}.`
     : ''
 
   return (
     <section className="stack">
-      <PageHead title="Chi trả CTV">
+      <PageHead title="Thanh toán CTV">
         <TestToggle />
         <Link className="btn btn-secondary" to={waitingLink}>
           Hồ sơ chờ thanh toán{owed.houses ? ` (${owed.houses})` : ''}
@@ -226,7 +226,7 @@ export default function PaymentsPage() {
                 (owedText || 'Chưa có hồ sơ nào chờ thanh toán.') +
                 (canPay
                   ? ' Chuyển khoản cho CTV rồi bấm Lập phiếu (hoặc Tạo phiếu chi để trả nhiều CTV một lần): mỗi CTV có 1 phiếu chi.'
-                  : ' Phiếu chi do kế toán lập ở tab Chờ trả sau khi chuyển khoản cho CTV.')
+                  : ' Phiếu chi do kế toán lập ở tab Chờ thanh toán sau khi chuyển khoản cho CTV.')
               }
             />
             {owed.houses > 0 && (

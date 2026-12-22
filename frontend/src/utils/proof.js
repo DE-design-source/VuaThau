@@ -11,6 +11,6 @@ export async function withReceipt(res, ids, file) {
       miss.push(`#${id}`)
     }
   }
-  if (miss.length) res.data.message = [res.data.message, `Chưa tải được ảnh UNC cho phiếu chi ${miss.join(', ')}.`].flat()
+  if (miss.length) res.data.message = [res.data.message, `Chưa tải được ảnh uỷ nhiệm chi cho phiếu chi ${miss.join(', ')}.`].flat()
   return res
 }

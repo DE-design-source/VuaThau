@@ -2057,7 +2057,7 @@ func (s *houseService) RemovePhoto(ctx context.Context, by *model.User, id, pid 
 	price := func(status string, amount int64, before, rest []model.Photo) (int64, bool, error) {
 		if status != model.StatusPending && status != model.StatusApproved {
 			if status == model.StatusPaid {
-				kept = "hồ sơ đã chi, giữ nguyên tiền"
+				kept = "hồ sơ đã thanh toán, giữ nguyên tiền"
 			}
 			return amount, false, nil
 		}
@@ -2139,7 +2139,7 @@ func (s *houseService) AdminAddPhotos(ctx context.Context, by *model.User, id in
 	switch {
 	case h.Status != model.StatusPending && h.Status != model.StatusApproved:
 		if h.Status == model.StatusPaid {
-			money = ", hồ sơ đã chi, giữ nguyên tiền"
+			money = ", hồ sơ đã thanh toán, giữ nguyên tiền"
 		}
 	case h.Amount != old:
 		money = ", tiền đang sửa tay, giữ nguyên"

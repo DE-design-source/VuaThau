@@ -26,7 +26,8 @@ func appraiserHouse(h *model.House) {
 }
 
 // payActs: thao tác về tiền / phiếu chi, thẩm định viên không thấy trong lịch sử hồ sơ.
-var payActs = []string{ActPaid, ActCancel, ActUnpay, ActReceipt, ActRef, ActAdjust, ActAdjDel, ActAmount}
+// "Thưởng / trừ tiền", "Xoá thưởng / trừ": tên cũ (trước 22/12/2026) còn trong nhật ký.
+var payActs = []string{ActPaid, ActCancel, ActUnpay, ActReceipt, ActRef, ActAdjust, ActAdjDel, ActAmount, "Thưởng / trừ tiền", "Xoá thưởng / trừ"}
 
 var (
 	moneyInNote = regexp.MustCompile(`-?\d{1,3}(?:\.\d{3})*đ`)
