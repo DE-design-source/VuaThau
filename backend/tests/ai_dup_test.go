@@ -85,7 +85,7 @@ func TestAIBoQuaAnhTrung(t *testing.T) {
 		t.Fatalf("kiểm ảnh trùng: ai=%v, lỗi %v", c.AI, c.Problems)
 	}
 
-	r = e.upload(t, "/api/v1/houses", second.AccessToken, "files", copies, nil)
+	r = e.upload(t, "/api/v1/houses", second.AccessToken, "files", copies, map[string]string{"meta": cameraMeta(len(copies), 10.52)})
 	expectStatus(t, r, http.StatusCreated)
 	decodeData(t, r, &up)
 	if st := waitAI(t, e, *up.HouseID); st != model.AIDone {

@@ -51,6 +51,9 @@ func (u Upload) Bytes() ([]byte, error) {
 }
 
 // Meta: thông tin camera trong app gửi kèm mỗi ảnh (ảnh vẽ lại không có EXIF): giờ chụp, GPS, địa chỉ.
+// ErrNotAppCamera: lý do từ chối ảnh CTV không chụp bằng máy ảnh trong app.
+const ErrNotAppCamera = "ảnh không chụp bằng máy ảnh trong app Vua Thầu, chụp lại bằng app"
+
 type Meta struct {
 	T    string   `json:"t"`
 	Lat  *float64 `json:"lat"`
@@ -881,6 +884,11 @@ const (
 func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte, m Meta, how saveHow) (string, error) {
 	if len(data) > MaxFileBytes {
 		return "ảnh quá 20MB", nil
+	}
+	// CTV nộp từ app: chỉ nhận ảnh chụp bằng máy ảnh trong app (app gửi kèm giờ chụp "t" cho từng ảnh);
+	// ảnh chọn từ thư viện (Timemark, ảnh cũ...) không có "t" (22/12/2026). Ảnh Messenger, ảnh admin thêm giữ như cũ.
+	if how == saveDraft && !minuteRE.MatchString(m.T) {
+		return ErrNotAppCamera, nil
 	}
 	sha := shaOf(data)
 	if hid, err := s.photos.HouseOfSHA(ctx, sha); err != nil {

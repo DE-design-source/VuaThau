@@ -733,7 +733,7 @@ func TestNghiemThuFlow(t *testing.T) {
 	}
 
 	// Ảnh trùng hệt: bị từ chối, không tạo hồ sơ
-	r = e.upload(t, "/api/v1/houses", ctv.AccessToken, "files", [][]byte{files[0]}, nil)
+	r = e.upload(t, "/api/v1/houses", ctv.AccessToken, "files", [][]byte{files[0]}, map[string]string{"meta": cameraMeta(1, 10.80)})
 	expectStatus(t, r, http.StatusOK)
 	decodeData(t, r, &up)
 	if up.HouseID != nil || len(up.Messages) != 1 || !strings.Contains(up.Messages[0], "đã nộp") {

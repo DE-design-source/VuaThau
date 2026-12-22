@@ -1,0 +1,55 @@
+package tests
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"vuathau/backend/internal/model"
+	"vuathau/backend/internal/service"
+)
+
+// 22/12/2026: CTV chỉ nộp ảnh chụp bằng máy ảnh trong app (app gửi kèm giờ chụp "t"). Ảnh chọn từ thư viện
+// (Timemark...) không có "t" thì bị từ chối, lúc tạo hồ sơ lẫn lúc thêm ảnh. Admin thêm ảnh trên web vẫn được.
+func TestCTVOnlyAppCameraPhotos(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	ctv, admin := e.register(t, "CTV chọn ảnh thư viện"), e.staff(t, model.RoleAdmin)
+
+	// Tạo hồ sơ bằng ảnh thư viện: không ảnh nào nhận, không tạo hồ sơ.
+	r := e.upload(t, "/api/v1/houses", ctv.AccessToken, "files", [][]byte{photo(t, 22120), photo(t, 22121)}, nil)
+	expectStatus(t, r, http.StatusOK)
+	var up uploadRes
+	decodeData(t, r, &up)
+	if up.HouseID != nil || len(up.Messages) != 2 || !strings.Contains(up.Messages[0], service.ErrNotAppCamera) {
+		t.Fatalf("ảnh thư viện phải bị từ chối: %s", r.Raw)
+	}
+
+	// Ảnh máy ảnh app (có "t") nhận; lẫn 1 ảnh không có "t" thì chỉ ảnh đó bị từ chối.
+	now := time.Now().In(service.VN).Format("2006-01-02 15:04")
+	meta := `[{"t":"` + now + `","lat":10.22,"lng":106.7},{}]`
+	r = e.upload(t, "/api/v1/houses", ctv.AccessToken, "files", [][]byte{photo(t, 22122), photo(t, 22123)}, map[string]string{"meta": meta})
+	expectStatus(t, r, http.StatusCreated)
+	decodeData(t, r, &up)
+	if up.HouseID == nil || up.Added != 1 || len(up.Messages) != 1 || !strings.Contains(up.Messages[0], service.ErrNotAppCamera) {
+		t.Fatalf("muốn nhận 1 ảnh app, từ chối 1 ảnh thư viện: %s", r.Raw)
+	}
+	hid := *up.HouseID
+
+	// Thêm ảnh thư viện vào hồ sơ đã có: từ chối.
+	r = e.upload(t, fmt.Sprintf("/api/v1/houses/%d/photos", hid), ctv.AccessToken, "files", [][]byte{photo(t, 22124)}, nil)
+	expectStatus(t, r, http.StatusOK)
+	decodeData(t, r, &up)
+	if up.Added != 0 || len(up.Messages) != 1 || !strings.Contains(up.Messages[0], service.ErrNotAppCamera) {
+		t.Fatalf("thêm ảnh thư viện phải bị từ chối: %s", r.Raw)
+	}
+
+	// Admin thêm ảnh trên web (không có "t"): vẫn nhận.
+	r = e.upload(t, fmt.Sprintf("/api/v1/houses/%d/photos/admin", hid), admin.AccessToken, "files", [][]byte{photo(t, 22125)}, nil)
+	expectStatus(t, r, http.StatusOK)
+	if n := roOne[int](t, e, `SELECT count(*) FROM photos WHERE house_id = $1`, hid); n != 2 {
+		t.Fatalf("%d ảnh trong hồ sơ (muốn 2: 1 ảnh app + 1 ảnh admin)", n)
+	}
+}

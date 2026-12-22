@@ -288,7 +288,7 @@ func TestRACreateFailedThenRetry(t *testing.T) {
 	if n := roOne[int](t, e, `SELECT count(*) FROM houses`); n != 0 {
 		t.Fatalf("còn %d nháp mồ côi", n)
 	}
-	r, err := e.house.Create(context.Background(), &u, []service.Upload{{Name: "1", Data: photo(t, 64100)}}, "", "req-x")
+	r, err := e.house.Create(context.Background(), &u, []service.Upload{{Name: "1", Data: photo(t, 64100)}}, cameraMeta(1, 10.64), "req-x")
 	if err != nil || r.HouseID == nil {
 		t.Fatalf("gửi lại: %+v %v", r, err)
 	}
