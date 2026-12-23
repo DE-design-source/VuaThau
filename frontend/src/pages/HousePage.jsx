@@ -276,7 +276,7 @@ function House({ id, d, reload, order, fromQueue }) {
                 <hr />
                 <div className="stack-sm">
                   <span className="cap">Chuyển khoản cho cộng tác viên</span>
-                  <div className="hp-box hp-box-3">
+                  <div className="hp-box hp-box-4">
                     <div>
                       <span className="cap">Ngân hàng</span>
                       <div>{bank.name || '—'}</div>
@@ -285,12 +285,16 @@ function House({ id, d, reload, order, fromQueue }) {
                       <span className="cap">Chủ tài khoản</span>
                       <div>{bank.owner || (h.ctv_bank ? '—' : <span className="muted">Chưa có tài khoản</span>)}</div>
                     </div>
+                    {/* góp ý 23/12/2026: số tài khoản thành cột riêng, luôn hiện (kể cả trùng số điện thoại) */}
+                    <div>
+                      <span className="cap">Số tài khoản</span>
+                      <div>{bank.no || '—'}</div>
+                    </div>
                     <div>
                       <span className="cap">Số điện thoại</span>
                       <div>{h.ctv_phone || '—'}</div>
                     </div>
                   </div>
-                  {bank.no && bank.no.replace(/\D/g, '') !== (h.ctv_phone || '').replace(/\D/g, '') &&<small className="muted">Số tài khoản: {bank.no}</small>}
                   {!h.ctv_bank && h.source !== 'inbox' && h.status !== 'da_chi' && !rejected && (
                     <NoBank h={h} act={act} busy={busy} />
                   )}
