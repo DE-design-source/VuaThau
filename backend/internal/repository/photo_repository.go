@@ -27,7 +27,7 @@ type PhotoRepository interface {
 	DeleteDraft(ctx context.Context, id, houseID int64, minSent int) (*model.Photo, error)
 	InsertVideoDraft(ctx context.Context, v *model.Video, max int) error
 	DeleteVideoDraft(ctx context.Context, id, houseID int64) (*model.Video, error)
-	// HouseOfSHA: hồ sơ đã có ảnh trùng hệt (sha256), 0 nếu chưa có.
+	// HouseOfSHA: hồ sơ đầu tiên đã có ảnh trùng hệt (sha256), 0 nếu chưa có. Admin thêm được cùng file vào nhiều hồ sơ (056).
 	HouseOfSHA(ctx context.Context, sha string) (int64, error)
 	AllDHashes(ctx context.Context) ([]DHashRow, error)
 	// SimHashes: sim_hash các ảnh của hồ sơ theo thứ tự id (như ListByHouse), "" = ảnh cũ chưa băm.
@@ -110,7 +110,7 @@ func (r *photoRepository) Insert(ctx context.Context, p *model.Photo) error {
 
 func (r *photoRepository) HouseOfSHA(ctx context.Context, sha string) (int64, error) {
 	var id int64
-	err := r.db.QueryRow(ctx, `SELECT house_id FROM photos WHERE sha256 = $1`, sha).Scan(&id)
+	err := r.db.QueryRow(ctx, `SELECT house_id FROM photos WHERE sha256 = $1 ORDER BY id LIMIT 1`, sha).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

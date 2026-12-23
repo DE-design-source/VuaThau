@@ -891,9 +891,10 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 		return ErrNotAppCamera, nil
 	}
 	sha := shaOf(data)
+	// Admin thêm ảnh: cùng file đã ở hồ sơ khác vẫn nhận (góp ý 23/12/2026); trùng trong chính hồ sơ thì CSDL chặn.
 	if hid, err := s.photos.HouseOfSHA(ctx, sha); err != nil {
 		return "", err
-	} else if hid > 0 {
+	} else if hid > 0 && how != saveAdmin {
 		return fmt.Sprintf("ảnh này đã nộp ở hồ sơ %s", hsID(hid)), nil
 	}
 	// ảnh admin đã xoá vì không đạt: không nhận lại (CTV gửi lại, Messenger đồng bộ kéo lại)
@@ -936,7 +937,6 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 		}
 	}
 	// Admin thêm ảnh: thêm tự do, không đánh dấu trùng ảnh hồ sơ khác (góp ý 23/12/2026); ảnh vẫn tính tiền.
-	// Cùng một file (cùng sha256) đã có ở hồ sơ khác vẫn không nhận được: CSDL giữ mỗi file 1 lần.
 	var dup *int64
 	if how != saveAdmin {
 		d, err := s.dupHouse(ctx, dh)
@@ -964,6 +964,8 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 	}
 	if err := insert(ctx, p); err != nil {
 		switch {
+		case errors.Is(err, repository.ErrDuplicate) && how == saveAdmin:
+			return "ảnh này đã có trong hồ sơ", nil
 		case errors.Is(err, repository.ErrDuplicate):
 			return "ảnh này vừa được nộp", nil
 		case errors.Is(err, repository.ErrFull):

@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"strings"
@@ -86,5 +87,24 @@ func TestAdminAddPhotosNoDupMark(t *testing.T) {
 	}
 	if n := roOne[int](t, e, `SELECT count(*) FROM photos WHERE house_id = $1 AND dup_of IS NOT NULL`, hid); n != 1 {
 		t.Fatalf("ảnh admin thêm không được đánh dấu trùng: %d ảnh trùng (muốn 1, của CTV)", n)
+	}
+
+	// Đúng y file đã có ở hồ sơ khác: CTV bị chặn, admin thêm được; thêm lần 2 vào cùng hồ sơ thì báo đã có.
+	r = e.upload(t, fmt.Sprintf("/api/v1/houses/%d/photos", hid), b.AccessToken, "files", [][]byte{orig}, map[string]string{"meta": cameraMeta(1, 10.32)})
+	expectStatus(t, r, http.StatusOK)
+	decodeData(t, r, &up)
+	if up.Added != 0 || len(up.Messages) != 1 || !strings.Contains(up.Messages[0], "đã nộp ở hồ sơ") {
+		t.Fatalf("CTV nộp lại đúng file hồ sơ khác phải bị chặn: %s", r.Raw)
+	}
+	for i, want := range []string{"", "đã có trong hồ sơ"} {
+		r = e.upload(t, fmt.Sprintf("/api/v1/houses/%d/photos/admin", hid), admin.AccessToken, "files", [][]byte{orig}, nil)
+		expectStatus(t, r, http.StatusOK)
+		decodeData(t, r, &up)
+		if (want == "" && up.Added != 1) || (want != "" && (up.Added != 0 || len(up.Messages) != 1 || !strings.Contains(up.Messages[0], want))) {
+			t.Fatalf("admin thêm đúng file hồ sơ khác, lần %d: %s", i+1, r.Raw)
+		}
+	}
+	if n := roOne[int](t, e, `SELECT count(*) FROM photos WHERE sha256 = $1`, fmt.Sprintf("%x", sha256.Sum256(orig))); n != 2 {
+		t.Fatalf("file phải nằm ở 2 hồ sơ: %d dòng", n)
 	}
 }
