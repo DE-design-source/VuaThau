@@ -1483,6 +1483,12 @@ func (s *houseService) startAI(hid int64, only []int64) {
 		if !safe.Run(fmt.Sprintf("AI hồ sơ #%d", hid), func() { err = s.runAI(ctx, hid, only) }) {
 			err = errors.New("lỗi bất ngờ (panic)")
 		}
+		if err == nil {
+			// AI vừa điền địa chỉ / nhà thầu còn trống (vd đọc biển trong ảnh admin thêm): đủ thì bỏ nhãn Chờ phân loại như lúc admin sửa
+			if h, gerr := s.houses.Get(ctx, hid); gerr == nil {
+				s.clearLoose(ctx, h, h)
+			}
+		}
 		if err != nil {
 			log.Printf("AI hồ sơ #%d: %v", hid, err)
 			// không để hồ sơ kẹt ở "AI đang đọc"

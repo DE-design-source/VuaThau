@@ -108,3 +108,43 @@ func TestAdminAddPhotosNoDupMark(t *testing.T) {
 		t.Fatalf("file phải nằm ở 2 hồ sơ: %d dòng", n)
 	}
 }
+
+// 23/12/2026 (HS-01176): hồ sơ Chờ phân loại, admin thêm ảnh có biển, AI đọc ra nhà thầu: đủ địa chỉ + nhà thầu thì bỏ nhãn, duyệt được.
+func TestLooseClearedWhenAIFillsContractor(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t, func(s *envSettings) { s.ai = &fakeAI{} })
+	ctv, admin := e.register(t, "CTV Messenger"), e.staff(t, model.RoleAdmin)
+	r := e.upload(t, "/api/v1/houses", ctv.AccessToken, "files", [][]byte{photo(t, 23230)}, map[string]string{"meta": cameraMeta(1, 10.33)})
+	expectStatus(t, r, http.StatusCreated)
+	var up uploadRes
+	decodeData(t, r, &up)
+	hid := *up.HouseID
+	wait := func(cond string) bool {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+			if roOne[bool](t, e, `SELECT `+cond+` FROM houses WHERE id = $1`, hid) {
+				return true
+			}
+		}
+		return false
+	}
+	if !wait(`ai_state IN ('` + model.AIDone + `', '` + model.AIFailed + `')`) {
+		t.Fatal("AI chưa đọc xong")
+	}
+	e.roExec(t, `UPDATE houses SET contractor_name = '', contractor_phone = '', address = 'Đường Số 2, Bình Thủy, Cần Thơ', status = 'cho_duyet', dup = $2 WHERE id = $1`,
+		hid, model.LooseLabel+": ảnh Messenger chatbot không ghi hồ sơ, admin điền nhà thầu. Gần hồ sơ HS-00001 (cách khoảng 23m)")
+	r = raReview(t, e, admin.AccessToken, hid, map[string]any{"action": "duyet"})
+	expectStatus(t, r, http.StatusConflict)
+	if !strings.Contains(string(r.Raw), "Chờ phân loại") {
+		t.Fatalf("chưa đủ nhà thầu phải chặn duyệt vì Chờ phân loại: %s", r.Raw)
+	}
+
+	r = e.upload(t, fmt.Sprintf("/api/v1/houses/%d/photos/admin", hid), admin.AccessToken, "files", [][]byte{photo(t, 23231)}, nil)
+	expectStatus(t, r, http.StatusOK)
+	if !wait(`contractor_name <> '' AND dup NOT LIKE '` + model.LooseLabel + `%'`) {
+		t.Fatalf("AI điền nhà thầu mà còn nhãn: %q", roOne[string](t, e, `SELECT dup FROM houses WHERE id = $1`, hid))
+	}
+	if d := roOne[string](t, e, `SELECT dup FROM houses WHERE id = $1`, hid); !strings.HasPrefix(d, "Gần hồ sơ") {
+		t.Fatalf("cảnh báo trùng công trình phải giữ lại: %q", d)
+	}
+	expectStatus(t, raReview(t, e, admin.AccessToken, hid, map[string]any{"action": "duyet"}), http.StatusOK)
+}
