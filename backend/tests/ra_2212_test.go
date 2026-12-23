@@ -53,3 +53,38 @@ func TestCTVOnlyAppCameraPhotos(t *testing.T) {
 		t.Fatalf("%d ảnh trong hồ sơ (muốn 2: 1 ảnh app + 1 ảnh admin)", n)
 	}
 }
+
+// Góp ý 23/12/2026: admin thêm ảnh tự do, ảnh gần giống ảnh hồ sơ khác không bị đánh dấu trùng (vẫn tính tiền).
+// CTV nộp ảnh gần giống thì vẫn bị đánh dấu trùng như cũ.
+func TestAdminAddPhotosNoDupMark(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	a, b, admin := e.register(t, "CTV hồ sơ gốc"), e.register(t, "CTV hồ sơ khác"), e.staff(t, model.RoleAdmin)
+	orig := photo(t, 23120)
+	r := e.upload(t, "/api/v1/houses", a.AccessToken, "files", [][]byte{orig}, map[string]string{"meta": cameraMeta(1, 10.31)})
+	expectStatus(t, r, http.StatusCreated)
+	r = e.upload(t, "/api/v1/houses", b.AccessToken, "files", [][]byte{photo(t, 23121)}, map[string]string{"meta": cameraMeta(1, 10.32)})
+	expectStatus(t, r, http.StatusCreated)
+	var up uploadRes
+	decodeData(t, r, &up)
+	hid := *up.HouseID
+
+	// CTV nộp bản sao gần giống: vẫn bị đánh dấu trùng.
+	r = e.upload(t, fmt.Sprintf("/api/v1/houses/%d/photos", hid), b.AccessToken, "files", [][]byte{reencode(t, orig)}, map[string]string{"meta": cameraMeta(1, 10.32)})
+	expectStatus(t, r, http.StatusOK)
+	if n := roOne[int](t, e, `SELECT count(*) FROM photos WHERE house_id = $1 AND dup_of IS NOT NULL`, hid); n != 1 {
+		t.Fatalf("ảnh CTV gần giống phải bị đánh dấu trùng: %d ảnh trùng", n)
+	}
+
+	// Admin thêm bản sao gần giống khác: nhận, không đánh dấu trùng.
+	again := reencode(t, reencode(t, orig))
+	r = e.upload(t, fmt.Sprintf("/api/v1/houses/%d/photos/admin", hid), admin.AccessToken, "files", [][]byte{again}, nil)
+	expectStatus(t, r, http.StatusOK)
+	decodeData(t, r, &up)
+	if up.Added != 1 {
+		t.Fatalf("admin thêm ảnh phải nhận: %s", r.Raw)
+	}
+	if n := roOne[int](t, e, `SELECT count(*) FROM photos WHERE house_id = $1 AND dup_of IS NOT NULL`, hid); n != 1 {
+		t.Fatalf("ảnh admin thêm không được đánh dấu trùng: %d ảnh trùng (muốn 1, của CTV)", n)
+	}
+}

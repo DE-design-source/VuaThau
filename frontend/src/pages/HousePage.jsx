@@ -539,7 +539,7 @@ function Split({ id, ps, videos, act, busy, onMade }) {
 }
 
 /** Admin thêm ảnh / video vào hồ sơ (04/12/2026: có xoá thì có thêm; 10/12/2026: thêm cả video), vd CTV gửi bổ sung qua Zalo
- *  hay thêm lại ảnh xoá nhầm. Máy chủ vẫn kiểm trùng, AI đọc ảnh mới; hồ sơ chờ duyệt / đã duyệt tự tính lại tiền
+ *  hay thêm lại ảnh xoá nhầm. Ảnh admin thêm không bị đánh dấu trùng (23/12/2026), AI đọc ảnh mới; hồ sơ chờ duyệt / đã duyệt tự tính lại tiền
  *  (trừ tiền sửa tay), đã chi giữ nguyên. */
 function AddPhotos({ id, n, status, act, busy }) {
   const input = useRef(null)
@@ -585,7 +585,7 @@ function AddPhotos({ id, n, status, act, busy }) {
         <Icon name="plus" size={15} /> Thêm ảnh / video
       </Button>
       <span className="muted">
-        Hồ sơ có {n} ảnh. Ảnh, video thêm vẫn được kiểm trùng, CTV thấy trong lịch sử.{money}
+        Hồ sơ có {n} ảnh. Ảnh admin thêm không bị kiểm trùng, CTV thấy trong lịch sử.{money}
       </span>
     </div>
   )

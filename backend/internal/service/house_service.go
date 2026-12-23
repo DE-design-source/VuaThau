@@ -935,9 +935,15 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 			return fmt.Sprintf("ảnh gần giống ảnh %02d đã có trong hồ sơ, chụp góc khác", n), nil
 		}
 	}
-	dup, err := s.dupHouse(ctx, dh)
-	if err != nil {
-		return "", err
+	// Admin thêm ảnh: thêm tự do, không đánh dấu trùng ảnh hồ sơ khác (góp ý 23/12/2026); ảnh vẫn tính tiền.
+	// Cùng một file (cùng sha256) đã có ở hồ sơ khác vẫn không nhận được: CSDL giữ mỗi file 1 lần.
+	var dup *int64
+	if how != saveAdmin {
+		d, err := s.dupHouse(ctx, dh)
+		if err != nil {
+			return "", err
+		}
+		dup = d
 	}
 	if err := s.files.SavePhoto(sha, data, nil); err != nil {
 		return "", err
