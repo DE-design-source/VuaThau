@@ -68,7 +68,7 @@ export default function SaleProjectPage() {
                   <Icon name="pin" size={16} /> Xem Google Maps
                 </a>
                 <Button variant="ghost" onClick={() => copyGmap(p.lat, p.lng)}>
-                  Chép link
+                  Chép toạ độ
                 </Button>
               </span>
             )}

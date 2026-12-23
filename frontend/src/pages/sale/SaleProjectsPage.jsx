@@ -107,8 +107,8 @@ export default function SaleProjectsPage() {
                         <a href={gmapUrl(r.lat, r.lng)} target="_blank" rel="noreferrer">
                           Google Maps
                         </a>
-                        <a className="d-block" href="#chep-link" onClick={(e) => (e.preventDefault(), copyGmap(r.lat, r.lng))}>
-                          Chép link
+                        <a className="d-block" href="#chep-toa-do" onClick={(e) => (e.preventDefault(), copyGmap(r.lat, r.lng))}>
+                          Chép toạ độ
                         </a>
                       </>
                     ) : (

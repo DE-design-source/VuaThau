@@ -1046,7 +1046,7 @@ function InfoForm({ id, h, act, busy, stages, aiTag, editable, onDirty }) {
               </svg>
               Xem trên Google Maps
             </a>
-            <button type="button" className="hp-copy" title="Chép link Google Maps" onClick={() => copyGmap(h.lat, h.lng)}>
+            <button type="button" className="hp-copy" title="Chép toạ độ" onClick={() => copyGmap(h.lat, h.lng)}>
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 <rect x="5" y="5" width="9" height="9" rx="1.5" />
                 <path d="M11 2.5H3.5a1 1 0 0 0-1 1V11" />

@@ -84,10 +84,10 @@ export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'A
 /** Link Google Maps của 1 toạ độ: mở được trên máy tính, iPhone, Android (mở app Google Maps nếu có). Không cần key. */
 export const gmapUrl = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
 
-/** Chép toạ độ + link Google Maps: dán vào Zalo, Messenger thì bấm link; dán vào ô tìm kiếm Google Maps thì Maps đọc
- *  toạ độ (ô tìm kiếm không đọc link: góp ý 23/12/2026). */
+/** Chép toạ độ đúng dạng Google Maps chép khi bấm chuột phải ("10.800367, 106.780272"): dán vào ô tìm kiếm
+ *  Google Maps là ra đúng điểm (góp ý anh Phong 23/12/2026). */
 export const copyGmap = (lat, lng) =>
-  copyText(`${lat}, ${lng} ${gmapUrl(lat, lng)}`, 'Đã chép toạ độ và link Google Maps, dán vào Zalo / Messenger hoặc ô tìm kiếm Google Maps.')
+  copyText(`${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}`, 'Đã chép toạ độ, dán vào ô tìm kiếm Google Maps.')
 
 /** Chép chữ vào bộ nhớ tạm rồi báo; trình duyệt không cho chép thì báo cách chép tay. */
 export const copyText = (text, done = 'Đã chép.') =>
