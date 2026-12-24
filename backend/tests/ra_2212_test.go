@@ -148,3 +148,28 @@ func TestLooseClearedWhenAIFillsContractor(t *testing.T) {
 	}
 	expectStatus(t, raReview(t, e, admin.AccessToken, hid, map[string]any{"action": "duyet"}), http.StatusOK)
 }
+
+// 24/12/2026 (HS-00036): sale tìm đúng mã hồ sơ chưa duyệt thì được báo mã đó chưa duyệt, không lộ hồ sơ.
+func TestSaleSearchPendingHouse(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	ctv, admin, sale := e.register(t, "CTV chờ duyệt"), e.staff(t, model.RoleAdmin), e.staff(t, model.RoleSale)
+	id := e.newHouse(t, ctv, 5, 24120, 10.51)
+	search := func(tok string) service.SaleProjectList {
+		r := e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/sale/projects?q=HS-%05d", id), tok, nil)
+		expectStatus(t, r, http.StatusOK)
+		var l service.SaleProjectList
+		decodeData(t, r, &l)
+		return l
+	}
+	if l := search(sale.AccessToken); len(l.Rows) != 0 || l.Pending != id {
+		t.Fatalf("sale tìm hồ sơ chờ duyệt: %+v", l)
+	}
+	if l := search(admin.AccessToken); len(l.Rows) != 1 || l.Pending != 0 {
+		t.Fatalf("admin thấy cả hồ sơ chờ duyệt: %+v", l)
+	}
+	expectStatus(t, raReview(t, e, admin.AccessToken, id, map[string]any{"action": "duyet"}), http.StatusOK)
+	if l := search(sale.AccessToken); len(l.Rows) != 1 || l.Pending != 0 {
+		t.Fatalf("duyệt xong sale phải thấy: %+v", l)
+	}
+}

@@ -121,7 +121,11 @@ export default function SaleProjectsPage() {
           </table>
         </div>
       ) : (
-        <Empty title="Không có dự án nào" text="Thử bỏ bớt bộ lọc." />
+        d.pending ? (
+          <Empty title={`${hsId(d.pending)} chưa duyệt`} text="Duyệt xong mới hiện ở Dự án." />
+        ) : (
+          <Empty title="Không có dự án nào" text="Thử bỏ bớt bộ lọc." />
+        )
       )}
       <Pager page={d.page} pages={d.pages} onGo={(p) => go({ page: p > 1 ? String(p) : '' })} />
     </section>

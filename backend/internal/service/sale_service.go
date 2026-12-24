@@ -49,6 +49,8 @@ type SaleProjectList struct {
 	Found int                      `json:"found"`
 	Page  int                      `json:"page"`
 	Pages int                      `json:"pages"`
+	// Pending: tài khoản sale tìm đúng mã 1 hồ sơ chưa duyệt (chờ duyệt / trả lại): báo mã đó chưa duyệt thay vì "không có" (24/12/2026)
+	Pending int64 `json:"pending,omitempty"`
 }
 
 // SalePhoto: ảnh công trình, chỉ giờ chụp và vị trí.
@@ -203,7 +205,13 @@ func (s *houseService) SaleProjects(ctx context.Context, f repository.SaleFilter
 	for i := range rows {
 		rows[i].ProvinceName = provinceName(rows[i].Province)
 	}
-	return &SaleProjectList{Rows: rows, Found: total, Page: page, Pages: max(1, (total+salePageSize-1)/salePageSize)}, nil
+	res := &SaleProjectList{Rows: rows, Found: total, Page: page, Pages: max(1, (total+salePageSize-1)/salePageSize)}
+	if id, ok := repository.HouseIDQuery(f.Q); ok && f.Approved && total == 0 {
+		if h, err := s.houses.Get(ctx, id); err == nil && (h.Status == model.StatusPending || h.Status == model.StatusReturned) {
+			res.Pending = id
+		}
+	}
+	return res, nil
 }
 
 // AppraiserProjects: dự án cho CTV có quyền thẩm định (mục Thẩm định trên app). SĐT nhà thầu hiện như thẩm định viên
