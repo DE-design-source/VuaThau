@@ -157,7 +157,8 @@ type House struct {
 	ThumbSign         bool              `json:"thumb_sign,omitempty"` // ảnh đầu của Thumbs là ảnh biển báo
 	PhotosTotal       int               `json:"photos_total"`
 	PhotosValid       int               `json:"photos_valid"`
-	VIP               bool              `json:"vip"` // chụp công trình này đầu tiên (không có hồ sơ nào gần đó gửi sớm hơn)
+	VIP               bool              `json:"vip"`                 // chụp công trình này đầu tiên (không có hồ sơ nào gần đó gửi sớm hơn)
+	Appraised         bool              `json:"appraised,omitempty"` // danh sách hồ sơ (admin): đã có phiếu thẩm định (góp ý 22/12/2026)
 }
 
 // Loại chụp: chỉ bên ngoài công trình / cả bên trong lẫn bên ngoài (tính tiền khác nhau).

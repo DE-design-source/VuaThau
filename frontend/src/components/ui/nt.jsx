@@ -433,6 +433,7 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                     <span>
                       <span className="id">{hsId(r.id)}</span>
                       {r.vip && <span className="vip-tag" title="CTV chụp công trình này đầu tiên">VIP</span>}
+                      {r.appraised && <span className="appr-tag" title="Đã có phiếu thẩm định">Thẩm định</span>}
                       {r.source === 'inbox' && <span className="src">Messenger</span>}
                       <span className="d-block row-title">{r.address || <span className="muted">(chưa có địa chỉ)</span>}</span>
                       {thumbs && (

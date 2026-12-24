@@ -259,6 +259,24 @@ func (r *houseRepository) AppraisedBy(ctx context.Context, uid int64, ids []int6
 	return out, rows.Err()
 }
 
+// AppraisedAny: hồ sơ trong ids đã có ít nhất 1 phiếu thẩm định.
+func (r *houseRepository) AppraisedAny(ctx context.Context, ids []int64) (map[int64]bool, error) {
+	rows, err := r.db.Query(ctx, `SELECT DISTINCT house_id FROM house_appraisals WHERE house_id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // SaleCanSeeHouse: sale được xem ảnh của hồ sơ này không.
 func (r *houseRepository) SaleCanSeeHouse(ctx context.Context, id int64, approved bool) (bool, error) {
 	vis := saleVisible

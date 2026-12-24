@@ -2389,6 +2389,9 @@ func (s *houseService) Overview(ctx context.Context, u *model.User, q OverviewQu
 	if err := s.markVIP(ctx, res.Rows); err != nil {
 		return nil, err
 	}
+	if err := s.markAppraised(ctx, res.Rows); err != nil {
+		return nil, err
+	}
 	if res.CTVTotal, err = s.users.CountCTVs(ctx); err != nil {
 		return nil, err
 	}

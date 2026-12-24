@@ -3865,6 +3865,17 @@ details.card > summary strong {
   font-size: 10.5px;
   letter-spacing: 0.02em;
 }
+/* hồ sơ đã có phiếu thẩm định (góp ý 22/12/2026) */
+.appr-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tone-ok-bg);
+  color: var(--tone-ok);
+  font: 700 10.5px/17px var(--font-sans);
+  letter-spacing: 0.02em;
+}
 /* bảng trong thẻ: sát mép thẻ (thẻ lề 24px) */
 .table-wrap {
   margin: 0 -24px;

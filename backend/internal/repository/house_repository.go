@@ -104,6 +104,7 @@ type HouseRepository interface {
 	SaleProject(ctx context.Context, id int64, approved bool) (*SaleProject, error)
 	SaleCanSeeHouse(ctx context.Context, id int64, approved bool) (bool, error)
 	AppraisedBy(ctx context.Context, uid int64, ids []int64) (map[int64]bool, error)
+	AppraisedAny(ctx context.Context, ids []int64) (map[int64]bool, error)
 	Contractors(ctx context.Context, q string, approved bool) ([]Contractor, error)
 	OtherSites(ctx context.Context, ctvID int64, since time.Time) ([]OtherSite, error)
 	SiteDates(ctx context.Context) ([]SiteDate, error)
