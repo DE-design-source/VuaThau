@@ -224,6 +224,22 @@ func stampCoord(text string) (*float64, *float64) {
 	return lat, lng
 }
 
+// stampOf: toạ độ in trên ảnh (đọc dải chữ); nil nếu không có máy đọc chữ hoặc không đọc được.
+func (s *houseService) stampOf(ctx context.Context, b []byte) (*float64, *float64) {
+	reader, _ := s.ocr.(ocr.StampReader)
+	if reader == nil {
+		return nil, nil
+	}
+	text, err := reader.Stamp(ctx, b)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("đọc dải chữ ảnh: %v", err)
+		}
+		return nil, nil
+	}
+	return stampCoord(text)
+}
+
 // readShots: tải ảnh của đợt, đọc toạ độ in trên ảnh (2 ảnh cùng lúc: Tesseract tốn RAM).
 func (s *houseService) readShots(ctx context.Context, msgs []inbox.PhotoMessage) ([]looseShot, error) {
 	type job struct {
@@ -240,7 +256,6 @@ func (s *houseService) readShots(ctx context.Context, msgs []inbox.PhotoMessage)
 		}
 	}
 	out := make([]looseShot, len(jobs))
-	reader, _ := s.ocr.(ocr.StampReader)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var first error
@@ -260,13 +275,7 @@ func (s *houseService) readShots(ctx context.Context, msgs []inbox.PhotoMessage)
 					continue
 				}
 				sh := looseShot{key: j.key, sent: j.sent, data: b}
-				if reader != nil {
-					if text, err := reader.Stamp(ctx, b); err == nil {
-						sh.lat, sh.lng = stampCoord(text)
-					} else if ctx.Err() == nil {
-						log.Printf("đọc dải chữ ảnh %s: %v", j.key, err)
-					}
-				}
+				sh.lat, sh.lng = s.stampOf(ctx, b)
 				out[j.i] = sh
 			}
 		}()

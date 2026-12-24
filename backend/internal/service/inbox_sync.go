@@ -381,7 +381,12 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 			return false, false, fmt.Errorf("tải ảnh %s: %w", im.Key, err)
 		}
 		files = append(files, Upload{Name: fmt.Sprintf("Ảnh %d", i+1), Data: b})
-		metas = append(metas, Meta{T: sent, Lat: lat, Lng: lng, Addr: addr})
+		// toạ độ in trên chính ảnh (Timemark...); không đọc được thì toạ độ chatbot ghi. Toạ độ hồ sơ: ảnh đạt đầu tiên (submitInbox)
+		pl, pg := s.stampOf(ctx, b)
+		if pl == nil {
+			pl, pg = lat, lng
+		}
+		metas = append(metas, Meta{T: sent, Lat: pl, Lng: pg, Addr: addr})
 	}
 	ok, _, err := s.takeFiles(ctx, hid, files, metas, saveDirect)
 	if err != nil {
