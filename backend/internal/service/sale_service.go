@@ -16,6 +16,9 @@ import (
 
 const salePageSize = 30
 
+// saleNearPageSize: quét quanh tôi hiện 1 lần tới 100 công trình gần nhất (ghim trên bản đồ)
+const saleNearPageSize = 100
+
 // SaleMapData: công trình trên bản đồ + số công trình đủ 34 tỉnh.
 type SaleMapData struct {
 	Points    []repository.SalePoint `json:"points"`
@@ -198,14 +201,21 @@ func (s *houseService) SaleProjects(ctx context.Context, f repository.SaleFilter
 		f.Province = ""
 	}
 	page = max(page, 1)
-	rows, total, err := s.houses.SaleProjects(ctx, f, salePageSize, (page-1)*salePageSize)
+	size := salePageSize
+	if f.Near != nil {
+		size = saleNearPageSize
+	}
+	rows, total, err := s.houses.SaleProjects(ctx, f, size, (page-1)*size)
 	if err != nil {
 		return nil, err
 	}
 	for i := range rows {
 		rows[i].ProvinceName = provinceName(rows[i].Province)
+		if n := f.Near; n != nil && rows[i].Lat != nil && rows[i].Lng != nil {
+			rows[i].Dist = ptr(int(math.Round(haversineKm(n.Lat, n.Lng, *rows[i].Lat, *rows[i].Lng) * 1000)))
+		}
 	}
-	res := &SaleProjectList{Rows: rows, Found: total, Page: page, Pages: max(1, (total+salePageSize-1)/salePageSize)}
+	res := &SaleProjectList{Rows: rows, Found: total, Page: page, Pages: max(1, (total+size-1)/size)}
 	if id, ok := repository.HouseIDQuery(f.Q); ok && f.Approved && total == 0 {
 		if h, err := s.houses.Get(ctx, id); err == nil && (h.Status == model.StatusPending || h.Status == model.StatusReturned) {
 			res.Pending = id

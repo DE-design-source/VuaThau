@@ -130,6 +130,29 @@ func TestCTVThamDinh(t *testing.T) {
 	if !has(sep+"phieu=da", hid) || has(sep+"phieu=chua", hid) || !has(sep+"phieu=chua", other) || has(sep+"phieu=da", other) {
 		t.Fatal("lọc đã chấm / chưa chấm sai")
 	}
+	// quét quanh tôi (25/12/2026): đứng ở công trình other (10.86, 106.7); own ở 10.84 cách ~2,2 km
+	near := func(q string) []repository.SaleProject {
+		t.Helper()
+		var pl service.SaleProjectList
+		decodeData(t, e.do(t, http.MethodGet, "/api/v1/sale/projects?lat=10.86&lng=106.7"+q, td.AccessToken, nil), &pl)
+		return pl.Rows
+	}
+	idx := func(rows []repository.SaleProject, id int64) int {
+		return slices.IndexFunc(rows, func(p repository.SaleProject) bool { return p.ID == id })
+	}
+	in1 := near("&r=1000")
+	if i := idx(in1, other); i < 0 || in1[i].Dist == nil || *in1[i].Dist > 50 || idx(in1, own) >= 0 {
+		t.Fatalf("bán kính 1 km: có other (cách ~0 m), không có own: %+v", in1)
+	}
+	in5 := near("&r=5000")
+	if a, b := idx(in5, other), idx(in5, own); a < 0 || b < 0 || a > b || *in5[b].Dist < 2000 || *in5[b].Dist > 2500 {
+		t.Fatalf("bán kính 5 km: gần nhất trước, own cách ~2,2 km: %+v", in5)
+	}
+	if rows := near("&r=5000&phieu=chua"); idx(rows, other) < 0 || idx(rows, hid) >= 0 {
+		t.Fatal("quét kèm lọc chưa chấm sai")
+	}
+	expectStatus(t, e.do(t, http.MethodGet, "/api/v1/sale/projects?lat=10.86&lng=106.7&r=700", td.AccessToken, nil), http.StatusBadRequest)
+	expectStatus(t, e.do(t, http.MethodGet, "/api/v1/sale/projects?lat=abc&lng=106.7&r=500", td.AccessToken, nil), http.StatusBadRequest)
 	// CTV thường vẫn bị chặn; tắt quyền thì hết vào
 	expectStatus(t, e.do(t, http.MethodGet, list, plain.AccessToken, nil), http.StatusForbidden)
 	expectStatus(t, e.getRaw(t, photo, plain.AccessToken), http.StatusNotFound)

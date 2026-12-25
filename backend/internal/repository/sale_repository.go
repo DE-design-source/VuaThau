@@ -67,6 +67,20 @@ type SaleProject struct {
 	CoverID         *int64    `json:"cover_id"`
 	Photos          int       `json:"photos"`
 	Appraised       bool      `json:"appraised,omitempty"` // CTV thẩm định: mình đã lưu phiếu (app, mục Thẩm định)
+	// Dist: mét từ vị trí thẩm định viên tới công trình, chỉ khi quét quanh tôi (SaleFilter.Near)
+	Dist *int `json:"dist,omitempty"`
+}
+
+// SaleNear: quét công trình quanh 1 vị trí (app, mục Thẩm định, 25/12/2026): toạ độ GPS trên ảnh, trong M mét.
+type SaleNear struct {
+	Lat, Lng float64
+	M        int
+}
+
+// distSQL: mét từ (lat, lng) tới toạ độ GPS của công trình (haversine). Số đã qua ParseFloat nên ghi thẳng vào câu.
+func (n SaleNear) distSQL() string {
+	return fmt.Sprintf(`(6371000 * 2 * asin(sqrt(least(1, power(sin(radians(h.lat - %[1]f) / 2), 2) + `+
+		`cos(radians(%[1]f)) * cos(radians(h.lat)) * power(sin(radians(h.lng - %[2]f) / 2), 2)))))`, n.Lat, n.Lng)
 }
 
 // SaleFilter: lọc danh sách dự án của sale.
@@ -79,6 +93,7 @@ type SaleFilter struct {
 	// ScoredBy > 0: mục Thẩm định trên app lọc theo phiếu của người này (25/12/2026): Scored "da" đã chấm, "chua" chưa chấm
 	ScoredBy int64
 	Scored   string
+	Near     *SaleNear // có: chỉ công trình trong bán kính, gần nhất trước
 }
 
 // Contractor: 1 nhà thầu gộp từ các công trình.
@@ -118,6 +133,12 @@ func (f SaleFilter) where() (string, []any) {
 			not = "NOT "
 		}
 		add(not+"EXISTS (SELECT 1 FROM house_appraisals a WHERE a.house_id = h.id AND a.user_id = ?)", f.ScoredBy)
+	}
+	if n := f.Near; n != nil {
+		// khung vuông quanh điểm trước (dùng được index lat), rồi khoảng cách thật
+		dLat := float64(n.M) / 111000
+		w = append(w, fmt.Sprintf("h.lat BETWEEN %f AND %f AND h.lng IS NOT NULL", n.Lat-dLat, n.Lat+dLat),
+			fmt.Sprintf("%s <= %d", n.distSQL(), n.M))
 	}
 	if f.Contractor != "" { // link cũ còn khoá dạng 84...
 		add(saleContractorKey+" = ?", phone84RE.ReplaceAllString(f.Contractor, "0$1"))
@@ -189,8 +210,12 @@ func (r *houseRepository) SaleProjects(ctx context.Context, f SaleFilter, limit,
 	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM houses h WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
+	order := "COALESCE(h.submitted_at, h.created_at) DESC, h.id DESC"
+	if f.Near != nil {
+		order = f.Near.distSQL() + " ASC, h.id"
+	}
 	rows, err := r.db.Query(ctx, `SELECT `+saleProjectCols+` FROM houses h WHERE `+where+
-		fmt.Sprintf(` ORDER BY COALESCE(h.submitted_at, h.created_at) DESC, h.id DESC LIMIT %d OFFSET %d`, limit, offset), args...)
+		fmt.Sprintf(` ORDER BY %s LIMIT %d OFFSET %d`, order, limit, offset), args...)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -6,6 +6,7 @@ import (
 
 	"vuathau/backend/internal/middleware"
 	"vuathau/backend/internal/model"
+	"vuathau/backend/internal/pkg/response"
 	"vuathau/backend/internal/repository"
 	"vuathau/backend/internal/service"
 )
@@ -51,6 +52,15 @@ func (h *HouseHandler) SaleProjects(w http.ResponseWriter, r *http.Request) {
 	// thẩm định viên (CTV) lọc Đã chấm / Chưa chấm theo phiếu của mình: ?phieu=da|chua
 	if u := middleware.UserFromContext(r.Context()); u != nil && u.Role == model.RoleCTV {
 		f.ScoredBy, f.Scored = u.ID, q.Get("phieu")
+		// quét quanh tôi (25/12/2026): ?lat=&lng=&r=500|1000|2000|5000 (mét)
+		if q.Get("r") != "" {
+			n, valid := saleNear(q.Get("lat"), q.Get("lng"), q.Get("r"))
+			if !valid {
+				response.Error(w, http.StatusBadRequest, "Vị trí hoặc bán kính không hợp lệ.")
+				return
+			}
+			f.Near = n
+		}
 	}
 	res, err := h.svc.SaleProjects(r.Context(), f, queryInt(r, "page", 1))
 	if err == nil {
@@ -61,6 +71,21 @@ func (h *HouseHandler) SaleProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, res)
+}
+
+// saleNear: vị trí trong khoảng toạ độ hợp lệ, bán kính 1 trong 4 mức app cho chọn.
+func saleNear(lat, lng, radius string) (*repository.SaleNear, bool) {
+	la, err1 := strconv.ParseFloat(lat, 64)
+	lo, err2 := strconv.ParseFloat(lng, 64)
+	m, err3 := strconv.Atoi(radius)
+	if err1 != nil || err2 != nil || err3 != nil || la < -90 || la > 90 || lo < -180 || lo > 180 {
+		return nil, false
+	}
+	switch m {
+	case 500, 1000, 2000, 5000:
+		return &repository.SaleNear{Lat: la, Lng: lo, M: m}, true
+	}
+	return nil, false
 }
 
 // SaleProject handles GET /api/v1/sale/projects/{id}
