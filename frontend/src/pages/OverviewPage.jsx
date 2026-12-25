@@ -12,7 +12,7 @@ import { cleanParams } from '@/api/axiosClient'
 import { DateRange, Filters, HouseTable, Kpi, LoadErr, PageHead, PageState, Pager, Select } from '@/components/ui'
 import { money } from '@/utils/format'
 
-const FILTER_KEYS = ['status', 'q', 'ctv', 'province', 'from', 'to', 'page']
+const FILTER_KEYS = ['status', 'q', 'ctv', 'province', 'from', 'to', 'page', 'phieu']
 
 export default function OverviewPage() {
   const [sp, setSp] = useSearchParams()
@@ -44,7 +44,9 @@ export default function OverviewPage() {
       <PageHead
         title={tab ? 'Thẩm định' : 'Công trình'}
         sub={
-          tab
+          tab && f.phieu === 'chua'
+            ? 'Công trình chưa có phiếu chấm'
+            : tab
             ? td
               ? 'Công trình bạn đã chấm điểm'
               : 'Công trình đã có phiếu chấm của thẩm định viên'
@@ -100,6 +102,16 @@ export default function OverviewPage() {
         <DateRange label="Ngày" from={dr.from} to={dr.to} onChange={setDr} />
       </Filters>
 
+      {tab && (
+        <div className="chips">
+          <button type="button" className={`chip ${f.phieu !== 'chua' ? 'chip-on' : ''}`} onClick={() => go({ phieu: '', status: '', page: 1 })}>
+            Đã chấm
+          </button>
+          <button type="button" className={`chip ${f.phieu === 'chua' ? 'chip-on' : ''}`} onClick={() => go({ phieu: 'chua', status: '', page: 1 })}>
+            Chưa chấm
+          </button>
+        </div>
+      )}
       <div className="chips">
         <button type="button" className={`chip ${!f.status ? 'chip-on' : ''}`} onClick={() => go({ status: '', page: 1 })}>
           Tất cả

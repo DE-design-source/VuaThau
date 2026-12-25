@@ -76,6 +76,9 @@ type SaleFilter struct {
 	Contractor string // khoá nhà thầu (Contractor.Key)
 	CTVID      int64  // chỉ công trình của 1 CTV (bản đồ sale)
 	Approved   bool   // chỉ công trình đã duyệt (tài khoản sale)
+	// ScoredBy > 0: mục Thẩm định trên app lọc theo phiếu của người này (25/12/2026): Scored "da" đã chấm, "chua" chưa chấm
+	ScoredBy int64
+	Scored   string
 }
 
 // Contractor: 1 nhà thầu gộp từ các công trình.
@@ -107,6 +110,13 @@ func (f SaleFilter) where() (string, []any) {
 	}
 	if f.CTVID > 0 {
 		add("h.ctv_id = ?", f.CTVID)
+	}
+	if f.ScoredBy > 0 && (f.Scored == "da" || f.Scored == "chua") {
+		not := ""
+		if f.Scored == "chua" {
+			not = "NOT "
+		}
+		add(not+"EXISTS (SELECT 1 FROM house_appraisals a WHERE a.house_id = h.id AND a.user_id = ?)", f.ScoredBy)
 	}
 	if f.Contractor != "" { // link cũ còn khoá dạng 84...
 		add(saleContractorKey+" = ?", phone84RE.ReplaceAllString(f.Contractor, "0$1"))

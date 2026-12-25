@@ -107,6 +107,20 @@ func TestMenuThamDinh(t *testing.T) {
 	if got := ids(ketoan.AccessToken, "?appraised=1"); len(got) != 3 {
 		t.Fatalf("kế toán không dùng bộ lọc này, được %v", got)
 	}
+	// lọc "Chưa chấm" (25/12/2026): hồ sơ đã gửi duyệt chưa có phiếu; nháp không có (app cũng không cho chấm)
+	h4 := e.newHouse(t, ctv, 5, 9900, 10.93)
+	if _, err := e.db.Exec(context.Background(), `INSERT INTO houses (ctv_id, status) VALUES ($1, 'nhap')`, ctv.User.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(admin.AccessToken, "?appraised=1&phieu=chua"); !same(got, []int64{h4}) {
+		t.Fatalf("admin chưa chấm: chỉ %d, được %v", h4, got)
+	}
+	if got := ids(td1.AccessToken, "?appraised=1&phieu=chua"); !same(got, []int64{h1, h3, h4}) {
+		t.Fatalf("thẩm định viên 1 chưa chấm: %v", got)
+	}
+	if got := ids(ketoan.AccessToken, "?phieu=chua"); len(got) < 4 {
+		t.Fatalf("phieu=chua không kèm appraised=1 thì không lọc, được %v", got)
+	}
 	// chưa bật AI chép lời
 	expectStatus(t, rawPost(t, e, "/api/v1/appraisal/transcribe", admin.AccessToken, "abc", "audio/webm"), http.StatusServiceUnavailable)
 }

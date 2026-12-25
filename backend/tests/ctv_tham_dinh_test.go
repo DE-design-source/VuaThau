@@ -111,6 +111,18 @@ func TestCTVThamDinh(t *testing.T) {
 	own := e.newHouse(t, td, 5, 9400, 10.84)
 	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/houses/%d/appraisal", own), td.AccessToken,
 		map[string]any{"scores": map[string]int{"an_toan": 4}}), http.StatusOK)
+	// lọc Đã chấm / Chưa chấm theo phiếu của mình (25/12/2026)
+	has := func(q string, id int64) bool {
+		t.Helper()
+		var pl service.SaleProjectList
+		decodeData(t, e.do(t, http.MethodGet, list+q, td.AccessToken, nil), &pl)
+		return slices.ContainsFunc(pl.Rows, func(p repository.SaleProject) bool { return p.ID == id })
+	}
+	sep := "&"
+	other := e.newHouseP(t, owner, 5, 9450, 10.86, phone) // cùng nhà thầu, chưa chấm
+	if !has(sep+"phieu=da", hid) || has(sep+"phieu=chua", hid) || !has(sep+"phieu=chua", other) || has(sep+"phieu=da", other) {
+		t.Fatal("lọc đã chấm / chưa chấm sai")
+	}
 	// CTV thường vẫn bị chặn; tắt quyền thì hết vào
 	expectStatus(t, e.do(t, http.MethodGet, list, plain.AccessToken, nil), http.StatusForbidden)
 	expectStatus(t, e.getRaw(t, photo, plain.AccessToken), http.StatusNotFound)

@@ -195,7 +195,9 @@ type OverviewQuery struct {
 	ContractorKey string `json:"contractor_key,omitempty"`
 	// Appraised: menu Thẩm định, chỉ công trình đã chấm (thẩm định viên: phiếu của mình; admin: của mọi người)
 	Appraised bool `json:"appraised,omitempty"`
-	Page      int  `json:"-"`
+	// Unscored: cùng Appraised, lọc "Chưa chấm": hồ sơ đã gửi duyệt chưa có phiếu (25/12/2026)
+	Unscored bool `json:"unscored,omitempty"`
+	Page     int  `json:"-"`
 }
 
 type Overview struct {
@@ -2335,13 +2337,18 @@ func (s *houseService) Overview(ctx context.Context, u *model.User, q OverviewQu
 	f := repository.HouseFilter{Q: q.Q, CTVID: q.CTV, Province: q.Province}
 	switch {
 	case !q.Appraised:
+	case isAppraiser(u) && q.Unscored:
+		f.UnscoredBy = u.ID
 	case isAppraiser(u):
 		f.AppraisedBy = u.ID
+	case u != nil && u.Role == model.RoleAdmin && q.Unscored:
+		f.Unscored = true
 	case u != nil && u.Role == model.RoleAdmin:
 		f.Appraised = true
 	default:
 		q.Appraised = false
 	}
+	q.Unscored = q.Unscored && q.Appraised
 	if t := dayStart(q.From); t != nil {
 		f.From = t
 	} else {

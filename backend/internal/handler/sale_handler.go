@@ -47,8 +47,12 @@ func (h *HouseHandler) SaleProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	res, err := h.svc.SaleProjects(r.Context(), repository.SaleFilter{Q: q.Get("q"), Province: q.Get("province"),
-		Contractor: q.Get("contractor"), Approved: saleApprovedOnly(r)}, queryInt(r, "page", 1))
+	f := repository.SaleFilter{Q: q.Get("q"), Province: q.Get("province"), Contractor: q.Get("contractor"), Approved: saleApprovedOnly(r)}
+	// thẩm định viên (CTV) lọc Đã chấm / Chưa chấm theo phiếu của mình: ?phieu=da|chua
+	if u := middleware.UserFromContext(r.Context()); u != nil && u.Role == model.RoleCTV {
+		f.ScoredBy, f.Scored = u.ID, q.Get("phieu")
+	}
+	res, err := h.svc.SaleProjects(r.Context(), f, queryInt(r, "page", 1))
 	if err == nil {
 		err = h.svc.AppraiserProjects(r.Context(), middleware.UserFromContext(r.Context()), res.Rows)
 	}
