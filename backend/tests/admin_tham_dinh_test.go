@@ -107,15 +107,19 @@ func TestMenuThamDinh(t *testing.T) {
 	if got := ids(ketoan.AccessToken, "?appraised=1"); len(got) != 3 {
 		t.Fatalf("kế toán không dùng bộ lọc này, được %v", got)
 	}
-	// lọc "Chưa chấm" (25/12/2026): hồ sơ đã gửi duyệt chưa có phiếu; nháp không có (app cũng không cho chấm)
+	// lọc "Chưa chấm" (25/12/2026): chỉ hồ sơ admin đã duyệt chưa có phiếu; chờ duyệt (h5), nháp không có
 	h4 := e.newHouse(t, ctv, 5, 9900, 10.93)
+	h5 := e.newHouse(t, ctv, 5, 9950, 10.95)
 	if _, err := e.db.Exec(context.Background(), `INSERT INTO houses (ctv_id, status) VALUES ($1, 'nhap')`, ctv.User.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(admin.AccessToken, "?appraised=1&phieu=chua"); !same(got, []int64{h4}) {
-		t.Fatalf("admin chưa chấm: chỉ %d, được %v", h4, got)
+	if _, err := e.db.Exec(context.Background(), `UPDATE houses SET status = 'da_duyet' WHERE id IN ($1, $2)`, h3, h4); err != nil {
+		t.Fatal(err)
 	}
-	if got := ids(td1.AccessToken, "?appraised=1&phieu=chua"); !same(got, []int64{h1, h3, h4}) {
+	if got := ids(admin.AccessToken, "?appraised=1&phieu=chua"); !same(got, []int64{h4}) {
+		t.Fatalf("admin chưa chấm: chỉ %d (không có %d chờ duyệt), được %v", h4, h5, got)
+	}
+	if got := ids(td1.AccessToken, "?appraised=1&phieu=chua"); !same(got, []int64{h3, h4}) {
 		t.Fatalf("thẩm định viên 1 chưa chấm: %v", got)
 	}
 	if got := ids(ketoan.AccessToken, "?phieu=chua"); len(got) < 4 {

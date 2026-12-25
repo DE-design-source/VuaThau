@@ -195,7 +195,7 @@ type OverviewQuery struct {
 	ContractorKey string `json:"contractor_key,omitempty"`
 	// Appraised: menu Thẩm định, chỉ công trình đã chấm (thẩm định viên: phiếu của mình; admin: của mọi người)
 	Appraised bool `json:"appraised,omitempty"`
-	// Unscored: cùng Appraised, lọc "Chưa chấm": hồ sơ đã gửi duyệt chưa có phiếu (25/12/2026)
+	// Unscored: cùng Appraised, lọc "Chưa chấm": hồ sơ admin đã duyệt chưa có phiếu (25/12/2026)
 	Unscored bool `json:"unscored,omitempty"`
 	Page     int  `json:"-"`
 }

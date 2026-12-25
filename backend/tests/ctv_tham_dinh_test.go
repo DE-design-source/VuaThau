@@ -120,6 +120,13 @@ func TestCTVThamDinh(t *testing.T) {
 	}
 	sep := "&"
 	other := e.newHouseP(t, owner, 5, 9450, 10.86, phone) // cùng nhà thầu, chưa chấm
+	// Chưa chấm chỉ hiện hồ sơ admin đã duyệt: còn chờ duyệt thì chưa có
+	if has(sep+"phieu=chua", other) || !has("", other) {
+		t.Fatal("chưa chấm: hồ sơ chờ duyệt không được hiện, tab Tất cả vẫn có")
+	}
+	if _, err := e.db.Exec(context.Background(), `UPDATE houses SET status = 'da_duyet' WHERE id = $1`, other); err != nil {
+		t.Fatal(err)
+	}
 	if !has(sep+"phieu=da", hid) || has(sep+"phieu=chua", hid) || !has(sep+"phieu=chua", other) || has(sep+"phieu=da", other) {
 		t.Fatal("lọc đã chấm / chưa chấm sai")
 	}

@@ -97,7 +97,8 @@ type Contractor struct {
 
 func (f SaleFilter) where() (string, []any) {
 	vis := saleVisible
-	if f.Approved {
+	// Chưa chấm (25/12/2026): như web Thẩm định, chỉ hồ sơ admin đã duyệt chưa có phiếu
+	if f.Approved || (f.ScoredBy > 0 && f.Scored == "chua") {
 		vis = saleApproved
 	}
 	w, args := []string{vis}, []any{}

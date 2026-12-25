@@ -33,8 +33,8 @@ type HouseFilter struct {
 	// Appraised: chỉ hồ sơ đã có phiếu thẩm định; AppraisedBy > 0: phiếu của người này (menu Thẩm định)
 	Appraised   bool
 	AppraisedBy int64
-	// Unscored: menu Thẩm định, lọc "Chưa chấm" (25/12/2026): hồ sơ đã gửi duyệt chưa có phiếu (UnscoredBy > 0: chưa có
-	// phiếu của người này), cùng các hồ sơ app hiện ở mục Thẩm định
+	// Unscored: menu Thẩm định, lọc "Chưa chấm" (25/12/2026): hồ sơ admin đã duyệt (đã duyệt / đã chi) chưa có phiếu
+	// (UnscoredBy > 0: chưa có phiếu của người này); hồ sơ chờ duyệt, trả lại không hiện
 	Unscored   bool
 	UnscoredBy int64
 }
@@ -279,7 +279,7 @@ func (f HouseFilter) where(skipStatus bool) (string, []any) {
 		w = append(w, "EXISTS (SELECT 1 FROM house_appraisals a WHERE a.house_id = h.id)")
 	}
 	if f.Unscored || f.UnscoredBy > 0 {
-		w = append(w, saleVisible)
+		w = append(w, saleApproved)
 	}
 	if f.UnscoredBy > 0 {
 		add("NOT EXISTS (SELECT 1 FROM house_appraisals a WHERE a.house_id = h.id AND a.user_id = ?)", f.UnscoredBy)
