@@ -2,6 +2,7 @@
 // Bộ lọc nằm trên URL (?status=&q=&ctv=&from=&to=&page=), trùng tham số của GET /houses.
 // Menu Thẩm định (/tham-dinh, góp ý 17/12/2026): cùng trang, chỉ công trình đã chấm phiếu (appraised=1): thẩm định viên
 // thấy công trình mình chấm, admin thấy của mọi thẩm định viên.
+import { useEffect } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useDraft from '@/hooks/useDraft'
@@ -19,6 +20,12 @@ export default function OverviewPage() {
   const params = Object.fromEntries(FILTER_KEYS.map((k) => [k, sp.get(k) || '']))
   const tab = /^\/tham-dinh(\/|$)/.test(useLocation().pathname)
   const { data: d, err, busy, stale, reload } = usePage(() => houseApi.list(tab ? { ...params, appraised: 1 } : params), [sp.toString(), tab])
+  // trang Thẩm định tự làm mới mỗi 1 phút khi đang mở (25/12/2026): admin vừa duyệt là thẩm định viên thấy
+  useEffect(() => {
+    if (!tab) return
+    const t = setInterval(() => !document.hidden && reload(), 60_000)
+    return () => clearInterval(t)
+  }, [tab, reload])
   const cfg = useCfg()
   const { role } = useAuth()
   // thẩm định viên: máy chủ không gửi tiền, không hiện các số tiền
