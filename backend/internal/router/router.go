@@ -40,6 +40,7 @@ type Deps struct {
 	Appraisal      *handler.AppraisalHandler   // phiếu thẩm định công trình; nil: tắt
 	SavedFilters   *handler.SavedFilterHandler // bộ lọc đã lưu (bản đồ...); nil: tắt
 	ChiTra         *handler.ChiTraHandler      // chi trả CTV: tài khoản thử, nhắc tài khoản, thắc mắc tiền, tách tiền; nil: tắt
+	Support        *handler.SupportHandler     // chat hỗ trợ trong app (CTV, nhà thầu hỏi; admin, kế toán trả lời); nil: tắt
 }
 
 func New(d Deps) http.Handler {
@@ -177,6 +178,22 @@ func New(d Deps) http.Handler {
 	// (không cho sale: có tên CTV, tiền)
 	mux.Handle("GET /api/v1/houses/{id}", role(h.Detail, ctv, admin, ketoan, thamdinh, kd))
 	mux.Handle("GET /api/v1/houses/{id}/state", role(h.State, ctv, admin, ketoan, kd))
+	// Chat hỗ trợ (25/12/2026): chủ đề tiền kế toán trả lời, còn lại admin; quyền xem từng câu hỏi kiểm ở service
+	if sp := d.Support; sp != nil {
+		nth := model.RoleNhaThau
+		mux.Handle("GET /api/v1/support/threads", role(sp.Threads, ctv, nth, admin, ketoan))
+		mux.Handle("POST /api/v1/support/threads", role(sp.Create, ctv, nth))
+		mux.Handle("GET /api/v1/support/unread", role(sp.Unread, ctv, nth, admin, ketoan))
+		mux.Handle("GET /api/v1/support/houses", role(sp.Houses, ctv))
+		mux.Handle("GET /api/v1/support/hours", role(sp.Hours, ctv, nth, admin, ketoan))
+		mux.Handle("GET /api/v1/support/threads/{id}", role(sp.Thread, ctv, nth, admin, ketoan))
+		mux.Handle("POST /api/v1/support/threads/{id}/messages", role(sp.Send, ctv, nth, admin, ketoan))
+		mux.Handle("POST /api/v1/support/threads/{id}/close", role(sp.Close, admin, ketoan))
+		mux.Handle("POST /api/v1/support/threads/{id}/rate", role(sp.Rate, ctv, nth))
+		mux.Handle("POST /api/v1/support/threads/{id}/reopen", role(sp.Reopen, ctv, nth))
+		mux.Handle("GET /api/v1/support/messages/{id}/photo", role(sp.Photo, ctv, nth, admin, ketoan))
+		mux.Handle("PUT /api/v1/settings/support-hours", role(sp.SaveHours, admin))
+	}
 	// Chi trả CTV (slide Mai 19/12/2026)
 	if ct := d.ChiTra; ct != nil {
 		mux.Handle("GET /api/v1/houses/{id}/price", role(ct.Price, ctv, admin, ketoan, kd))

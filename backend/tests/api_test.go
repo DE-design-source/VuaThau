@@ -57,6 +57,7 @@ type testEnv struct {
 	house service.HouseService
 	user  service.UserService
 	nt    *service.ContractorService
+	sup   *service.SupportService
 	data  string // DATA_DIR của máy chủ test
 	seq   atomic.Int64
 	tdApp sync.Map // token CTV đăng nhập app bằng ô Thẩm định viên: gửi X-App-Role
@@ -73,6 +74,7 @@ type envSettings struct {
 	ntLark       service.LarkCTVSource // form đăng ký nhà thầu trên Lark (nil: tắt)
 	appHook      string                // webhook Lark báo lượt tải app (trống: tắt)
 	noteAI       ai.Transcriber        // chép lời ghi chú thẩm định (nil: tắt)
+	chat         ai.Chatter            // AI trả lời trước trong chat hỗ trợ (nil: tắt)
 	cfg          *config.Config
 	healthChecks map[string]router.HealthCheck
 }
@@ -164,6 +166,7 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 	ntApp.WithSites(houseSvc)
 	chiTraSvc := service.NewChiTraService(repository.NewChiTraRepository(db), userRepo, houseRepo, logRepo, settings.notifier)
 	houseSvc.SetBankReminder(chiTraSvc.AutoRemindBank)
+	supportSvc := service.NewSupportService(repository.NewSupportRepository(db), settingsRepo, files, settings.notifier, settings.chat)
 
 	deps := router.Deps{
 		Config:         cfg,
@@ -182,14 +185,16 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 			nil, nil, service.AppUsageOptions{}), cfg.JWTSecret, userRepo.GetByID),
 		Contractors: handler.NewContractorHandler(ntSvc, "https://form.test").WithLogin(authSvc.PhoneLogin),
 		ChiTra:      handler.NewChiTraHandler(chiTraSvc, houseSvc),
+		Support:     handler.NewSupportHandler(supportSvc),
 	}
 
 	srv := httptest.NewServer(router.New(deps))
 	t.Cleanup(func() {
 		srv.Close()
 		houseSvc.Wait()
+		supportSvc.Wait()
 	})
-	return &testEnv{t: t, srv: srv, db: db, house: houseSvc, user: userSvc, nt: ntSvc, data: cfg.DataDir}
+	return &testEnv{t: t, srv: srv, db: db, house: houseSvc, user: userSvc, nt: ntSvc, sup: supportSvc, data: cfg.DataDir}
 }
 
 type noGoogle struct{}

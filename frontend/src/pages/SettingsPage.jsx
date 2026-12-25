@@ -7,8 +7,73 @@ import useCfg, { reloadCfg } from '@/hooks/useCfg'
 import configApi from '@/api/configApi'
 import mapApi from '@/api/mapApi'
 import AiOptionsForm from '@/pages/parts/AiOptionsForm'
+import supportApi from '@/api/supportApi'
+import useAuth from '@/hooks/useAuth'
 import { Button, PageHead, PageState, Pill } from '@/components/ui'
 import { parseMoney, vnTime } from '@/utils/format'
+
+/** Giờ nhân viên trả lời chat hỗ trợ trong app (chỉ admin). days: bit 0 = CN ... bit 6 = T7. */
+const DAYS = [
+  [1, 'T2'],
+  [2, 'T3'],
+  [3, 'T4'],
+  [4, 'T5'],
+  [5, 'T6'],
+  [6, 'T7'],
+  [0, 'CN'],
+]
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const toMin = (s) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(s).trim())
+  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN
+}
+function SupportHoursBox() {
+  const { role } = useAuth()
+  const { data: d, reload } = usePage(() => (role === 'admin' ? supportApi.hours() : Promise.resolve(null)), [role])
+  if (role !== 'admin' || !d) return null
+  return <SupportHoursForm key={JSON.stringify(d)} vals={d} reload={reload} />
+}
+function SupportHoursForm({ vals, reload }) {
+  const [act, busy] = useAct(reload)
+  const [f, setF] = useState(() => ({ open: hhmm(vals.open_min), close: hhmm(vals.close_min), days: vals.days }))
+  const body = { open_min: toMin(f.open), close_min: toMin(f.close), days: f.days }
+  const same = body.open_min === vals.open_min && body.close_min === vals.close_min && body.days === vals.days
+  const bad = Number.isNaN(body.open_min) || Number.isNaN(body.close_min) || !body.days
+  return (
+    <form
+      className="card stack narrow"
+      onSubmit={(e) => {
+        e.preventDefault()
+        act('hours', () => supportApi.saveHours(body))
+      }}
+    >
+      <h2>Giờ hỗ trợ</h2>
+      <div className="row-wrap">
+        <label className="field">
+          <span>Giờ bắt đầu</span>
+          <input className="input" type="time" step={60} value={f.open} onChange={(e) => setF({ ...f, open: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>Giờ kết thúc</span>
+          <input className="input" type="time" step={60} value={f.close} onChange={(e) => setF({ ...f, close: e.target.value })} />
+        </label>
+      </div>
+      <div className="field">
+        <span>Ngày làm việc</span>
+        <div className="row-wrap">
+          {DAYS.map(([bit, label]) => (
+            <label key={bit} className="inline">
+              <input type="checkbox" checked={Boolean(f.days & (1 << bit))} onChange={() => setF({ ...f, days: f.days ^ (1 << bit) })} /> {label}
+            </label>
+          ))}
+        </div>
+      </div>
+      <Button type="submit" loading={busy === 'hours'} disabled={same || bad}>
+        Lưu giờ hỗ trợ
+      </Button>
+    </form>
+  )
+}
 
 /** Hồ sơ CTV gửi qua fanpage Messenger (dezon-inbox): tự lấy mỗi 5 phút, admin bấm lấy ngay. */
 function InboxBox() {
@@ -78,6 +143,7 @@ function Form({ vals, reload }) {
       <InboxBox />
       <KindsBox />
       <TipsBox />
+      <SupportHoursBox />
       <form
         className="card stack narrow"
         onSubmit={(e) => {

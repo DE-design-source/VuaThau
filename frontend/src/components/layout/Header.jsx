@@ -8,6 +8,7 @@ import Icon from '@/components/ui/Icon'
 import { ROLE_LABEL, hsId, initials } from '@/utils/format'
 import { toast } from '@/services/toast'
 import { privacyOn, setPrivacy } from '@/utils/privacy'
+import useSupportUnread from '@/hooks/useSupportUnread'
 
 /** Logo Vua Thầu (chữ trắng + vệt cam, nền trong: chỉ đặt trên nền tối), dùng chung với app CTV. */
 export function Mark({ height = 24 }) {
@@ -40,6 +41,7 @@ export default function Header() {
   // nhưng không nằm trong menu vai trò này: lấy tên trong menu chung; đường dẫn lạ (trang 404): "Không tìm thấy trang".
   const crumb = pageLabel(pathname, links)
   const todo = user?.todo || 0
+  const support = useSupportUnread(links.some((l) => l.count === 'support'))
 
   const handleLogout = () => {
     if (!window.confirm('Đăng xuất khỏi web quản lý?')) return
@@ -73,6 +75,7 @@ export default function Header() {
                       <Icon name={l.icon} />
                       <span>{l.label}</span>
                       {(l.badge === true || l.badge?.includes?.(role)) && todo > 0 && <em className="side-count">{todo}</em>}
+                      {l.count === 'support' && support > 0 && <em className="side-count">{support}</em>}
                     </NavLink>
                   ),
                 )}

@@ -169,6 +169,12 @@ func run() error {
 			pusher, notifier = c, c
 		}
 	}
+	// Chat hỗ trợ: AI (Gemini) trả lời trước tới khi nhân viên vào chat (25/12/2026)
+	var supportAI ai.Chatter
+	if cfg.GeminiKey != "" {
+		supportAI, _ = ai.NewGemini(cfg.GeminiKey, cfg.GeminiModel, "").(ai.Chatter)
+	}
+	supportSvc := service.NewSupportService(repository.NewSupportRepository(db), settingsRepo, files, notifier, supportAI)
 	chiTraSvc := service.NewChiTraService(repository.NewChiTraRepository(db), userRepo, houseRepo, logRepo, notifier)
 	houseSvc.SetBankReminder(chiTraSvc.AutoRemindBank)
 	usageSvc := service.NewAppUsageService(repository.NewAppUsageRepository(db), repository.NewSyncRepository(db),
@@ -267,6 +273,7 @@ func run() error {
 			AppDownloads:   dlSvc,
 			AppUsage:       handler.NewAppUsageHandler(usageSvc, cfg.JWTSecret, userRepo.GetByID),
 			ChiTra:         handler.NewChiTraHandler(chiTraSvc, houseSvc),
+			Support:        handler.NewSupportHandler(supportSvc),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Tải tới 20 ảnh x 20MB qua 4G, và AI kiểm ảnh: cần thời gian dài
@@ -294,6 +301,7 @@ func run() error {
 	defer cancel()
 	err = srv.Shutdown(shutdownCtx)
 	houseSvc.Wait() // chờ AI / Drive đang chạy dở
+	supportSvc.Wait()
 	dlSvc.Wait()    // chờ lời báo Lark đang gửi dở
 	usageSvc.Wait() // việc báo cáo dùng app dừng theo ctx
 	return err

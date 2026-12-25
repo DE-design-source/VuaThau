@@ -2,7 +2,7 @@ import { hsId } from '@/utils/format'
 
 // Menu theo vai trò. roles: ai thấy mục này. badge: mục ứng với số việc chờ `todo` của GET /me. icon: tên trong Icon.jsx.
 // group: nhóm trên thanh bên. Mỗi vai trò chỉ thấy mỗi đường dẫn 1 lần (key theo `to`).
-// badge: true = mọi vai trò của mục; mảng = chỉ các vai trò đó.
+// badge: true = mọi vai trò của mục; mảng = chỉ các vai trò đó. count: 'support' = số câu hỏi hỗ trợ chưa xem.
 // Phân quyền v0.5: thêm Người kiểm duyệt (kiemduyet); kế toán bỏ Bản đồ, Xem quy hoạch, Nhà thầu.
 const navLinks = [
   { to: '/houses', label: 'Công trình', icon: 'houses', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Vận hành' },
@@ -12,6 +12,8 @@ const navLinks = [
   { to: '/quy-hoach', label: 'Xem quy hoạch', icon: 'layers', roles: ['admin', 'kiemduyet'], group: 'Vận hành' },
   { to: '/ctvs', label: 'Cộng tác viên', icon: 'users', roles: ['admin', 'ketoan', 'kiemduyet'], group: 'Vận hành' },
   { to: '/contractors', label: 'Nhà thầu', icon: 'staff', roles: ['admin', 'kiemduyet'], group: 'Vận hành', also: ['/nha-thau-app'] },
+  // Chat hỗ trợ trong app (25/12/2026): kế toán trả lời chủ đề tiền, admin thấy hết. count: số câu hỏi chưa xem (useSupportUnread)
+  { to: '/ho-tro', label: 'Hỗ trợ', icon: 'help', roles: ['admin', 'ketoan'], group: 'Vận hành', count: 'support' },
   // Slide (Mai) 18/12: Duyệt công trình xuống nhóm Tài chính. Slide 19/12: Thanh toán + Phiếu chi gộp thành Chi trả CTV (3 tab, PayTabs)
   { to: '/queue', label: 'Duyệt công trình', icon: 'queue', roles: ['admin', 'kiemduyet'], badge: true, group: 'Tài chính' },
   { to: '/accounting', label: 'Thanh toán CTV', icon: 'wallet', roles: ['admin', 'ketoan', 'kiemduyet'], badge: ['ketoan'], group: 'Tài chính', also: ['/batches', '/payouts'] },

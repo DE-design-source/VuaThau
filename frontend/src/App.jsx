@@ -23,6 +23,7 @@ import PaymentsPage from '@/pages/PaymentsPage'
 import BatchPage from '@/pages/BatchPage'
 import ReportPage from '@/pages/ReportPage'
 import AccountPage from '@/pages/AccountPage'
+import SupportPage from '@/pages/SupportPage'
 import SaleProjectsPage from '@/pages/sale/SaleProjectsPage'
 import SaleProjectPage from '@/pages/sale/SaleProjectPage'
 import ContractorsPage from '@/pages/sale/ContractorsPage'
@@ -118,6 +119,8 @@ const SALE = ['sale', 'admin']
 const SALE_MAP = [...SALE, 'thamdinh']
 // Menu Thẩm định: thẩm định viên xem công trình mình đã chấm, admin xem của mọi người
 const APPRAISED = ['admin', 'thamdinh']
+// Chat hỗ trợ: kế toán trả lời chủ đề tiền, admin thấy mọi câu hỏi
+const SUPPORT = ['admin', 'ketoan']
 // /ban-do khi đã đăng nhập: về bản đồ đủ thông tin theo vai trò
 const MAP_HOME = { admin: '/map', kiemduyet: '/map', sale: '/sale/map', thamdinh: '/sale/map' }
 
@@ -185,6 +188,8 @@ export default function App() {
           {/* Slide (Mai): bỏ Đối chiếu Messenger (ảnh tải qua app, không đọc Messenger nữa); link cũ về Phiếu chi */}
           <Route path="doi-chieu-messenger" element={<Navigate to="/batches" replace />} />
           <Route path="batches/:id" element={g(<BatchPage />, MONEY)} />
+          <Route path="ho-tro" element={g(<SupportPage />, SUPPORT)} />
+          <Route path="ho-tro/:id" element={g(<SupportPage />, SUPPORT)} />
           <Route path="reports" element={g(<ReportPage />, ['admin', 'ketoan'])} />
           <Route path="me" element={g(<AccountPage />, [...HOUSES, 'sale'])} />
           <Route path="*" element={<NotFoundPage />} />
