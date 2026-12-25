@@ -202,7 +202,8 @@ func run() error {
 		wardGeo = vm
 	}
 	log.Printf("Điền phường / xã: tra toạ độ Vietmap: %v", wardGeo != nil)
-	go houseSvc.RunWardFill(maskCtx, wardGeo, keyAlert)
+	// Không báo Lark khi Vietmap hết hạn mức (người dùng tắt 25/12/2026): tra phường / xã chỉ ghi log.
+	go houseSvc.RunWardFill(maskCtx, wardGeo, nil)
 	// Danh sách nhà thầu xuống Lark Base mỗi ngày; báo cáo nhà thầu mới vào nhóm Lark thứ 2, thứ 5 (góp ý 16/12/2026)
 	if lc := lark.New(cfg.LarkAPI, cfg.LarkAppID, cfg.LarkAppSecret, "", cfg.LarkNTExportBase, cfg.LarkNTExportTable); lc != nil {
 		go ntSvc.RunLarkExport(maskCtx, lc)
