@@ -115,25 +115,6 @@ func (s *houseService) markVIP(ctx context.Context, rows []model.House) error {
 	return nil
 }
 
-// markAppraised: gắn nhãn đã có phiếu thẩm định cho các hồ sơ (danh sách hồ sơ của admin).
-func (s *houseService) markAppraised(ctx context.Context, rows []model.House) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	ids := make([]int64, len(rows))
-	for i := range rows {
-		ids[i] = rows[i].ID
-	}
-	got, err := s.houses.AppraisedAny(ctx, ids)
-	if err != nil {
-		return err
-	}
-	for i := range rows {
-		rows[i].Appraised = got[rows[i].ID]
-	}
-	return nil
-}
-
 // siteCovers: hình đại diện cho công trình chứa mỗi hồ sơ trong ids: ảnh tốt nhất của lần chụp gần nhất, lần đó không có
 // ảnh tốt thì lấy ở các lần chụp khác (pickCovers).
 func (s *houseService) siteCovers(ctx context.Context, idx map[int64]SiteInfo, ids []int64) (map[int64]int64, error) {

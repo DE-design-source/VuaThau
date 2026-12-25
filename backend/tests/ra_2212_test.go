@@ -173,24 +173,3 @@ func TestSaleSearchPendingHouse(t *testing.T) {
 		t.Fatalf("duyệt xong sale phải thấy: %+v", l)
 	}
 }
-
-// 24/12/2026 (góp ý 22/12, anh Phong vừa chụp vừa thẩm định): danh sách hồ sơ của admin đánh dấu hồ sơ đã có phiếu thẩm định.
-func TestHouseListMarksAppraised(t *testing.T) {
-	t.Parallel()
-	e := newTestEnv(t)
-	ctv, admin, td := e.register(t, "CTV chụp thẩm định"), e.staff(t, model.RoleAdmin), e.staff(t, model.RoleThamDinh)
-	a, b := e.newHouse(t, ctv, 5, 24410, 10.61), e.newHouse(t, ctv, 5, 24420, 10.63)
-	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/houses/%d/appraisal", a), td.AccessToken,
-		map[string]any{"scores": map[string]int{"mep": 3}, "note": "tốt"}), http.StatusOK)
-	var list struct {
-		Rows []model.House `json:"rows"`
-	}
-	decodeData(t, e.do(t, http.MethodGet, "/api/v1/houses", admin.AccessToken, nil), &list)
-	got := map[int64]bool{}
-	for _, h := range list.Rows {
-		got[h.ID] = h.Appraised
-	}
-	if !got[a] || got[b] {
-		t.Fatalf("nhãn thẩm định: %v (muốn %d có, %d không)", got, a, b)
-	}
-}
