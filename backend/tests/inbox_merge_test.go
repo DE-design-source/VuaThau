@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ import (
 )
 
 // Ảnh lẻ (chatbot không ghi) gộp vào hồ sơ chatbot đã ghi khi cùng CTV, gửi cách ≤ 2 giờ, toạ độ in trên ảnh cách
-// hồ sơ ≤ 150 m (10/12/2026). Ảnh xa hơn hoặc không có toạ độ vẫn thành hồ sơ "Chờ phân loại".
+// hồ sơ ≤ 20 m (10/12/2026; 150 m tới 25/12/2026). Ảnh xa hơn hoặc không có toạ độ vẫn thành hồ sơ "Chờ phân loại".
 func TestInboxMergeLoose(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()
@@ -38,6 +39,7 @@ func TestInboxMergeLoose(t *testing.T) {
 	put("g/near1.jpg", 9310, "10.799347°N, 106.736523°E") // cách hồ sơ ~10 m
 	put("g/near2.jpg", 9311, "chữ nhiễu")                 // cùng đợt, không toạ độ: theo ảnh trước
 	put("g/far.jpg", 9312, "10.830610°N, 106.759187°E")   // ~4 km: công trình khác
+	put("g/mid.jpg", 9315, "10.799714°N, 106.736436°E")   // ~36 m (như HS-26353): công trình sát bên, không gộp
 	imgs["g/v1.mp4"], imgs["g/v2.mp4"] = fakeVideo(9313, 50_000), fakeVideo(9314, 50_000)
 
 	logs := []any{map[string]any{"id": "log-merge-1", "conversation_id": "cccccccc-0000-4000-8000-0000000000bb",
@@ -59,6 +61,7 @@ func TestInboxMergeLoose(t *testing.T) {
 	msgs := []any{
 		msg("bcbcbcbc-0000-4000-8000-000000000001", at(6*time.Hour+40*time.Minute), []string{"g/v1.mp4"}, "g/near1.jpg", "g/near2.jpg"),
 		// chỉ có video, đợt riêng: gắn vào hồ sơ chatbot duy nhất của CTV ghi trong 2 giờ
+		msg("bcbcbcbc-0000-4000-8000-000000000004", at(5*time.Hour+45*time.Minute), nil, "g/mid.jpg"),
 		msg("bcbcbcbc-0000-4000-8000-000000000003", at(5*time.Hour), []string{"g/v2.mp4"}),
 		msg("bcbcbcbc-0000-4000-8000-000000000002", at(4*time.Hour), nil, "g/far.jpg"),
 	}
@@ -128,13 +131,14 @@ func TestInboxMergeLoose(t *testing.T) {
 		loose = append(loose, s)
 	}
 	rows.Close()
-	if len(loose) != 1 || !strings.HasSuffix(loose[0], "000000000002:1") {
-		t.Fatalf("ảnh xa phải thành 1 hồ sơ chờ phân loại: %v", loose)
+	slices.Sort(loose)
+	if len(loose) != 2 || !strings.HasSuffix(loose[0], "000000000002:1") || !strings.HasSuffix(loose[1], "000000000004:1") {
+		t.Fatalf("ảnh xa (4 km) và ảnh cách 36 m phải thành 2 hồ sơ chờ phân loại: %v", loose)
 	}
 
 	// đồng bộ lại: không gộp / tạo thêm
 	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/admin/inbox/sync", admin.AccessToken, nil), http.StatusOK)
-	if n := count(`SELECT count(*) FROM photos p JOIN houses h ON h.id = p.house_id WHERE h.source = 'inbox'`); n != 8 {
+	if n := count(`SELECT count(*) FROM photos p JOIN houses h ON h.id = p.house_id WHERE h.source = 'inbox'`); n != 9 {
 		t.Fatalf("đồng bộ lại đổi số ảnh: %d", n)
 	}
 }

@@ -14,8 +14,12 @@ import (
 // Gộp ảnh lẻ vào hồ sơ chatbot đã ghi (10/12/2026): CTV gửi 1 công trình làm nhiều đợt, chatbot chỉ ghi ảnh của lượt
 // xác nhận, ảnh các đợt khác thành hồ sơ "Chờ phân loại". Trước đây không gộp (19/11/2026 từng gộp nhầm công trình
 // khác), nay chỉ gộp khi chắc: cùng CTV, gửi cách lúc chatbot ghi hồ sơ không quá looseMergeWindow, toạ độ in trên ảnh
-// cách hồ sơ không quá looseSplitM, hồ sơ còn chờ duyệt. Ảnh không đọc được toạ độ: không gộp.
+// cách hồ sơ không quá looseMergeM, hồ sơ còn chờ duyệt. Ảnh không đọc được toạ độ: không gộp.
 const looseMergeWindow = 2 * time.Hour
+
+// looseMergeM (25/12/2026, trước là 150 m): CTV chụp nhiều công trình sát nhau (HS-26353 gộp nhầm ảnh công trình
+// cách 36 m), nên chỉ gộp khi gần như cùng chỗ; xa hơn thành hồ sơ "Chờ phân loại" cho admin xem.
+const looseMergeM = 20.0
 
 // mergeLoose: gộp ảnh 1 công trình của đợt ảnh lẻ vào hồ sơ chatbot gần nhất thoả điều kiện. 0: không có
 // hồ sơ nào thoả, người gọi tạo hồ sơ chờ phân loại như cũ.
@@ -37,7 +41,7 @@ func (s *houseService) mergeLoose(ctx context.Context, ctv *model.User, shots []
 	}
 	xid, best := int64(0), math.MaxFloat64
 	for _, c := range cands {
-		if d := distM(*lat, *lng, c.Lat, c.Lng); d <= looseSplitM && d < best {
+		if d := distM(*lat, *lng, c.Lat, c.Lng); d <= looseMergeM && d < best {
 			xid, best = c.ID, d
 		}
 	}
