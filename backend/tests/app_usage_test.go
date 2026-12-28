@@ -290,10 +290,13 @@ func TestAppUsageDaily(t *testing.T) {
 
 	rep := nextCard(t, cards)
 	want := map[string]string{"title": "Báo cáo dùng app ngày 19/12/2026",
-		"Lượt tải hôm qua": "7", "Tổng lượt tải": "10", "Mở app lần đầu hôm qua": "2 máy", "Tổng máy từng mở app": "5 máy",
-		"Dùng hôm qua": "3 máy", "Dùng trong 7 ngày": "4 máy", "Dùng trong 30 ngày": "5 máy",
-		"Thời gian dùng TB hôm qua": "2 phút 13 giây / máy", "Máy còn dùng": "3 máy", "Máy đã bỏ": "2 máy", "Mới phát hiện bỏ app": "2 máy",
-		"Tải về rồi có mở app": "30,0% (3 máy Android / 10 lượt tải)",
+		"Lượt tải hôm qua": "7", "Tổng lượt tải": "10", "Mở app lần đầu hôm qua": "2 máy (Android 2)",
+		"Tổng máy từng mở app": "5 máy (Android 3 · iOS 1 · Web 1)",
+		"Dùng hôm qua":         "3 máy (Android 3)", "Dùng trong 7 ngày": "4 máy (Android 3 · Web 1)",
+		"Dùng trong 30 ngày": "5 máy (Android 3 · iOS 1 · Web 1)", "Thời gian dùng TB hôm qua": "2 phút 13 giây / máy",
+		"Máy còn dùng": "3 máy (Android 2 · Web 1)", "Máy đã bỏ": "2 máy (Android 1 · iOS 1)", "Mới phát hiện bỏ app": "2 máy",
+		// máy Android đầu tiên báo hoạt động 01/12: lượt tải từ 01/12
+		"Tải về rồi có mở app": "30,0% (3 máy Android / 10 lượt tải từ 01/12/2026)",
 		// chỉ đếm máy còn dùng (máy CTV, nhà thầu đã bỏ)
 		"Máy còn dùng theo tài khoản": "Cộng tác viên: 0\nNhà thầu: 0\nChưa đăng nhập: 3", "Máy đã đăng nhập còn dùng": "0 máy",
 	}
@@ -333,8 +336,8 @@ func TestAppUsageDaily(t *testing.T) {
 	}
 	rep = nextCard(t, cards)
 	if rep["title"] != "Báo cáo dùng app ngày 20/12/2026" || rep["Lượt tải hôm qua"] != "0" || rep["Dùng hôm qua"] != "0 máy" ||
-		rep["Thời gian dùng TB hôm qua"] != "Chưa có máy dùng" || rep["Máy còn dùng"] != "4 máy" || rep["Máy đã bỏ"] != "1 máy" ||
-		rep["Mới phát hiện bỏ app"] != "0 máy" || rep["Dùng trong 7 ngày"] != "4 máy" ||
+		rep["Thời gian dùng TB hôm qua"] != "Chưa có máy dùng" || rep["Máy còn dùng"] != "4 máy (Android 3 · Web 1)" ||
+		rep["Máy đã bỏ"] != "1 máy (iOS 1)" || rep["Mới phát hiện bỏ app"] != "0 máy" || rep["Dùng trong 7 ngày"] != "4 máy (Android 3 · Web 1)" ||
 		rep["Máy còn dùng theo tài khoản"] != "Cộng tác viên: 1\nNhà thầu: 0\nChưa đăng nhập: 3" || rep["Máy đã đăng nhập còn dùng"] != "1 máy" {
 		t.Fatalf("báo cáo hôm sau: %v", rep)
 	}
@@ -362,7 +365,7 @@ func TestAppUsageDailyRetry(t *testing.T) {
 	if err := svc.RunOnce(ctx, vnAt("2026-12-20", "08:00")); err == nil {
 		t.Fatal("Lark từ chối mà không báo lỗi")
 	}
-	if c := nextCard(t, cards); !strings.HasPrefix(c["title"], "Báo cáo dùng app") || c["Máy đã bỏ"] != "1 máy" {
+	if c := nextCard(t, cards); !strings.HasPrefix(c["title"], "Báo cáo dùng app") || c["Máy đã bỏ"] != "1 máy (Android 1)" {
 		t.Fatalf("thẻ báo cáo: %v", c)
 	}
 	if g := getInstall(t, e, id); !g.Gone || g.Reported {
@@ -519,15 +522,15 @@ func TestAppUsageVNDay(t *testing.T) {
 	if err := svc.RunOnce(ctx, vnAt("2026-12-19", "08:00")); err != nil {
 		t.Fatal(err)
 	}
-	if r := nextCard(t, cards); r["title"] != "Báo cáo dùng app ngày 18/12/2026" || r["Dùng hôm qua"] != "1 máy" ||
-		r["Mở app lần đầu hôm qua"] != "1 máy" {
+	if r := nextCard(t, cards); r["title"] != "Báo cáo dùng app ngày 18/12/2026" || r["Dùng hôm qua"] != "1 máy (Không rõ 1)" ||
+		r["Mở app lần đầu hôm qua"] != "1 máy (Không rõ 1)" {
 		t.Fatalf("báo cáo 18/12 (chỉ máy p): %v", r)
 	}
 	if err := svc.RunOnce(ctx, vnAt("2026-12-20", "08:00")); err != nil {
 		t.Fatal(err)
 	}
-	if r := nextCard(t, cards); r["title"] != "Báo cáo dùng app ngày 19/12/2026" || r["Dùng hôm qua"] != "1 máy" ||
-		r["Mở app lần đầu hôm qua"] != "1 máy" {
+	if r := nextCard(t, cards); r["title"] != "Báo cáo dùng app ngày 19/12/2026" || r["Dùng hôm qua"] != "1 máy (Không rõ 1)" ||
+		r["Mở app lần đầu hôm qua"] != "1 máy (Không rõ 1)" {
 		t.Fatalf("báo cáo 19/12 (chỉ máy q): %v", r)
 	}
 }

@@ -53,6 +53,16 @@ type AppUsageStats struct {
 	AndroidInstalls              int64
 	LoggedInAlive                int64            // máy còn dùng có gắn tài khoản
 	ByRole                       map[string]int64 // vai trò -> số máy còn dùng; "" : chưa đăng nhập
+	ByPlatform                   map[string]AppPlatformCount
+	// AndroidSince: ngày (giờ VN) máy Android đầu tiên báo hoạt động; nil: chưa có. Các bản APK trước đó không báo được
+	// (chưa có chức năng, hoặc build nhầm địa chỉ máy chủ), nên tỉ lệ tải rồi mở app chỉ tính lượt tải từ ngày này.
+	AndroidSince          *time.Time
+	DownloadsSinceAndroid int64
+}
+
+// AppPlatformCount: số máy của 1 nền tảng (android, ios, web) trong báo cáo ngày.
+type AppPlatformCount struct {
+	New, Total, ActiveDay, Active7, Active30, Alive, Gone int64
 }
 
 // AppUsageRepository: máy cài app và hoạt động trên app (bảng app_installs, app_usage_days).
@@ -171,7 +181,7 @@ func (r *appUsageRepository) MarkReported(ctx context.Context, until time.Time) 
 }
 
 func (r *appUsageRepository) Stats(ctx context.Context, day string, dayStart, dayEnd, goneSince time.Time) (AppUsageStats, error) {
-	s := AppUsageStats{ByRole: map[string]int64{}}
+	s := AppUsageStats{ByRole: map[string]int64{}, ByPlatform: map[string]AppPlatformCount{}}
 	err := r.db.QueryRow(ctx, `SELECT
 			COALESCE((SELECT count FROM app_download_days WHERE day = $1::text::date), 0)::bigint,
 			COALESCE((SELECT SUM(count) FROM app_downloads), 0)::bigint,
@@ -205,5 +215,36 @@ func (r *appUsageRepository) Stats(ctx context.Context, day string, dayStart, da
 		}
 		s.ByRole[role] = n
 	}
-	return s, rows.Err()
+	if err := rows.Err(); err != nil {
+		return s, err
+	}
+	rows.Close()
+	used := func(from string) string {
+		return `COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM app_usage_days d WHERE d.install_id = i.install_id AND d.day ` + from +
+			` AND d.day <= $1::text::date))`
+	}
+	prows, err := r.db.Query(ctx, `SELECT i.platform,
+			COUNT(*) FILTER (WHERE i.first_seen >= $2 AND i.first_seen < $3), COUNT(*),
+			`+used("= $1::text::date")+`, `+used("> $1::text::date - 7")+`, `+used("> $1::text::date - 30")+`,
+			COUNT(*) FILTER (WHERE i.gone_at IS NULL), COUNT(*) FILTER (WHERE i.gone_at IS NOT NULL)
+		FROM app_installs i GROUP BY 1`, day, dayStart, dayEnd)
+	if err != nil {
+		return s, err
+	}
+	defer prows.Close()
+	for prows.Next() {
+		var p string
+		var c AppPlatformCount
+		if err := prows.Scan(&p, &c.New, &c.Total, &c.ActiveDay, &c.Active7, &c.Active30, &c.Alive, &c.Gone); err != nil {
+			return s, err
+		}
+		s.ByPlatform[p] = c
+	}
+	if err := prows.Err(); err != nil {
+		return s, err
+	}
+	err = r.db.QueryRow(ctx, `SELECT x.d, COALESCE((SELECT SUM(count) FROM app_download_days WHERE day >= x.d), 0)::bigint
+		FROM (SELECT (MIN(first_seen) AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS d FROM app_installs WHERE platform = 'android') x`).
+		Scan(&s.AndroidSince, &s.DownloadsSinceAndroid)
+	return s, err
 }

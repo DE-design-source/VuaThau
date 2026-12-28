@@ -53,6 +53,38 @@ func usageRole(role string) string {
 }
 
 // usageText: thời gian dùng app.
+// usagePlatform: tên nền tảng trong thẻ; giá trị lạ đi qua larkName.
+func usagePlatform(p string) string {
+	if n, ok := usagePlatformNames[p]; ok {
+		return n
+	}
+	return larkName(p)
+}
+
+// usagePlatformOrder: Android, iOS, Web trước, nền tảng khác sau (theo tên).
+func usagePlatformOrder(m map[string]repository.AppPlatformCount) []string {
+	rank := map[string]int{"android": 0, "ios": 1, "web": 2}
+	out := make([]string, 0, len(m))
+	for p := range m {
+		out = append(out, p)
+	}
+	slices.SortFunc(out, func(a, b string) int {
+		ra, okA := rank[a]
+		rb, okB := rank[b]
+		switch {
+		case okA && okB:
+			return cmp.Compare(ra, rb)
+		case okA != okB:
+			if okA {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a, b)
+	})
+	return out
+}
+
 func usageText(sec int64) string {
 	switch {
 	case sec < 60:
@@ -113,10 +145,27 @@ func usageReportCard(day time.Time, st repository.AppUsageStats, goneDays int) (
 	if st.ActiveDay > 0 {
 		avg = usageText(st.SecondsDay/st.ActiveDay) + " / máy"
 	}
-	opened := "Chưa có lượt tải"
-	if st.DownloadsTotal > 0 {
-		opened = fmt.Sprintf("%s (%s máy Android / %s lượt tải)", percentText(st.AndroidInstalls, st.DownloadsTotal),
-			Number(st.AndroidInstalls), Number(st.DownloadsTotal))
+	// "63 máy (Android 7 · Web 56)": máy web mở app trên trình duyệt, không tải APK
+	split := func(n int64, get func(repository.AppPlatformCount) int64) string {
+		parts := make([]string, 0, len(st.ByPlatform))
+		for _, p := range usagePlatformOrder(st.ByPlatform) {
+			if v := get(st.ByPlatform[p]); v > 0 {
+				parts = append(parts, usagePlatform(p)+" "+Number(v))
+			}
+		}
+		if n == 0 || len(parts) == 0 {
+			return machines(n)
+		}
+		return machines(n) + " (" + strings.Join(parts, " · ") + ")"
+	}
+	opened := "Chưa có máy Android báo hoạt động"
+	if since := st.AndroidSince; since != nil {
+		from := since.Format("02/01/2006")
+		opened = fmt.Sprintf("%s máy Android, chưa có lượt tải từ %s", Number(st.AndroidInstalls), from)
+		if st.DownloadsSinceAndroid > 0 {
+			opened = fmt.Sprintf("%s (%s máy Android / %s lượt tải từ %s)", percentText(st.AndroidInstalls, st.DownloadsSinceAndroid),
+				Number(st.AndroidInstalls), Number(st.DownloadsSinceAndroid), from)
+		}
 	}
 	// CTV, Nhà thầu, Chưa đăng nhập luôn có dòng (kể cả 0); vai trò khác chỉ hiện khi có máy, nhiều máy trước.
 	fixed := []string{model.RoleCTV, model.RoleNhaThau, ""}
@@ -140,19 +189,20 @@ func usageReportCard(day time.Time, st repository.AppUsageStats, goneDays int) (
 	return "Báo cáo dùng app ngày " + day.Format("02/01/2006"), []lark.CardField{
 		{Name: "Lượt tải hôm qua", Value: Number(st.DownloadsDay)},
 		{Name: "Tổng lượt tải", Value: Number(st.DownloadsTotal)},
-		{Name: "Mở app lần đầu hôm qua", Value: machines(st.NewInstalls)},
-		{Name: "Tổng máy từng mở app", Value: machines(st.TotalInstalls)},
-		{Name: "Dùng hôm qua", Value: machines(st.ActiveDay)},
-		{Name: "Dùng trong 7 ngày", Value: machines(st.Active7)},
-		{Name: "Dùng trong 30 ngày", Value: machines(st.Active30)},
+		{Name: "Mở app lần đầu hôm qua", Value: split(st.NewInstalls, func(c repository.AppPlatformCount) int64 { return c.New })},
+		{Name: "Tổng máy từng mở app", Value: split(st.TotalInstalls, func(c repository.AppPlatformCount) int64 { return c.Total })},
+		{Name: "Dùng hôm qua", Value: split(st.ActiveDay, func(c repository.AppPlatformCount) int64 { return c.ActiveDay })},
+		{Name: "Dùng trong 7 ngày", Value: split(st.Active7, func(c repository.AppPlatformCount) int64 { return c.Active7 })},
+		{Name: "Dùng trong 30 ngày", Value: split(st.Active30, func(c repository.AppPlatformCount) int64 { return c.Active30 })},
 		{Name: "Thời gian dùng TB hôm qua", Value: avg},
-		{Name: "Máy còn dùng", Value: machines(st.Alive)},
-		{Name: "Máy đã bỏ", Value: machines(st.Gone)},
+		{Name: "Máy còn dùng", Value: split(st.Alive, func(c repository.AppPlatformCount) int64 { return c.Alive })},
+		{Name: "Máy đã bỏ", Value: split(st.Gone, func(c repository.AppPlatformCount) int64 { return c.Gone })},
 		{Name: "Mới phát hiện bỏ app", Value: machines(st.GoneRecent)},
 		{Name: "Tải về rồi có mở app", Value: opened},
 		{Name: "Máy đã đăng nhập còn dùng", Value: machines(st.LoggedInAlive)},
 		{Name: "Máy còn dùng theo tài khoản", Value: strings.Join(lines, "\n")},
 		{Name: "Ghi chú", Value: fmt.Sprintf("Chỉ tính máy cài bản app có báo hoạt động. Lượt tải có thể lặp (1 người tải nhiều lần). "+
-			"Bỏ app: Firebase báo đã gỡ, hoặc không mở app %d ngày.", goneDays)},
+			"Bỏ app: Firebase báo đã gỡ, hoặc không mở app %d ngày. Web: mở app trên trình duyệt (map.vuathau.com.vn/app/), không tải APK. "+
+			"Tỉ lệ tải rồi mở app tính từ ngày máy Android đầu tiên báo hoạt động (bản APK trước đó không báo được).", goneDays)},
 	}
 }

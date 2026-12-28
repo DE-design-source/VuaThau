@@ -86,3 +86,36 @@ func TestUsageReportByRole(t *testing.T) {
 		}
 	}
 }
+
+func TestUsageReportPlatforms(t *testing.T) {
+	field := func(st repository.AppUsageStats, name string) string {
+		_, fields := usageReportCard(time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC), st, 14)
+		for _, f := range fields {
+			if f.Name == name {
+				return f.Value
+			}
+		}
+		return ""
+	}
+	since := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	st := repository.AppUsageStats{TotalInstalls: 64, Alive: 63, ActiveDay: 0, AndroidInstalls: 7, AndroidSince: &since,
+		DownloadsSinceAndroid: 76, DownloadsTotal: 256,
+		ByPlatform: map[string]repository.AppPlatformCount{
+			"web": {Total: 56, Alive: 56}, "android": {Total: 7, Alive: 6}, "lạ": {Total: 1, Alive: 1}}}
+	for name, want := range map[string]string{
+		"Tổng máy từng mở app": "64 máy (Android 7 · Web 56 · lạ 1)",
+		"Máy còn dùng":         "63 máy (Android 6 · Web 56 · lạ 1)",
+		"Dùng hôm qua":         "0 máy",
+		"Tải về rồi có mở app": "9,2% (7 máy Android / 76 lượt tải từ 26/12/2026)",
+	} {
+		if got := field(st, name); got != want {
+			t.Errorf("%s = %q, muốn %q", name, got, want)
+		}
+	}
+	if got := field(repository.AppUsageStats{DownloadsTotal: 9}, "Tải về rồi có mở app"); got != "Chưa có máy Android báo hoạt động" {
+		t.Errorf("chưa có máy Android: %q", got)
+	}
+	if got := field(repository.AppUsageStats{AndroidInstalls: 1, AndroidSince: &since}, "Tải về rồi có mở app"); got != "1 máy Android, chưa có lượt tải từ 26/12/2026" {
+		t.Errorf("chưa có lượt tải: %q", got)
+	}
+}
