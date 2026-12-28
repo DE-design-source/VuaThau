@@ -295,7 +295,7 @@ func TestAppUsageDaily(t *testing.T) {
 		"Thời gian dùng TB hôm qua": "2 phút 13 giây / máy", "Máy còn dùng": "3 máy", "Máy đã bỏ": "2 máy", "Mới phát hiện bỏ app": "2 máy",
 		"Tải về rồi có mở app": "30,0% (3 máy Android / 10 lượt tải)",
 		// chỉ đếm máy còn dùng (máy CTV, nhà thầu đã bỏ)
-		"Máy còn dùng theo tài khoản": "Chưa đăng nhập: 3", "Máy đã đăng nhập còn dùng": "0 máy",
+		"Máy còn dùng theo tài khoản": "Cộng tác viên: 0\nNhà thầu: 0\nChưa đăng nhập: 3", "Máy đã đăng nhập còn dùng": "0 máy",
 	}
 	for _, k := range []string{"Bỏ hôm qua", "Máy theo tài khoản"} {
 		if _, ok := rep[k]; ok {
@@ -335,7 +335,7 @@ func TestAppUsageDaily(t *testing.T) {
 	if rep["title"] != "Báo cáo dùng app ngày 20/12/2026" || rep["Lượt tải hôm qua"] != "0" || rep["Dùng hôm qua"] != "0 máy" ||
 		rep["Thời gian dùng TB hôm qua"] != "Chưa có máy dùng" || rep["Máy còn dùng"] != "4 máy" || rep["Máy đã bỏ"] != "1 máy" ||
 		rep["Mới phát hiện bỏ app"] != "0 máy" || rep["Dùng trong 7 ngày"] != "4 máy" ||
-		rep["Máy còn dùng theo tài khoản"] != "Cộng tác viên: 1\nChưa đăng nhập: 3" || rep["Máy đã đăng nhập còn dùng"] != "1 máy" {
+		rep["Máy còn dùng theo tài khoản"] != "Cộng tác viên: 1\nNhà thầu: 0\nChưa đăng nhập: 3" || rep["Máy đã đăng nhập còn dùng"] != "1 máy" {
 		t.Fatalf("báo cáo hôm sau: %v", rep)
 	}
 	noCard(t, cards)

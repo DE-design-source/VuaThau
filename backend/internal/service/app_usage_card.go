@@ -118,25 +118,24 @@ func usageReportCard(day time.Time, st repository.AppUsageStats, goneDays int) (
 		opened = fmt.Sprintf("%s (%s máy Android / %s lượt tải)", percentText(st.AndroidInstalls, st.DownloadsTotal),
 			Number(st.AndroidInstalls), Number(st.DownloadsTotal))
 	}
-	roles := make([]string, 0, len(st.ByRole))
-	for r := range st.ByRole {
-		roles = append(roles, r)
+	// CTV, Nhà thầu, Chưa đăng nhập luôn có dòng (kể cả 0); vai trò khác chỉ hiện khi có máy, nhiều máy trước.
+	fixed := []string{model.RoleCTV, model.RoleNhaThau, ""}
+	others := make([]string, 0, len(st.ByRole))
+	for r, n := range st.ByRole {
+		if n > 0 && !slices.Contains(fixed, r) {
+			others = append(others, r)
+		}
 	}
-	slices.SortFunc(roles, func(a, b string) int { // nhiều máy trước, "Chưa đăng nhập" cuối
-		switch {
-		case a == "" || b == "":
-			return strings.Compare(b, a)
-		case st.ByRole[a] != st.ByRole[b]:
+	slices.SortFunc(others, func(a, b string) int {
+		if st.ByRole[a] != st.ByRole[b] {
 			return cmp.Compare(st.ByRole[b], st.ByRole[a])
 		}
 		return strings.Compare(a, b)
 	})
+	roles := append(append(fixed[:2:2], others...), "")
 	lines := make([]string, 0, len(roles))
 	for _, r := range roles {
 		lines = append(lines, usageRole(r)+": "+Number(st.ByRole[r]))
-	}
-	if len(lines) == 0 {
-		lines = append(lines, "Chưa có máy")
 	}
 	return "Báo cáo dùng app ngày " + day.Format("02/01/2006"), []lark.CardField{
 		{Name: "Lượt tải hôm qua", Value: Number(st.DownloadsDay)},

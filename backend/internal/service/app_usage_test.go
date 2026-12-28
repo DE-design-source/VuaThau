@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"vuathau/backend/internal/repository"
 )
@@ -57,5 +58,31 @@ func TestGoneCardTotal(t *testing.T) {
 	}
 	if _, fields = goneCard(list[:3], 3, 14); len(fields) != 3 {
 		t.Fatalf("không có máy khác: %d ô", len(fields))
+	}
+}
+
+func TestUsageReportByRole(t *testing.T) {
+	byRole := func(m map[string]int64) string {
+		_, fields := usageReportCard(time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC), repository.AppUsageStats{ByRole: m}, 14)
+		for _, f := range fields {
+			if f.Name == "Máy còn dùng theo tài khoản" {
+				return f.Value
+			}
+		}
+		return ""
+	}
+	cases := []struct {
+		in   map[string]int64
+		want string
+	}{
+		{map[string]int64{}, "Cộng tác viên: 0\nNhà thầu: 0\nChưa đăng nhập: 0"},
+		{map[string]int64{"ctv": 28, "": 32}, "Cộng tác viên: 28\nNhà thầu: 0\nChưa đăng nhập: 32"},
+		{map[string]int64{"": 1, "nhathau": 2, "sale": 1, "thamdinh": 3, "admin": 0, "ctv": 5},
+			"Cộng tác viên: 5\nNhà thầu: 2\nThẩm định viên: 3\nSale: 1\nChưa đăng nhập: 1"},
+	}
+	for _, c := range cases {
+		if got := byRole(c.in); got != c.want {
+			t.Errorf("ByRole %v:\n%q\nmuốn\n%q", c.in, got, c.want)
+		}
 	}
 }

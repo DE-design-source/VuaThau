@@ -104,7 +104,7 @@ Việc hằng ngày (nền, kiểm mỗi 10 phút; tới `APP_REPORT_HOUR` giờ
 4. Thẻ "Báo cáo dùng app ngày DD/MM/YYYY" cho ngày hôm qua: lượt tải hôm qua / tổng (`app_download_days`, `app_downloads`), máy mở
    app lần đầu hôm qua / tổng máy, máy dùng hôm qua / 7 ngày / 30 ngày, thời gian dùng trung bình mỗi máy hôm qua, máy còn dùng / đã
    bỏ / "Mới phát hiện bỏ app" (lượt kiểm sáng nay mới phát hiện), tỉ lệ "Tải về rồi có mở app" = máy Android từng báo / tổng lượt tải
-   (lượt tải có thể lặp), "Máy đã đăng nhập còn dùng" (máy còn dùng có gắn tài khoản), "Máy còn dùng theo tài khoản" (theo vai trò).
+   (lượt tải có thể lặp), "Máy đã đăng nhập còn dùng" (máy còn dùng có gắn tài khoản), "Máy còn dùng theo tài khoản" (luôn có dòng Cộng tác viên, Nhà thầu, Chưa đăng nhập, kể cả 0; vai trò khác chỉ hiện khi có máy).
    Chỉ tính máy cài bản app có báo hoạt động.
 Gửi Lark lỗi: ghi log, thử lại ở lượt kiểm sau, tối đa 4 lượt lỗi mỗi ngày; thẻ đã gửi được không gửi lại.
 
