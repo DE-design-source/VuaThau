@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import navLinks, { guestLinks, pageLabel } from '@/data/navLinks'
 import useAuth from '@/hooks/useAuth'
-import useTheme from '@/hooks/useTheme'
 import Icon from '@/components/ui/Icon'
 import { ROLE_LABEL, hsId, initials } from '@/utils/format'
 import { toast } from '@/services/toast'
@@ -23,7 +22,6 @@ export function Mark({ height = 24 }) {
 export default function Header() {
   const { user, role, logout, isAuthenticated } = useAuth()
   const guest = !isAuthenticated
-  const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false)
@@ -142,9 +140,6 @@ export default function Header() {
             <span className="pii-text">Ẩn thông tin CTV, nhà thầu</span>
           </label>
         )}
-        <button type="button" className="side-icon" onClick={() => (toggleTheme(), toast(theme === 'dark' ? 'Đã chuyển giao diện sáng.' : 'Đã chuyển giao diện tối.'))} aria-label="Đổi giao diện sáng/tối" title="Đổi giao diện sáng/tối">
-          <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
-        </button>
       </header>
     </>
   )

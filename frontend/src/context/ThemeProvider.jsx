@@ -1,26 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+// Giao diện luôn sáng (chốt 29/12/2026: bỏ chế độ tối, kể cả khi máy đặt tối hay trước đây đã chọn tối).
+// Vẫn giữ context { theme, setTheme, toggleTheme } để chỗ khác không phải sửa; theme luôn là 'light'.
+import { useEffect, useMemo } from 'react'
 import { ThemeContext } from './ThemeContext'
 import storageService, { STORAGE_KEYS } from '@/services/storageService'
 
-function getInitialTheme() {
-  const saved = storageService.get(STORAGE_KEYS.THEME)
-  if (saved === 'light' || saved === 'dark') return saved
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
+const noop = () => {}
 
 export default function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(getInitialTheme)
-
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    storageService.set(STORAGE_KEYS.THEME, theme)
-  }, [theme])
-
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+    document.documentElement.dataset.theme = 'light'
+    storageService.remove?.(STORAGE_KEYS.THEME)
   }, [])
 
-  const value = useMemo(() => ({ theme, setTheme, toggleTheme }), [theme, toggleTheme])
+  const value = useMemo(() => ({ theme: 'light', setTheme: noop, toggleTheme: noop }), [])
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
