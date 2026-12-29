@@ -9,12 +9,12 @@ import { toast } from '@/services/toast'
 import { privacyOn, setPrivacy } from '@/utils/privacy'
 import useSupportUnread from '@/hooks/useSupportUnread'
 
-/** Logo Vua Thầu (chữ trắng + vệt cam, nền trong: chỉ đặt trên nền tối), dùng chung với app CTV. */
+/** Logo VUA THẦU MAP (chữ trắng + vệt cam, nền trong: chỉ đặt trên nền tối), dùng chung với app CTV.
+ *  Logo mới 29/12/2026 đã có chữ MAP trong ảnh (1200x197). */
 export function Mark({ height = 24 }) {
   return (
-    <div className="brand" style={{ '--brand-h': `${height}px` }}>
-      <img src="/logo-vuathau.png" width={Math.round((height * 800) / 187)} height={height} alt="Vua Thầu" />
-      <b>MAP</b>
+    <div className="brand">
+      <img src="/logo-vuathau.png?v=2" width={Math.round((height * 1200) / 197)} height={height} alt="Vua Thầu Map" />
     </div>
   )
 }

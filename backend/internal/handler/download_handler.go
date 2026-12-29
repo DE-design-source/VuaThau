@@ -180,59 +180,65 @@ var downloadPage = template.Must(template.New("tai-app").Parse(`<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tải app · Vua Thầu Map</title>
 <meta property="og:title" content="Vua Thầu Map">
-<meta property="og:description" content="Chụp ảnh timemark, nhật ký thi công, xác minh địa điểm và thời gian, không quảng cáo">
-<meta name="description" content="Chụp ảnh timemark, nhật ký thi công, xác minh địa điểm và thời gian, không quảng cáo">
+<meta property="og:description" content="Ứng dụng 3 trong 1 cho nhà thầu và tổ đội thi công: chụp ảnh nhật ký công trình, báo cáo chủ nhà bằng một link, tìm khách hàng mới">
+<meta name="description" content="Ứng dụng 3 trong 1 cho nhà thầu và tổ đội thi công: chụp ảnh nhật ký công trình, báo cáo chủ nhà bằng một link, tìm khách hàng mới">
 <meta property="og:url" content="https://{{.Host}}/tai-app">
 <link rel="icon" type="image/png" href="/favicon.png?v=2">
 <style>
-:root{--navy:#0f1f3d;--amber:#ffb81c;--bg:#f5f5f8;--card:#fff;--text:#1b2233;--muted:#5d6577;--line:#e6e7ee;--warn:#fff4d6;--warnb:#f0c95a}
+/* Trang tải app theo thiết kế "Trang tải app Vua Thầu Map" (Claude Design 29/12/2026): dải xanh có logo, nút vàng đè mép dải, thẻ giới thiệu 3 trong 1 */
+:root{--navy:#0f1f3d;--amber:#ffb81c;--bg:#f4f5f8;--card:#fff;--text:#1b2233;--muted:#5d6577;--line:#e6e7ee;--icon:#0b3d91;--warn:#fff4d6;--warnb:#f0c95a}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.top{background:linear-gradient(160deg,#003a8c,#002463 55%,#001a4d);color:#fff;text-align:center;padding:36px 16px 28px}
-.mark{display:inline-block;width:240px;height:auto}
-h1{font-size:22px;margin:14px 0 4px}
-.top p{margin:0;color:#c5cbe0}
-main{max-width:460px;margin:-12px auto 32px;padding:0 16px;display:grid;gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
-.card h2{font-size:17px;margin:0 0 6px}
-.btn{display:block;text-align:center;text-decoration:none;font-weight:700;padding:15px;border-radius:12px;background:var(--amber);color:var(--navy)}
-.muted{color:var(--muted);margin:0;text-align:center;font-size:14px}
+.top{background:linear-gradient(160deg,#003a8c,#002463 55%,#001a4d);text-align:center;padding:36px 16px 64px}
+.mark{display:inline-block;width:296px;max-width:80%;height:auto}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+main{max-width:460px;margin:-28px auto 32px;padding:0 16px;display:grid;gap:14px}
+.btn{display:block;text-align:center;text-decoration:none;font-weight:700;font-size:17px;padding:16px;border-radius:12px;background:var(--amber);color:var(--navy);box-shadow:0 2px 6px rgb(0 20 60 / .12)}
+.muted{color:var(--muted);margin:-4px 0 0;text-align:center;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 22px 24px}
+.card h2{font-size:19px;line-height:1.35;margin:0 0 18px;text-align:center}
+.feat{display:grid;grid-template-columns:24px 1fr;gap:4px 14px;margin:0 0 18px}
+.feat:last-child{margin-bottom:0}
+.feat svg{grid-row:span 2;margin-top:3px;color:var(--icon)}
+.feat b{font-size:16px}
+.feat span{color:var(--muted);font-size:15px}
 .alert{background:var(--warn);border:1px solid var(--warnb);border-radius:12px;padding:12px 14px;font-size:15px}
-ol{margin:6px 0 0;padding-left:22px}li{margin:6px 0}
 </style></head><body>
 <header class="top">
-  <img class="mark" src="/logo-vuathau.png" width="240" height="56" alt="Vua Thầu">
+  <img class="mark" src="/logo-vuathau.png?v=2" width="296" height="49" alt="Vua Thầu Map">
   <h1>App Vua Thầu Map</h1>
 </header>
 <main>
-{{if and .Zalo (not .IPhone)}}<div class="alert"><b>Zalo không tải được app.</b> Bấm nút bên dưới để mở bằng Chrome. Không được thì bấm <b>⋯</b> góc trên bên phải, chọn <b>Mở bằng trình duyệt</b>.</div>{{end}}
 {{if .IPhone}}
   <a class="btn" href="/app/">Mở app trên iPhone</a>
-  <p class="muted">Không cần tải từ App Store · dùng Safari</p>
-  {{if .Zalo}}<div class="alert">Đang mở trong Zalo: bấm <b>⋯</b> góc trên bên phải, chọn <b>Mở bằng trình duyệt</b> (Safari) rồi làm theo các bước dưới.</div>{{end}}
-  <div class="card"><h2>Đưa app ra màn hình chính</h2><ol>
-    <li>Mở trang này bằng <b>Safari</b>, bấm <b>Mở app trên iPhone</b>.</li>
-    <li>Bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên) ở thanh dưới.</li>
-    <li>Kéo xuống, chọn <b>Thêm vào MH chính</b>, bấm <b>Thêm</b>.</li>
-    <li>Từ giờ mở app bằng biểu tượng <b>Vua Thầu</b> trên màn hình chính. Lần đầu chụp ảnh, bấm <b>Cho phép</b> camera và vị trí.</li>
-  </ol></div>
+  {{if .Zalo}}<div class="alert">Đang mở trong Zalo: bấm <b>⋯</b> góc trên bên phải, chọn <b>Mở bằng trình duyệt</b> (Safari) rồi bấm lại nút trên.</div>{{end}}
 {{else if and .APK .Zalo}}
   <a class="btn" href="intent://{{.Host}}/tai-app#Intent;scheme=https;package=com.android.chrome;end">Mở bằng Chrome để tải</a>
+  <div class="alert"><b>Zalo không tải được app.</b> Bấm nút trên để mở bằng Chrome. Không được thì bấm <b>⋯</b> góc trên bên phải, chọn <b>Mở bằng trình duyệt</b>.</div>
 {{else if .APK}}
-  <a class="btn" href="{{.APK.Href}}" download>Tải app Android ({{.APK.MB}} MB)</a>
-  <p class="muted">Phiên bản {{.APK.Version}} · nên tải bằng Wi-Fi</p>
-  <div class="card"><h2>Cách cài</h2><ol>
-    <li>Bấm <b>Tải app Android</b>, chờ tải xong.</li>
-    <li>Mở file <b>VuaThauMap</b> trong thông báo hoặc thư mục <b>Tải xuống</b>.</li>
-    <li>Máy hỏi <b>Cài ứng dụng không rõ nguồn gốc</b>: chọn <b>Cài đặt</b>, bật <b>Cho phép từ nguồn này</b>, rồi quay lại.</li>
-    <li>Máy <b>OPPO, realme, OnePlus</b> báo <b>Enhanced installation protection</b>: bấm <b>⋮</b> góc trên bên phải, chọn <b>Deep scan</b>, quét xong chọn tiếp tục cài.</li>
-    <li>Bấm <b>Cài đặt</b>, xong bấm <b>Mở</b>. Nhập số điện thoại là vào, chưa có tài khoản thì app chuyển sang đăng ký.</li>
-  </ol></div>
-  <div class="card"><h2>Đang dùng app cũ?</h2><p style="margin:0;color:var(--muted)">App mới cài thành một app riêng, tài khoản và hồ sơ vẫn giữ nguyên. Cài xong, gỡ app cũ đi để khỏi nhầm.</p></div>
-  <p class="muted">Có bản mới, app tự báo để bạn tải lại tại trang này.</p>
+  <a class="btn" href="{{.APK.Href}}" download>Tải app Android</a>
+  <p class="muted">Phiên bản {{.APK.Version}} · {{.APK.MB}} MB</p>
 {{else}}
-  <div class="card"><h2>Chưa có bản tải</h2><p style="margin:0;color:var(--muted)">App Android đang được chuẩn bị, bạn quay lại sau nhé.</p></div>
+  <div class="card"><h2>Chưa có bản tải</h2><p style="margin:0;color:var(--muted);text-align:center">App Android đang được chuẩn bị, bạn quay lại sau nhé.</p></div>
 {{end}}
+  <section class="card">
+    <h2>Ứng dụng 3 trong 1 dành cho nhà thầu và tổ đội thi công</h2>
+    <div class="feat">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      <b>Chụp ảnh nhật ký công trình</b>
+      <span>Chụp ảnh timemark không chèn quảng cáo, có ngày giờ và vị trí rõ ràng</span>
+    </div>
+    <div class="feat">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>
+      <b>Báo cáo chủ nhà bằng một link</b>
+      <span>Tổng hợp ảnh theo công trình, khách hàng theo dõi dễ dàng, không thất lạc trong điện thoại</span>
+    </div>
+    <div class="feat">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20V4h9v16M13 9h7v11M3 20h18M7 8h2M7 12h2M7 16h2M16 13h1M16 16h1"/></svg>
+      <b>Hình ảnh giúp tìm khách hàng mới</b>
+      <span>Vua Thầu dựa vào hình ảnh công trình tạo hồ sơ năng lực để kết nối nhà thầu với khách hàng có nhu cầu phù hợp gần địa điểm công trình đang thi công.</span>
+    </div>
+  </section>
 </main>
 <script>
 // Chrome giấu tên máy trong User-Agent và không gửi Client Hints khi bấm link có "download": gắn vào link tải cho lời báo lượt tải

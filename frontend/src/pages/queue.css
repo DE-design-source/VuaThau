@@ -78,7 +78,7 @@
   flex-grow: 1.5;
 }
 .qp-search {
-  flex: 5 1 300px;
+  flex: 5 1 240px;
   height: 42px;
   box-sizing: border-box;
   display: flex;
@@ -247,6 +247,7 @@
 }
 .qp-table .num {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .qp-table .b {
   font-weight: 600;
