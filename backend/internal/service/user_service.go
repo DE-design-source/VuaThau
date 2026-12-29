@@ -91,6 +91,7 @@ type UserService interface {
 	// SetLocked: reason: lý do khoá (ghi vào nhật ký thao tác, slide Mai 19/12/2026 mục 7), không bắt buộc khi mở khoá.
 	SetLocked(ctx context.Context, by *model.User, id int64, locked bool, reason string) (string, error)
 	SetAppraiser(ctx context.Context, by *model.User, id int64, on bool) (string, error)
+	SetAppraiseAlways(ctx context.Context, by *model.User, id int64, on bool) (string, error)
 	ResetPassword(ctx context.Context, by *model.User, id int64, pw string) (string, error)
 
 	ListCTVs(ctx context.Context, f repository.CTVFilter, page int) ([]repository.CTVRow, int, int, error)
@@ -474,6 +475,27 @@ func (s *userService) SetAppraiser(ctx context.Context, by *model.User, id int64
 	}
 	_ = s.logs.Add(ctx, by.ID, act, nil, nil, fmt.Sprintf("%s (%s)", x.Name, x.Username))
 	return fmt.Sprintf("%s quyền thẩm định cho %s.", word, x.Name), nil
+}
+
+// SetAppraiseAlways: CTV có quyền thẩm định vào app bằng ô nào cũng là thẩm định viên (góp ý 29/12/2026: anh Phong
+// không phải đăng xuất để đổi ô). Admin, người kiểm duyệt (router).
+func (s *userService) SetAppraiseAlways(ctx context.Context, by *model.User, id int64, on bool) (string, error) {
+	x, err := s.target(ctx, by, id)
+	if err != nil {
+		return "", err
+	}
+	if x.Role != model.RoleCTV || !x.Appraiser {
+		return "", fail(ErrInvalidInput, "Bật quyền thẩm định cho CTV này trước.")
+	}
+	if err := s.repo.SetAppraiseAlways(ctx, id, on); err != nil {
+		return "", err
+	}
+	act, word := ActAlwaysOff, "Đã tắt"
+	if on {
+		act, word = ActAlwaysOn, "Đã bật"
+	}
+	_ = s.logs.Add(ctx, by.ID, act, nil, nil, fmt.Sprintf("%s (%s)", x.Name, x.Username))
+	return fmt.Sprintf("%s vào ô nào cũng là thẩm định viên cho %s.", word, x.Name), nil
 }
 
 func (s *userService) ResetPassword(ctx context.Context, by *model.User, id int64, pw string) (string, error) {

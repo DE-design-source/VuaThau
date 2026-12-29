@@ -12,6 +12,7 @@ const userApi = {
 
   /** Admin, người kiểm duyệt: bật / tắt quyền thẩm định của CTV (chấm phiếu trên app) -> { message } */
   appraiser: (id, on) => axiosClient.put(`/ctvs/${id}/appraiser`, { on: Boolean(on) }),
+  appraiseAlways: (id, on) => axiosClient.put(`/ctvs/${id}/appraise-always`, { on: Boolean(on) }),
 
   /** Admin: đặt lại mật khẩu -> { message } */
   setPassword: (id, password) => axiosClient.post(`/users/${id}/password`, { password }),

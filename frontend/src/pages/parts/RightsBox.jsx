@@ -29,6 +29,19 @@ export default function RightsBox({ ctv, test, waiting, act, busy }) {
             {ctv.appraiser ? 'Tắt' : 'Bật'}
           </Button>
         </div>
+        {ctv.appraiser && (
+          <div>
+            <span>Vào ô nào cũng là thẩm định viên</span>
+            <Pill tone={ctv.appraise_always ? 'ok' : 'draft'}>{ctv.appraise_always ? 'Bật' : 'Tắt'}</Pill>
+            <Button
+              variant="secondary"
+              loading={busy === 'always'}
+              onClick={() => act('always', () => userApi.appraiseAlways(ctv.id, !ctv.appraise_always))}
+            >
+              {ctv.appraise_always ? 'Tắt' : 'Bật'}
+            </Button>
+          </div>
+        )}
         <div>
           <span>Tài khoản thử</span>
           <Pill tone={test ? 'wait' : 'draft'}>{test ? 'Bật' : 'Tắt'}</Pill>

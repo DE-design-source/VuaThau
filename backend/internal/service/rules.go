@@ -328,6 +328,8 @@ const (
 	ActUnlock        = "Mở khoá tài khoản"
 	ActAppraiserOn   = "Bật quyền thẩm định"
 	ActAppraiserOff  = "Tắt quyền thẩm định"
+	ActAlwaysOn      = "Bật vào ô nào cũng là thẩm định viên"
+	ActAlwaysOff     = "Tắt vào ô nào cũng là thẩm định viên"
 	ActResetPW       = "Đặt lại mật khẩu"
 	ActAddStaff      = "Thêm nhân viên"
 	ActAddCTV        = "Admin tạo tài khoản CTV"

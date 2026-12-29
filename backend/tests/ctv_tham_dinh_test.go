@@ -325,3 +325,51 @@ func TestThamDinhVienPhienCTVKhongBiChanTrung(t *testing.T) {
 		t.Fatalf("CTV thường vẫn phải bị chặn trùng: %s", r.Raw)
 	}
 }
+
+// Góp ý 29/12/2026: admin bật "vào ô nào cũng là thẩm định viên" riêng cho 1 CTV thẩm định: ô Cộng tác viên (không
+// gửi X-App-Role) vẫn có mục Thẩm định; CTV thẩm định khác vẫn theo 18/12/2026; CTV chưa có quyền thẩm định thì không bật được.
+func TestThamDinhVienMoiO(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	phong := e.register(t, "Thẩm định viên vào ô nào cũng được")
+	hung := e.register(t, "Thẩm định viên theo ô")
+	plain := e.register(t, "CTV thường")
+	admin := e.staff(t, model.RoleAdmin)
+	kt := e.staff(t, model.RoleKetoan)
+	always := func(who authData, id int64, on bool, want int) {
+		t.Helper()
+		expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/ctvs/%d/appraise-always", id), who.AccessToken, map[string]bool{"on": on}), want)
+	}
+	for _, u := range []authData{phong, hung} {
+		expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/ctvs/%d/appraiser", u.User.ID), admin.AccessToken, map[string]bool{"on": true}), http.StatusOK)
+	}
+	always(admin, plain.User.ID, true, http.StatusBadRequest)
+	always(kt, phong.User.ID, true, http.StatusForbidden)
+	always(admin, phong.User.ID, true, http.StatusOK)
+	appraises := func(u authData) bool {
+		t.Helper()
+		var me struct {
+			User model.User `json:"user"`
+		}
+		decodeData(t, e.do(t, http.MethodGet, "/api/v1/me", u.AccessToken, nil), &me)
+		return me.User.Appraiser
+	}
+	if !appraises(phong) {
+		t.Fatal("đã bật vào ô nào cũng là thẩm định viên mà ô Cộng tác viên vẫn mất quyền thẩm định")
+	}
+	if appraises(hung) {
+		t.Fatal("CTV thẩm định chưa bật vẫn phải theo ô đăng nhập (18/12/2026)")
+	}
+	expectStatus(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/sale/projects?q=%s", e.newPhone()), phong.AccessToken, nil), http.StatusOK)
+	var page struct {
+		User model.User `json:"user"`
+	}
+	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/ctvs/%d", phong.User.ID), admin.AccessToken, nil), &page)
+	if !page.User.AppraiseAlways {
+		t.Fatalf("trang CTV chưa hiện công tắc đã bật: %+v", page.User)
+	}
+	always(admin, phong.User.ID, false, http.StatusOK)
+	if appraises(phong) {
+		t.Fatal("tắt rồi mà ô Cộng tác viên vẫn có quyền thẩm định")
+	}
+}
