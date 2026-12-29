@@ -300,3 +300,28 @@ func TestThamDinhVienKhongBiChanTrung(t *testing.T) {
 		t.Fatalf("hồ sơ thẩm định viên phải ghi trùng với HS-%05d, được %q", h1, dup)
 	}
 }
+
+// Góp ý 29/12/2026: CTV có quyền thẩm định đăng nhập app bằng ô Cộng tác viên (không gửi X-App-Role) vẫn không bị chặn trùng.
+func TestThamDinhVienPhienCTVKhongBiChanTrung(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	ctv := e.register(t, "CTV chụp trước")
+	td := e.register(t, "Thẩm định viên vào ô CTV")
+	admin := e.staff(t, model.RoleAdmin)
+	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/ctvs/%d/appraiser", td.User.ID), admin.AccessToken, map[string]bool{"on": true}), http.StatusOK)
+	e.newHouseP(t, ctv, 5, 7000, 10.90, "0901 234 567")
+	_, r := e.uploadAndSave(t, td, 5, 7100, 10.9001, "0901234567")
+	var saved struct {
+		Submitted bool `json:"submitted"`
+	}
+	decodeData(t, r, &saved)
+	if !saved.Submitted {
+		t.Fatalf("CTV có quyền thẩm định (phiên CTV) phải gửi được công trình đã có người chụp: %s", r.Raw)
+	}
+	plain := e.register(t, "CTV thường chụp lại")
+	_, r = e.uploadAndSave(t, plain, 5, 7200, 10.9002, "0901234567")
+	decodeData(t, r, &saved)
+	if saved.Submitted {
+		t.Fatalf("CTV thường vẫn phải bị chặn trùng: %s", r.Raw)
+	}
+}

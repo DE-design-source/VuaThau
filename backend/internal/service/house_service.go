@@ -1240,8 +1240,9 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	if err != nil {
 		return "", false, err
 	}
-	// Thẩm định viên không bị chặn trùng công trình: được chụp lại công trình bất kỳ lúc nào (Cao Hưng 16/12/2026)
-	if hit != nil && hit.Block && !u.Appraises() {
+	// Thẩm định viên không bị chặn trùng công trình: được chụp lại công trình bất kỳ lúc nào (Cao Hưng 16/12/2026).
+	// Tính theo quyền của tài khoản, kể cả khi đăng nhập app bằng ô Cộng tác viên (góp ý 29/12/2026: Trần Thanh Phong bị chặn).
+	if hit != nil && hit.Block && !s.appraiserAccount(ctx, u) {
 		s.note(ctx, u, "Chặn gửi: trùng công trình", id, hit.Reason)
 		return fmt.Sprintf("Chưa gửi được: công trình này đã có người chụp ngày %s (hồ sơ %s). Mỗi công trình chỉ nhận 1 hồ sơ trong %d ngày.",
 			hit.Of.SubmittedAt.In(VN).Format("02/01/2006"), hsID(hit.Of.ID), st.DupDays), false, nil
@@ -1386,6 +1387,18 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 		accountantDetail(d)
 	}
 	return d, nil
+}
+
+// appraiserAccount: tài khoản có quyền thẩm định, dù phiên đang là CTV (middleware bỏ cờ khi app không gửi X-App-Role).
+func (s *houseService) appraiserAccount(ctx context.Context, u *model.User) bool {
+	if u.Appraises() {
+		return true
+	}
+	if u.Role != model.RoleCTV {
+		return false
+	}
+	acc, err := s.users.GetByID(ctx, u.ID)
+	return err == nil && acc.Appraiser
 }
 
 // appraiserSees: CTV có quyền thẩm định xem ảnh công trình người khác như thẩm định viên (hồ sơ đang hiện trên bản đồ).
