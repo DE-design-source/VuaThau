@@ -35,6 +35,13 @@
   color: #1554c9;
   text-decoration: none;
 }
+/* bảng hồ sơ sát mép thẻ: lề âm bằng đúng lề thẻ 18px (lề chung -24px làm bảng lòi ra, cắt cột Ngày tạo; góp ý 29/12/2026) */
+.cp-card > .table-wrap {
+  margin: 0 -18px;
+}
+.cp-card .table td.mono {
+  white-space: nowrap;
+}
 .cp-list {
   margin: 0;
   padding: 0;
