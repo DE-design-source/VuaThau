@@ -1486,15 +1486,6 @@ details summary {
   color: #fff;
 }
 
-.login-foot {
-  position: relative;
-  z-index: 1;
-  color: #6f83a3;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-
 .login-form {
   display: grid;
   place-items: center;
@@ -1593,10 +1584,6 @@ details summary {
 .login-guest .btn {
   width: 100%;
   gap: 8px;
-}
-.login-guest-link {
-  font-size: 0.875rem;
-  color: var(--blue);
 }
 @media (max-width: 560px) {
   .role-pick {
@@ -5043,26 +5030,6 @@ button.site-tip-ctv {
   height: 100%;
   object-fit: cover;
   display: block;
-}
-.pub-viewer {
-  position: fixed;
-  inset: 0;
-  z-index: 3000;
-  background: rgb(0 0 0 / 0.86);
-  display: grid;
-  place-items: center;
-  cursor: zoom-out;
-}
-.pub-viewer img {
-  max-width: 94vw;
-  max-height: 86vh;
-  object-fit: contain;
-}
-.pub-viewer-n {
-  position: absolute;
-  bottom: 16px;
-  color: #fff;
-  font-size: 13px;
 }
 /* bản free: công trình chụp từ 2 tháng trước (xanh dương) */
 .site-pin.old {

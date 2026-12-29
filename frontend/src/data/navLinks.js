@@ -39,11 +39,10 @@ const navLinks = [
   { to: '/settings', label: 'Cấu hình', icon: 'settings', roles: ['admin', 'kiemduyet'], group: 'Hệ thống' },
 ]
 
-// Người chưa đăng nhập (góp ý 20/11/2026): xem được Bản đồ (công khai) và Xem quy hoạch.
+// Người chưa đăng nhập (góp ý 20/11/2026): xem được Bản đồ (công khai). Góp ý 25/12/2026: bỏ mục Xem quy hoạch.
 // Góp ý 23/11/2026: ẩn hẳn nhóm "Cần đăng nhập" (không hiện mục khoá); muốn xem thêm thì bấm Đăng nhập.
 export const guestLinks = [
   { to: '/ban-do', label: 'Bản đồ', icon: 'map', group: 'Xem tự do' },
-  { to: '/quy-hoach', label: 'Xem quy hoạch', icon: 'layers', group: 'Xem tự do' },
 ]
 
 /** Tên trang theo đường dẫn. links: menu đang hiện (ưu tiên). Đường dẫn lạ (trang 404): "Không tìm thấy trang". */

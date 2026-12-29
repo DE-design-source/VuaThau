@@ -1,0 +1,89 @@
+/* Trang 1 CTV (/ctvs/:id): dùng khung 2 cột và thẻ dính của trang hồ sơ (house.css, tiền tố hd-); phần riêng tiền tố cp-. */
+.cp-pills {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cp-card {
+  box-sizing: border-box;
+  padding: 18px;
+  border: 1px solid #ddd;
+  border-radius: 10.8px;
+  background: #fff;
+  box-shadow: 0 5.4px 14.4px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cp-card h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.cp-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.cp-card-head a {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1554c9;
+  text-decoration: none;
+}
+.cp-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cp-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid #ebebeb;
+  font-size: 13.5px;
+}
+.cp-list li:first-child {
+  border-top: 0;
+}
+.cp-list strong {
+  font-variant-numeric: tabular-nums;
+}
+.cp-stats {
+  grid-template-columns: repeat(2, 1fr);
+}
+.cp-pay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.cp-pay:hover {
+  color: #fff;
+}
+.cp-pay.off {
+  background: #6f7a90;
+}
+.cp-bank {
+  margin: 0;
+  font-size: 13.5px;
+}
+/* các khối cũ (khu vực, tài khoản, cộng / trừ, thắc mắc, quyền) nằm trong tab: bỏ khung thẻ, tên tab thay tiêu đề */
+.cp-pane .card {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.cp-pane .card > h2,
+.cp-pane .card > .row-between > h2 {
+  display: none;
+}
+.cp-pane .grid-2 {
+  grid-template-columns: 1fr;
+}

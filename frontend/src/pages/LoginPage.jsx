@@ -118,8 +118,6 @@ export default function LoginPage() {
     }
   }
 
-  const cur = ROLES.find((r) => r.key === role)
-
   return (
     <div className="login">
       <aside className="login-art" aria-hidden="true">
@@ -127,14 +125,12 @@ export default function LoginPage() {
         <div className="login-brand login-brand-center">
           <Mark height={72} />
         </div>
-        <small className="login-foot">App CTV · App nhà thầu · Web quản lý</small>
       </aside>
 
       <section className="login-form">
         <div className="login-box">
           <div className="login-head">
             <h1>Đăng nhập</h1>
-            <p className="muted">Bạn là ai? Chọn 1 ô để tiếp tục.</p>
           </div>
 
           <div className="role-pick" role="radiogroup" aria-label="Vai trò">
@@ -224,16 +220,11 @@ export default function LoginPage() {
             </form>
           )}
 
-          {!cur && <p className="muted small">CTV và nhà thầu vào bằng số điện thoại, dùng được trên điện thoại (app Android, iPhone) và trình duyệt.</p>}
-
-          {/* khách (free user): xem Bản đồ công khai, Xem quy hoạch mà không cần tài khoản */}
+          {/* khách (free user): xem Bản đồ công khai mà không cần tài khoản (góp ý 25/12/2026: bỏ link Xem quy hoạch) */}
           <div className="login-guest">
             <span className="muted small">Chưa cần tài khoản?</span>
             <Link className="btn btn-secondary" to="/ban-do">
               <Icon name="map" size={18} /> Xem bản đồ công trình
-            </Link>
-            <Link className="login-guest-link" to="/quy-hoach">
-              Xem quy hoạch
             </Link>
           </div>
         </div>

@@ -26,6 +26,8 @@ const configApi = {
   savePhotoOrder: (order) => axiosClient.put('/settings/photo-order', { order }),
 
   /** Admin: danh sách chức năng CTV -> { message, kinds } */
+  /** Admin, người kiểm duyệt: bật / tắt mục Xem quy hoạch trên menu nhân viên -> { message, on } */
+  savePlanMenu: (on) => axiosClient.put('/settings/plan-menu', { on }),
   saveKinds: (kinds) => axiosClient.put('/ctv-kinds', { kinds }),
   /** Câu mẫu ghi chú thẩm định { good: [], care: [] } (slide 31, admin) */
   saveTips: (tips) => axiosClient.put('/appraisal-tips', tips),

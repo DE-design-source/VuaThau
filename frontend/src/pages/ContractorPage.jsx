@@ -152,7 +152,6 @@ export default function ContractorPage() {
             ))}
           </div>
         )}
-        {!d.registered && <p className="muted nt-note">Nhà thầu này chưa đăng ký qua form Vua Thầu: thông tin lấy từ bảng hiệu CTV chụp tại công trình.</p>}
         {pf.note && <p className="muted nt-note">Ghi chú: {pf.note}</p>}
         <ContractorMerge key={d.key} d={d} canEdit={['admin', 'kiemduyet'].includes(user?.role)} reload={reload} />
       </div>

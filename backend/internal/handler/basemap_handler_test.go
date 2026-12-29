@@ -91,3 +91,32 @@ func TestBasemapStyleHidesKey(t *testing.T) {
 		t.Fatal("còn khóa mà không báo lỗi")
 	}
 }
+
+// Góp ý 29/12/2026: bỏ biểu tượng bệnh viện, trường học... (lớp poi có icon); giữ tên đường, tên nước, lớp khác.
+func TestBasemapStyleDropsPOIIcons(t *testing.T) {
+	in := `{"version":8,"sources":{},"layers":[
+		{"id":"road","type":"line","source-layer":"road"},
+		{"id":"poiz12_hospital","type":"symbol","source-layer":"poi","layout":{"icon-image":"hospital","text-field":"{name}"}},
+		{"id":"poiz16_education","type":"symbol","source-layer":"poi","layout":{"icon-image":"school"}},
+		{"id":"water_point","type":"symbol","source-layer":"poi","layout":{"text-field":"{name}"}},
+		{"id":"road_shield","type":"symbol","source-layer":"road","layout":{"icon-image":"shield"}}]}`
+	out, err := rewriteVietmapStyle([]byte(in), "k3y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Layers []struct {
+			ID string `json:"id"`
+		} `json:"layers"`
+	}
+	if err := json.Unmarshal(out, &s); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, l := range s.Layers {
+		ids = append(ids, l.ID)
+	}
+	if got := strings.Join(ids, ","); got != "road,water_point,road_shield" {
+		t.Fatalf("layers: %s", got)
+	}
+}

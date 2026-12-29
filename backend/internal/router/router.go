@@ -250,6 +250,7 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/admin/inbox", role(h.InboxStatus, admin, kd))
 	mux.Handle("POST /api/v1/admin/inbox/sync", role(h.InboxSync, admin, kd))
 	mux.Handle("PUT /api/v1/settings", role(p.SaveSettings, admin, kd))
+	mux.Handle("PUT /api/v1/settings/plan-menu", role(p.SavePlanMenu, admin, kd))
 	// Khách hàng (lấy từ pipeline Kinh doanh của Dezon Pro, chỉ xem)
 	mux.Handle("GET /api/v1/customers", role(h.Customers, admin, kd, sale))
 	// Quy tắc duyệt ảnh cho AI (admin viết, gửi kèm mỗi lượt AI đọc ảnh)

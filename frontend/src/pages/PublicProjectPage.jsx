@@ -1,11 +1,13 @@
 // Chi tiết 1 công trình cho người chưa đăng nhập (/ban-do/:id, góp ý 23/11/2026: bản free bấm vào xem được chi tiết).
 // Thông tin công trình + ảnh (đã che SĐT, link có chữ ký). Không SĐT nhà thầu, không CTV, không tiền.
+// Góp ý 25/12/2026: xem ảnh phóng to được, bấm tới / lùi; Xem Google Maps cần đăng nhập.
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import publicApi from '@/api/publicApi'
 import { BackLink, Icon, PageHead, PageState } from '@/components/ui'
-import { agoLabel, gmapUrl, hsId, vnDate } from '@/utils/format'
+import UrlLightbox from '@/components/ui/UrlLightbox'
+import { agoLabel, hsId, vnDate } from '@/utils/format'
 
 function Fact({ label, children }) {
   return (
@@ -19,7 +21,8 @@ function Fact({ label, children }) {
 export default function PublicProjectPage() {
   const { id } = useParams()
   const { data: p, err, reload } = usePage(() => publicApi.project(id), [id])
-  const [big, setBig] = useState(-1)
+  const [big, setBig] = useState(null)
+  const [mapAsk, setMapAsk] = useState(false) // bấm Xem Google Maps: mời đăng nhập
   if (!p) return <PageState err={err} retry={reload} />
   const ps = p.photos || []
   return (
@@ -53,25 +56,23 @@ export default function PublicProjectPage() {
           <Fact label="Nhà thầu">{p.contractor}</Fact>
           <Fact label="Ngày chụp">{vnDate(p.at)}</Fact>
           <Fact label="Vị trí">
-            {p.lat != null && (
-              <a className="btn btn-secondary" href={gmapUrl(p.lat, p.lng)} target="_blank" rel="noreferrer">
-                <Icon name="pin" size={16} /> Xem Google Maps
-              </a>
-            )}
+            {p.lat != null &&
+              (mapAsk ? (
+                <Link className="btn btn-primary" to="/login">
+                  Đăng nhập để xem tính năng này
+                </Link>
+              ) : (
+                <button type="button" className="btn btn-secondary" onClick={() => setMapAsk(true)}>
+                  <Icon name="pin" size={16} /> Xem Google Maps
+                </button>
+              ))}
           </Fact>
         </div>
         <p className="muted">
           Xem SĐT nhà thầu, nhật ký thi công và báo cáo: <Link to="/login">đăng nhập</Link>.
         </p>
       </div>
-      {big >= 0 && ps[big] && (
-        <div className="pub-viewer" role="dialog" aria-label="Xem ảnh" onClick={() => setBig(-1)}>
-          <img src={ps[big].url} alt="" />
-          <span className="pub-viewer-n">
-            {big + 1}/{ps.length} · bấm để đóng
-          </span>
-        </div>
-      )}
+      <UrlLightbox urls={ps.map((x) => x.url)} at={big} setAt={setBig} />
     </section>
   )
 }

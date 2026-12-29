@@ -94,6 +94,8 @@ type Settings struct {
 	PriceOut int64 `json:"price_out"`
 	// Hồ sơ có ít nhất 1 video công trình (và đủ ảnh để được trả tiền): cộng thêm
 	VideoBonus int64 `json:"video_bonus"`
+	// PlanMenu: hiện mục Xem quy hoạch trên menu nhân viên (trang Cấu hình, 29/12/2026); mặc định bật
+	PlanMenu bool `json:"plan_menu"`
 }
 
 // SettingsInput: cấu hình admin gửi lên. nil: trường không được gửi (để không lưu nhầm thành 0đ).
@@ -110,7 +112,7 @@ type SettingsInput struct {
 
 // DefaultSettings: giá trị khi bảng settings trống.
 var DefaultSettings = Settings{PriceMin: 35000, PriceMore: 50000, MinPhotos: 5, PayMin: 5, DupDays: 30, DupRadiusM: 50, PriceOut: 35000,
-	VideoBonus: 10000}
+	VideoBonus: 10000, PlanMenu: true}
 
 // PriceSet: bảng giá áp dụng cho 1 hồ sơ, chụp lại lúc gửi duyệt (houses.prices, audit 11/12/2026): hồ sơ đã gửi giữ
 // giá cũ dù admin đổi giá ở Cấu hình; đổi loại chụp / xoá / thêm ảnh, video tính lại theo bảng giá này.

@@ -1,6 +1,8 @@
 // Cấu hình (/settings, admin + người kiểm duyệt): quy tắc duyệt ảnh cho AI, giá hồ sơ, số ảnh tối thiểu, số hồ sơ để được thanh toán.
 // Lưu xong app CTV đọc giá mới qua GET /config ở lần mở tới.
+// Bố cục 29/12/2026: cột trái danh sách mục (dính khi cuộn), bên phải chỉ mục đang chọn (?muc=); mục Menu bật / tắt Xem quy hoạch.
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useCfg, { reloadCfg } from '@/hooks/useCfg'
@@ -11,6 +13,7 @@ import supportApi from '@/api/supportApi'
 import useAuth from '@/hooks/useAuth'
 import { Button, PageHead, PageState, Pill } from '@/components/ui'
 import { parseMoney, vnTime } from '@/utils/format'
+import './settings.css'
 
 /** Giờ nhân viên trả lời chat hỗ trợ trong app (chỉ admin). days: bit 0 = CN ... bit 6 = T7. */
 const DAYS = [
@@ -41,7 +44,7 @@ function SupportHoursForm({ vals, reload }) {
   const bad = Number.isNaN(body.open_min) || Number.isNaN(body.close_min) || !body.days
   return (
     <form
-      className="card stack narrow"
+      className="card stack"
       onSubmit={(e) => {
         e.preventDefault()
         act('hours', () => supportApi.saveHours(body))
@@ -81,7 +84,7 @@ function InboxBox() {
   const [act, busy] = useAct(reload)
   if (!s) return null
   return (
-    <div className="card stack narrow">
+    <div className="card stack">
       <div className="row-between">
         <h2>Hồ sơ từ Messenger</h2>
         {s.enabled ? <Pill tone="ok">Đang tự lấy</Pill> : <Pill>Chưa kết nối</Pill>}
@@ -112,10 +115,78 @@ function InboxBox() {
   )
 }
 
+const SECTIONS = [
+  ['tien', 'Tiền và hồ sơ'],
+  ['anh', 'Thứ tự ảnh'],
+  ['ai', 'AI duyệt ảnh'],
+  ['messenger', 'Messenger'],
+  ['ctv', 'Chức năng CTV'],
+  ['tham-dinh', 'Câu mẫu thẩm định'],
+  ['ho-tro', 'Giờ hỗ trợ', 'admin'],
+  ['menu', 'Menu'],
+]
+
 export default function SettingsPage() {
   const { data: d, err, reload } = usePage(() => configApi.getSettings())
+  const { role } = useAuth()
+  const [sp, setSp] = useSearchParams()
   if (!d) return <PageState err={err} retry={reload} />
-  return <Form key={JSON.stringify(d)} vals={d} reload={reload} />
+  const list = SECTIONS.filter(([, , only]) => !only || only === role)
+  const cur = list.some(([k]) => k === sp.get('muc')) ? sp.get('muc') : 'tien'
+  return (
+    <section className="stack">
+      <PageHead title="Cấu hình" />
+      <div className="st">
+        <nav className="st-nav" aria-label="Mục cấu hình">
+          {list.map(([k, label]) => (
+            <button key={k} type="button" className={cur === k ? 'on' : ''} aria-current={cur === k ? 'page' : undefined} onClick={() => setSp(k === 'tien' ? {} : { muc: k }, { replace: true })}>
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="st-main">
+          {cur === 'tien' && <Form key={JSON.stringify(d)} vals={d} reload={reload} />}
+          {cur === 'anh' && <PhotoOrderBox />}
+          {cur === 'ai' && <AiRulesBox />}
+          {cur === 'messenger' && <InboxBox />}
+          {cur === 'ctv' && <KindsBox />}
+          {cur === 'tham-dinh' && <TipsBox />}
+          {cur === 'ho-tro' && <SupportHoursBox />}
+          {cur === 'menu' && <MenuBox />}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** Mục trên menu nhân viên: bật / tắt Xem quy hoạch (lưu ngay khi gạt). */
+function MenuBox() {
+  const cfg = useCfg()
+  const [act, busy] = useAct(reloadCfg)
+  if (!cfg) return null
+  const on = cfg.plan_menu !== false
+  return (
+    <div className="card stack">
+      <h2>Menu</h2>
+      <div className="st-row">
+        <span>
+          <b>Xem quy hoạch</b>
+          <small className="muted d-block">Hiện mục Xem quy hoạch trên menu của admin, người kiểm duyệt, sale.</small>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label="Hiện mục Xem quy hoạch"
+          className={`lp-switch ${on ? 'on' : ''}`}
+          disabled={busy === 'plan'}
+          onClick={() => act('plan', () => configApi.savePlanMenu(!on))}
+        >
+          <i />
+        </button>
+      </div>
+    </div>
+  )
 }
 
 function Form({ vals, reload }) {
@@ -135,16 +206,8 @@ function Form({ vals, reload }) {
   ]
   const num = (v) => v.toLocaleString('vi-VN')
   return (
-    <section className="stack">
-      <PageHead title="Cấu hình" sub="Giá mới áp dụng cho hồ sơ gửi duyệt từ lúc lưu; hồ sơ đã gửi giữ giá cũ. App CTV tự cập nhật." />
-      <PhotoOrderBox />
-      <AiRulesBox />
-      <InboxBox />
-      <KindsBox />
-      <TipsBox />
-      <SupportHoursBox />
       <form
-        className="card stack narrow"
+        className="card stack"
         onSubmit={(e) => {
           e.preventDefault()
           const body = Object.fromEntries(fields.map(([k]) => [k, parseMoney(f[k])]))
@@ -165,6 +228,8 @@ function Form({ vals, reload }) {
           act('save', () => configApi.saveSettings(body)).then((j) => j && reloadCfg())
         }}
       >
+        <h2>Tiền và hồ sơ</h2>
+        <p className="muted">Giá mới áp dụng cho hồ sơ gửi duyệt từ lúc lưu; hồ sơ đã gửi giữ giá cũ. App CTV tự cập nhật.</p>
         {fields.map(([k, label, hint]) => (
           <label key={k} className="field">
             <span>{label}</span>
@@ -177,7 +242,6 @@ function Form({ vals, reload }) {
           Lưu cấu hình
         </Button>
       </form>
-    </section>
   )
 }
 
@@ -279,7 +343,7 @@ function TipsBox() {
   const lines = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean)
   return (
     <form
-      className="card stack narrow"
+      className="card stack"
       onSubmit={(e) => {
         e.preventDefault()
         act('tips', () => configApi.saveTips({ good: lines(cur.good), care: lines(cur.care) })).then((j) => j && setV(null))
@@ -311,7 +375,7 @@ function KindsBox() {
   const list = text.split('\n').map((x) => x.trim()).filter(Boolean)
   return (
     <form
-      className="card stack narrow"
+      className="card stack"
       onSubmit={(e) => {
         e.preventDefault()
         act('kinds', () => configApi.saveKinds(list)).then((j) => j && setV(null))

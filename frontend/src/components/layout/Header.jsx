@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import navLinks, { guestLinks, pageLabel } from '@/data/navLinks'
 import useAuth from '@/hooks/useAuth'
+import useCfg from '@/hooks/useCfg'
 import Icon from '@/components/ui/Icon'
 import { ROLE_LABEL, hsId, initials } from '@/utils/format'
 import { toast } from '@/services/toast'
@@ -26,7 +27,9 @@ export default function Header() {
   const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false)
 
-  const links = guest ? guestLinks : navLinks.filter((l) => role && l.roles.includes(role))
+  const cfg = useCfg()
+  // Cấu hình tắt mục Xem quy hoạch (29/12/2026): bỏ khỏi menu nhân viên
+  const links = guest ? guestLinks : navLinks.filter((l) => role && l.roles.includes(role) && !(l.to === '/quy-hoach' && cfg?.plan_menu === false))
   // hidden: trang không có mục riêng trên menu (vẫn dùng cho tên trang); also: đường dẫn khác cũng làm sáng mục này
   const shown = links.filter((l) => !l.hidden)
   const groups = [...new Set(shown.map((l) => l.group))]

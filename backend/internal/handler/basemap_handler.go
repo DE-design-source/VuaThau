@@ -93,11 +93,21 @@ func (h *BasemapHandler) get(ctx context.Context) ([]byte, error) {
 const vietmapTilePrefix = "https://maps.vietmap.vn/maps/tiles/"
 
 // rewriteVietmapStyle: ô vector của Vietmap -> /tiles/vt/... (đường dẫn tương đối, web tự ghép tên miền).
+// Bỏ các lớp biểu tượng địa điểm (lớp ô "poi" có icon: bệnh viện, trường học, ATM, quán...; góp ý 29/12/2026) cho bản đồ thoáng.
 // Còn sót khóa ở đâu đó trong kiểu bản đồ (Vietmap đổi cấu trúc): báo lỗi, không phát khóa ra ngoài.
 func rewriteVietmapStyle(b []byte, key string) ([]byte, error) {
 	var style map[string]any
 	if err := json.Unmarshal(b, &style); err != nil {
 		return nil, err
+	}
+	if layers, ok := style["layers"].([]any); ok {
+		kept := layers[:0]
+		for _, v := range layers {
+			if !isPOIIcon(v) {
+				kept = append(kept, v)
+			}
+		}
+		style["layers"] = kept
 	}
 	sources, _ := style["sources"].(map[string]any)
 	for _, v := range sources {
@@ -128,4 +138,15 @@ func (h *BasemapHandler) stale(err error) ([]byte, error) {
 		return h.style, nil
 	}
 	return nil, err
+}
+
+// isPOIIcon: lớp vẽ biểu tượng địa điểm của Vietmap (source-layer "poi", có icon-image).
+func isPOIIcon(v any) bool {
+	l, _ := v.(map[string]any)
+	if l["source-layer"] != "poi" {
+		return false
+	}
+	layout, _ := l["layout"].(map[string]any)
+	_, icon := layout["icon-image"]
+	return icon
 }

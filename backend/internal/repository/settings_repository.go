@@ -14,6 +14,8 @@ import (
 type SettingsRepository interface {
 	Get(ctx context.Context) (model.Settings, error)
 	Save(ctx context.Context, s model.Settings) error
+	// SaveFlag: lưu 1 công tắc (plan_menu) vào bảng settings, 1 = bật, 0 = tắt.
+	SaveFlag(ctx context.Context, k string, on bool) error
 	// Kinds: danh sách chức năng / loại CTV (admin sửa ở Cấu hình), theo thứ tự.
 	Kinds(ctx context.Context) ([]string, error)
 	SaveKinds(ctx context.Context, kinds []string) error
@@ -64,9 +66,20 @@ func (r *settingsRepository) Get(ctx context.Context) (model.Settings, error) {
 			s.PriceOut = v
 		case "video_bonus":
 			s.VideoBonus = v
+		case "plan_menu":
+			s.PlanMenu = v != 0
 		}
 	}
 	return s, rows.Err()
+}
+
+func (r *settingsRepository) SaveFlag(ctx context.Context, k string, on bool) error {
+	v := 0
+	if on {
+		v = 1
+	}
+	_, err := r.db.Exec(ctx, `INSERT INTO settings (k, v) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v`, k, v)
+	return err
 }
 
 func (r *settingsRepository) Save(ctx context.Context, s model.Settings) error {

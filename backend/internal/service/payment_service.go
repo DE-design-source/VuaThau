@@ -160,12 +160,16 @@ type Config struct {
 	Kinds []model.Kind `json:"kinds"`
 	// Câu mẫu ghi chú thẩm định (slide 31), admin sửa ở Cấu hình.
 	AppraisalTips model.AppraisalTips `json:"appraisal_tips"`
+	// PlanMenu: hiện mục Xem quy hoạch trên menu nhân viên (admin bật tắt ở Cấu hình)
+	PlanMenu bool `json:"plan_menu"`
 }
 
 type PaymentService interface {
 	Config(ctx context.Context, googleClientID string) (*Config, error)
 	Settings(ctx context.Context) (model.Settings, error)
 	SaveSettings(ctx context.Context, by *model.User, in model.SettingsInput) (string, model.Settings, error)
+	// SavePlanMenu: bật / tắt mục Xem quy hoạch trên menu nhân viên.
+	SavePlanMenu(ctx context.Context, by *model.User, on bool) (string, error)
 
 	// Accounting: withTest: tính cả tài khoản thử (slide Mai 19/12/2026 mục 15)
 	Accounting(ctx context.Context, withTest bool) (*Accounting, error)
@@ -239,7 +243,19 @@ func (s *paymentService) Config(ctx context.Context, googleClientID string) (*Co
 	}
 	return &Config{Statuses: model.Statuses, StatusOrder: model.StatusOrder, MinPhotos: st.MinPhotos, MaxPhotos: model.MaxPhotos,
 		PayMin: st.PayMin, Pay: pay, Stages: model.Stages, Banks: Banks, Reasons: reasons, GoogleClientID: googleClientID, Provinces: province.All(),
-		CTVKinds: kinds, VideoBonus: 0, Kinds: model.Kinds, AppraisalTips: tips}, nil
+		CTVKinds: kinds, VideoBonus: 0, Kinds: model.Kinds, AppraisalTips: tips, PlanMenu: st.PlanMenu}, nil
+}
+
+func (s *paymentService) SavePlanMenu(ctx context.Context, by *model.User, on bool) (string, error) {
+	if err := s.settings.SaveFlag(ctx, "plan_menu", on); err != nil {
+		return "", err
+	}
+	msg := "Đã tắt mục Xem quy hoạch."
+	if on {
+		msg = "Đã bật mục Xem quy hoạch."
+	}
+	_ = s.logs.Add(ctx, by.ID, ActSettings, nil, nil, msg)
+	return msg, nil
 }
 
 func (s *paymentService) Settings(ctx context.Context) (model.Settings, error) {

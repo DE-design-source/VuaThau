@@ -74,6 +74,26 @@ func (h *PaymentHandler) Settings(w http.ResponseWriter, r *http.Request) {
 	ok(w, s)
 }
 
+// SavePlanMenu handles PUT /api/v1/settings/plan-menu { on }: bật / tắt mục Xem quy hoạch trên menu nhân viên.
+func (h *PaymentHandler) SavePlanMenu(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		On *bool `json:"on"`
+	}
+	if !bodyOr400(w, r, &in) {
+		return
+	}
+	if in.On == nil {
+		response.Error(w, http.StatusBadRequest, "Thiếu trạng thái bật / tắt.")
+		return
+	}
+	m, err := h.svc.SavePlanMenu(r.Context(), me(r), *in.On)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, map[string]any{"message": m, "on": *in.On})
+}
+
 // SaveSettings handles PUT /api/v1/settings
 func (h *PaymentHandler) SaveSettings(w http.ResponseWriter, r *http.Request) {
 	var in model.SettingsInput
