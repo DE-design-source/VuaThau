@@ -29,6 +29,8 @@ const configApi = {
   saveKinds: (kinds) => axiosClient.put('/ctv-kinds', { kinds }),
   /** Câu mẫu ghi chú thẩm định { good: [], care: [] } (slide 31, admin) */
   saveTips: (tips) => axiosClient.put('/appraisal-tips', tips),
+  /** Lý do mẫu trả lại / từ chối { tra_lai: [], tu_choi: [] } (admin, người kiểm duyệt; sửa ngay ở trang duyệt) -> { message, reasons } */
+  saveReasons: (reasons) => axiosClient.put('/review-reasons', reasons, { quiet: true }),
 }
 
 export default configApi

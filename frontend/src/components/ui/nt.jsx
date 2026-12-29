@@ -416,6 +416,7 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
             {!queue && <th>Trạng thái</th>}
             {!thumbs && !noMoney && <th className="num">Tiền</th>}
             {!queue && <th>Ngày tạo</th>}
+            {queue && <th />}
           </tr>
         </thead>
         <tbody>
@@ -474,6 +475,14 @@ export function HouseTable({ rows, showCtv = true, selectable, selected, onToggl
                 )}
                 {!thumbs && !noMoney && <MoneyCell r={r} detail={detail} />}
                 {!queue && <td className="muted mono">{vnDate(r.created_at)}</td>}
+                {/* góp ý 28/12/2026: từ chối thẳng từ hàng chờ, mở hồ sơ ở tab Từ chối (vẫn cần chọn lý do) */}
+                {queue && (
+                  <td className="num">
+                    <Link to={`/houses/${r.id}?tu=hang-cho&tab=tu_choi`} className="btn btn-secondary btn-danger btn-sm">
+                      Từ chối
+                    </Link>
+                  </td>
+                )}
               </tr>
             )
           })}

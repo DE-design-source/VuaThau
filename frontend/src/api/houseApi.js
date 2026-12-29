@@ -25,6 +25,9 @@ const houseApi = {
   /** Admin + người kiểm duyệt: sửa tiền hồ sơ đã duyệt -> { message } */
   setAmount: (id, { amount, reason }) => axiosClient.put(`/houses/${id}/amount`, { amount, reason }),
 
+  /** Admin: kết luận so sánh hồ sơ nghi trùng: said khac | dot (bỏ cảnh báo trùng), '' = So sánh lại -> { message } */
+  dupSaid: (id, said) => axiosClient.post(`/houses/${id}/dup-said`, { said }),
+
   /** Admin: loại chụp ngoai | trong_ngoai (tiền tính lại) -> { message } */
   setScope: (id, scope) => axiosClient.put(`/houses/${id}/scope`, { scope }),
   /** Admin tách ảnh / video công trình khác ra hồ sơ mới -> { message, new_id } */
