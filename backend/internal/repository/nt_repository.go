@@ -485,7 +485,7 @@ func (r *ntRepository) SaveBranding(ctx context.Context, uid int64, brand, logoS
 type NTExploreFilter struct {
 	Since    time.Time
 	Limit    int
-	Verified bool
+	Phones   []string // khác nil: chỉ nhà thầu có SĐT (username) trong danh sách (bộ lọc Đã thẩm định)
 	Role     string   // "tong thau", "thau phu", "to doi" (không dấu) trong loại hình / vai trò; rỗng: mọi vai trò
 	Lat, Lng *float64 // nil: không lọc vị trí
 	Deg      float64  // nửa cạnh ô vuông quanh Lat, Lng (độ)
@@ -537,13 +537,13 @@ func (r *ntRepository) Explore(ctx context.Context, f NTExploreFilter) ([]NTExpl
 		LEFT JOIN nt_profiles pf ON pf.user_id = u.id
 		LEFT JOIN LATERAL (SELECT kind, role, staff, lark_record FROM contractors c
 			WHERE regexp_replace(c.phone, '\D', '', 'g') IN (u.username, '84' || substr(u.username, 2)) ORDER BY c.updated_at DESC LIMIT 1) c ON true
-		WHERE l.taken_at >= $1 AND (NOT $3 OR COALESCE(pf.verified, false))
+		WHERE l.taken_at >= $1 AND ($3::text[] IS NULL OR u.username = ANY($3))
 			AND NOT (COALESCE(c.kind, '') = 'Cá nhân' AND COALESCE(c.lark_record, '') LIKE 'app-%')
 			AND ($4::float8 IS NULL OR (COALESCE(l.lat, p.lat) BETWEEN $4 - $6::float8 AND $4 + $6
 				AND COALESCE(l.lng, p.lng) BETWEEN $5::float8 - $6 AND $5 + $6))
 			AND ($7 = '' OR `+foldSQL(`COALESCE(c.kind, '') || ' ' || COALESCE(c.role, '')`)+` LIKE '%' || $7 || '%')
 			AND ($8 = '' OR `+exploreTextSQL+` LIKE $8)
-		ORDER BY l.taken_at DESC LIMIT $2`, f.Since, f.Limit, f.Verified, f.Lat, f.Lng, f.Deg, f.Role, explorePattern(f.Q))
+		ORDER BY l.taken_at DESC LIMIT $2`, f.Since, f.Limit, f.Phones, f.Lat, f.Lng, f.Deg, f.Role, explorePattern(f.Q))
 	if err != nil {
 		return nil, err
 	}

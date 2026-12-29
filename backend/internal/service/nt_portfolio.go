@@ -126,7 +126,7 @@ func (s *NTService) PublicPortfolio(ctx context.Context, code, viewer string) (*
 		return nil, err
 	}
 	out := &NTPublicPortfolio{Company: prof.Company, Regions: prof.Regions, Specialties: prof.Specialties, Years: prof.Years,
-		Verified: prof.Verified, Phone: phone, Views: prof.Views, Projects: []NTPublicProject{}}
+		Verified: s.isAppraised(ctx, phone), Phone: phone, Views: prof.Views, Projects: []NTPublicProject{}}
 	if out.Specialties == nil {
 		out.Specialties = []string{}
 	}
@@ -291,7 +291,14 @@ func (s *NTService) Explore(ctx context.Context, u *model.User, in NTExploreQuer
 	if in.Filter == "near" && !near {
 		return []NTExploreItem{}, nil
 	}
-	f := repository.NTExploreFilter{Since: time.Now().AddDate(0, 0, -60), Limit: 400, Verified: in.Filter == "verified"}
+	appraised := s.appraisedKeys(ctx) // nhãn Đã thẩm định (slide 29/12/2026), cũng là bộ lọc "verified"
+	f := repository.NTExploreFilter{Since: time.Now().AddDate(0, 0, -60), Limit: 400}
+	if in.Filter == "verified" {
+		f.Phones = []string{}
+		for k := range appraised {
+			f.Phones = append(f.Phones, k)
+		}
+	}
 	if in.Filter == "near" { // lọc sơ bằng ô vuông trong SQL, lọc đúng bán kính bên dưới
 		f.Lat, f.Lng, f.Deg = in.Lat, in.Lng, exploreNearKm/100.0
 	}
@@ -324,7 +331,7 @@ func (s *NTService) Explore(ctx context.Context, u *model.User, in NTExploreQuer
 				continue
 			}
 		case "verified":
-			if !r.Verified {
+			if !appraised[ntKey(r.Phone)] {
 				continue
 			}
 		case "tong_thau":
@@ -353,7 +360,7 @@ func (s *NTService) Explore(ctx context.Context, u *model.User, in NTExploreQuer
 			photos = append(photos, fmt.Sprintf("/api/v1/public/nt/%s/photos/%d", code, id))
 		}
 		out = append(out, NTExploreItem{
-			LogID: r.LogID, Company: company, Verified: r.Verified, Kind: r.Kind, Role: r.Role, Staff: r.Staff, Phone: r.Phone,
+			LogID: r.LogID, Company: company, Verified: appraised[ntKey(r.Phone)], Kind: r.Kind, Role: r.Role, Staff: r.Staff, Phone: r.Phone,
 			Project: r.Project, Address: r.Address, Note: r.Note, TakenAt: r.TakenAt, Lat: r.Lat, Lng: r.Lng, DistanceKm: dist,
 			Photos: photos, PhotoCount: len(r.Photos), Portfolio: "/nt/" + code, Mine: u != nil && r.UserID == u.ID,
 		})

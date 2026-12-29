@@ -22,7 +22,8 @@ func TestHasName(t *testing.T) {
 	}
 }
 
-// Góp ý #63: dòng chỉ có SĐT không đứng đầu, nhà thầu đã xác minh / có tên lên trước.
+// Góp ý #63: dòng chỉ có SĐT không đứng đầu, nhà thầu đã thẩm định / có tên lên trước
+// (tích Xác minh Lark không còn tính là Đã thẩm định, slide 29/12/2026).
 func TestMergeContractorsOrder(t *testing.T) {
 	now := time.Now()
 	regs := []repository.RegContractor{ // List xếp mới trước
@@ -42,7 +43,7 @@ func TestMergeContractorsOrder(t *testing.T) {
 	for _, r := range out {
 		got = append(got, r.Key)
 	}
-	want := []string{"0901000006", "0901000004", "0901000007", "0901000002", "0901000003", "0901000001"}
+	want := []string{"0901000006", "0901000007", "0901000002", "0901000003", "0901000004", "0901000001"}
 	if len(got) != len(want) {
 		t.Fatalf("order = %v, want %v", got, want)
 	}
@@ -55,7 +56,7 @@ func TestMergeContractorsOrder(t *testing.T) {
 	for _, r := range out {
 		byKey[r.Key] = r
 	}
-	if r := byKey["0901000004"]; r.Name != "Công ty A" || r.NoName || r.Status != NTVerified || prof["0901000004"].ID != 5 {
+	if r := byKey["0901000004"]; r.Name != "Công ty A" || r.NoName || r.Status != NTUnverified || prof["0901000004"].ID != 5 {
 		t.Errorf("lần đăng ký có tên phải thắng lần chỉ có SĐT: %+v", r)
 	}
 	if r := byKey["0901000002"]; r.NoName || r.Name != "Biển Hiệu E" {

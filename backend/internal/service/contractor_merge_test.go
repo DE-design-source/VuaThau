@@ -85,11 +85,12 @@ func TestMergeLinkedByName(t *testing.T) {
 	}
 }
 
-// Slide 16/12/2026: nhà thầu có công trình đã được thẩm định viên chấm thì là Đã xác minh (cả dòng từ ảnh CTV
-// lẫn dòng đăng ký chưa xác minh có gộp ảnh đó); chưa ai thẩm định thì giữ như cũ.
+// Slide 29/12/2026: nhãn Đã thẩm định chỉ khi có ít nhất 1 công trình đã được thẩm định viên chấm (cả dòng từ ảnh
+// CTV lẫn dòng đăng ký có gộp ảnh đó). Tích Xác minh trên form Lark (cấp tài khoản) không còn ra nhãn.
 func TestMergeLinkedAppraisedVerified(t *testing.T) {
 	now := time.Now()
-	regs := []repository.RegContractor{{ID: 1, Name: "Hải Mộc", Phone: "0901000001", UpdatedAt: now}}
+	regs := []repository.RegContractor{{ID: 1, Name: "Hải Mộc", Phone: "0901000001", UpdatedAt: now},
+		{ID: 2, Name: "Tân Phú", Phone: "0901000005", Verified: true, UpdatedAt: now}}
 	photo := []repository.Contractor{
 		{Key: "0901000001", Name: "HẢI MỘC", Phone: "0901000001", Total: 1, Last: now, Appraised: true},
 		{Key: "0909000002", Name: "Minh Phát", Phone: "0909000002", Total: 1, Last: now, Appraised: true},
@@ -101,7 +102,10 @@ func TestMergeLinkedAppraisedVerified(t *testing.T) {
 		by[r.Key] = r.Status
 	}
 	if by["0901000001"] != NTVerified || by["0909000002"] != NTVerified {
-		t.Fatalf("nhà thầu đã thẩm định phải Đã xác minh: %v", by)
+		t.Fatalf("nhà thầu đã thẩm định phải Đã thẩm định: %v", by)
+	}
+	if by["0901000005"] != NTUnverified {
+		t.Fatalf("tích Xác minh Lark mà chưa có công trình thẩm định: %v", by["0901000005"])
 	}
 	if by["0909000003"] != NTFromPhoto {
 		t.Fatalf("chưa thẩm định giữ nguyên: %v", by)

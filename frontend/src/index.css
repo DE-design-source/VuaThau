@@ -2691,6 +2691,27 @@ a {
   width: 6px;
   height: 6px;
 }
+/* nhãn Đã thẩm định của nhà thầu (slide 29/12/2026): nền xanh đậm, tick trong vòng tròn trắng */
+.badge.nt-appraised {
+  gap: 5px;
+  padding-left: 4px;
+  background: var(--tone-ok);
+  color: #fff;
+  font-weight: 700;
+}
+.nt-appraised-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--tone-ok);
+}
+.nt-appraised-ic .icon {
+  stroke-width: 3;
+}
 /* ô nhập + nhãn ô (chữ nhỏ in hoa đậm) */
 .input {
   border-color: var(--color-field);

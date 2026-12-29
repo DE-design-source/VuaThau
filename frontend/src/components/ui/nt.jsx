@@ -114,6 +114,20 @@ export function Pill({ tone = 'draft', children }) {
   return <span className={`badge tone-${tone}`}>{children}</span>
 }
 
+/** Nhãn nhà thầu (slide 29/12/2026): Đã thẩm định khi có ít nhất 1 công trình đã được thẩm định viên chấm. */
+export const APPRAISED = 'Đã thẩm định'
+export function AppraisedBadge({ status }) {
+  if (status !== APPRAISED) return <span className="badge tone-draft">Chưa thẩm định</span>
+  return (
+    <span className="badge nt-appraised">
+      <span className="nt-appraised-ic">
+        <Icon name="check" size={11} />
+      </span>
+      {APPRAISED}
+    </span>
+  )
+}
+
 export function Empty({ title, text }) {
   return (
     <div className="empty">

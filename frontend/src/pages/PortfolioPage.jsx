@@ -47,7 +47,7 @@ export default function PortfolioPage() {
               {r.regions}
             </span>
           )}
-          <small>Hồ sơ năng lực{r.verified ? ' · Vua Thầu đã xác minh' : ''}</small>
+          <small>Hồ sơ năng lực{r.verified ? ' · Đã thẩm định' : ''}</small>
         </div>
       </header>
 

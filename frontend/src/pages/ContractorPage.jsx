@@ -1,5 +1,5 @@
 // Chi tiết 1 nhà thầu (/contractors/:key, góp ý 23/11/2026, theo thiết kế "Chi tiết nhà thầu"):
-//   đầu trang: logo chữ tắt, tên, trạng thái xác minh, liên hệ; số công trình / đang thi công / hoàn thành;
+//   đầu trang: logo chữ tắt, tên, nhãn Đã thẩm định, liên hệ; số công trình / đang thi công / hoàn thành;
 //   hồ sơ năng lực (vai trò, kinh nghiệm, quy mô, giá trị, khu vực, lĩnh vực) từ form đăng ký;
 //   danh sách dự án CTV đã chụp: tab Tất cả / Đang thi công / Hoàn thành, lọc theo bước thi công.
 import { useState } from 'react'
@@ -7,7 +7,7 @@ import useAuth from '@/hooks/useAuth'
 import { Link, useParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import contractorApi from '@/api/contractorApi'
-import { BackLink, Icon, PageState } from '@/components/ui'
+import { APPRAISED, AppraisedBadge, BackLink, Icon, PageState } from '@/components/ui'
 import SiteCard from '@/components/explore/SiteCard'
 import ContractorMerge from '@/components/explore/ContractorMerge'
 import { cardProps } from '@/utils/siteTip'
@@ -55,18 +55,18 @@ export default function ContractorPage() {
       <div className="card nt-hero">
         <div className="nt-band" />
         <div className="nt-hero-main">
-          <span className={`nt-logo ${d.status === 'Đã xác minh' ? 'on' : ''}`}>{initials(displayCompanyName(d.name))}</span>
+          <span className={`nt-logo ${d.status === APPRAISED ? 'on' : ''}`}>{initials(displayCompanyName(d.name))}</span>
           <div className="nt-hero-info">
             <h1>{displayCompanyName(d.name) || d.phone || 'Nhà thầu'}</h1>
             <p className="nt-meta">
-              <span className={`badge tone-${d.status === 'Đã xác minh' ? 'ok' : 'draft'}`}>{d.status === 'Đã xác minh' ? d.status : 'Chưa xác minh'}</span>
+              <AppraisedBadge status={d.status} />
               <span className="muted">Nguồn: {[d.registered && !d.from_app && 'Form', d.photo && 'Ảnh CTV', d.from_app && 'App'].filter(Boolean).join(', ')}</span>
               {d.kind && <span>{d.kind}</span>}
               <span className="muted">{d.registered ? `Tham gia ${vnDate(d.joined).slice(3)}` : `CTV chụp từ ${vnDate(d.joined)}`}</span>
             </p>
             {/* nhà thầu tự đăng ký trong app: admin / người kiểm duyệt xác minh ở đây (đăng ký qua form Lark thì tích trên Lark);
                 thẩm định viên chỉ xem */}
-            {d.from_app && d.status !== 'Đã xác minh' && ['admin', 'kiemduyet'].includes(user?.role) && (
+            {d.from_app && !pf.verified && ['admin', 'kiemduyet'].includes(user?.role) && (
               <p className="nt-verify">
                 <span className="muted">Tự đăng ký trong app, chờ xác minh.</span>
                 <button

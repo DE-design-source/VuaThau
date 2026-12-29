@@ -206,7 +206,7 @@ export default function PublicReportPage() {
               {r.regions}
             </span>
           )}
-          <small>Báo cáo thi công gửi quý khách hàng{r.verified ? ' · Vua Thầu đã xác minh' : ''}</small>
+          <small>Báo cáo thi công gửi quý khách hàng{r.verified ? ' · Đã thẩm định' : ''}</small>
         </div>
       </header>
 

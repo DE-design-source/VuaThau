@@ -106,7 +106,7 @@ type Contractor struct {
 	Last      time.Time `json:"last"`
 	Stages    []string  `json:"stages"` // giai đoạn các công trình (bộ lọc công trình ở trang Nhà thầu)
 	Kinds     []string  `json:"kinds"`  // loại công trình (mã houses.kind)
-	// Appraised: có công trình đã được thẩm định viên chấm (slide 16/12/2026: nhà thầu đó tính là Đã xác minh)
+	// Appraised: có công trình đã được thẩm định viên chấm (nhà thầu đó có nhãn Đã thẩm định, slide 29/12/2026)
 	Appraised bool `json:"appraised"`
 }
 

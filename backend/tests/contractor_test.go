@@ -73,7 +73,7 @@ func TestContractors(t *testing.T) {
 		byKey[x.Key] = x
 	}
 	hp := byKey[phone]
-	if !hp.Registered || !hp.Photo || hp.Total != 1 || hp.Status != "Đã xác minh" || hp.Name != "Công ty TNHH Hùng Phát" || hp.Role != "Tổng thầu" {
+	if !hp.Registered || !hp.Photo || hp.Total != 1 || hp.Status != "Chưa thẩm định" || hp.Name != "Công ty TNHH Hùng Phát" || hp.Role != "Tổng thầu" {
 		t.Fatalf("nhà thầu đăng ký + ảnh CTV chưa gộp đúng: %+v", hp)
 	}
 	if o := byKey[other]; o.Registered || !o.Photo || o.Status != "Từ ảnh CTV" {
@@ -82,7 +82,7 @@ func TestContractors(t *testing.T) {
 	found := false
 	for _, x := range list.Rows {
 		if x.Name == "Tổ đội Minh" {
-			found = x.Registered && x.Status == "Chưa xác minh" && x.Kind == "Tổ đội"
+			found = x.Registered && x.Status == "Chưa thẩm định" && x.Kind == "Tổ đội"
 		}
 	}
 	if !found {
@@ -468,7 +468,7 @@ func TestRegisterRoles(t *testing.T) {
 	decodeData(t, e.do(t, http.MethodGet, "/api/v1/contractors", admin.AccessToken, nil), &list)
 	found := false
 	for _, r := range list.Rows {
-		if r.Key == nt && r.FromApp && r.Status == "Đã xác minh" {
+		if r.Key == nt && r.FromApp && r.Status == "Chưa thẩm định" { // xác minh tài khoản không ra nhãn Đã thẩm định (slide 29/12/2026)
 			found = true
 		}
 	}

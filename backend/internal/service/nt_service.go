@@ -46,6 +46,8 @@ type NTService struct {
 	now      func() time.Time
 	views    viewSeen      // lượt xem hồ sơ năng lực: mỗi người xem tính 1 lần / 6 giờ
 	created  createRetries // dự án vừa tạo theo request_id (app gửi lại sau khi hết giờ chờ)
+	// appraised: nhãn Đã thẩm định (ContractorService.AppraisedKeys); nil: không nhà thầu nào có nhãn
+	appraised appraisedFn
 }
 
 func NewNTService(repo repository.NTRepository, auth repository.AuthRepository, files *storage.Files, logs repository.LogRepository, mediaKey string) *NTService {
@@ -841,7 +843,7 @@ func (s *NTService) PublicReport(ctx context.Context, code string) (*NTPublicRep
 		return nil, err
 	}
 	url := func(mid int64) string { return fmt.Sprintf("/api/v1/public/bc/%s/photos/%d", code, mid) }
-	r := &NTPublicReport{Company: prof.Company, Regions: prof.Regions, Verified: prof.Verified, Phone: phone, Project: p.Name,
+	r := &NTPublicReport{Company: prof.Company, Regions: prof.Regions, Verified: s.isAppraised(ctx, phone), Phone: phone, Project: p.Name,
 		Portfolio: fmt.Sprintf("/nt/%d-%s", p.UserID, s.portfolioSig(p.UserID)),
 		Address:   p.Address, Kind: p.Kind, Status: p.Status, Progress: p.Progress, Days: ntDays(p, s.now()),
 		Logs: p.Logs, Total: p.Photos, Note: l.Note, TakenAt: l.TakenAt, GPS: l.Lat != nil, Lat: l.Lat, Lng: l.Lng, LogAddr: l.Address,

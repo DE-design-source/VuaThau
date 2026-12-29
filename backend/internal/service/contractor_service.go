@@ -66,8 +66,10 @@ type ContractorDetail struct {
 }
 
 const (
-	NTVerified   = "Đã xác minh"
-	NTUnverified = "Chưa xác minh"
+	// Nhãn trạng thái (slide 29/12/2026): Đã thẩm định khi có ít nhất 1 công trình đã được thẩm định viên chấm
+	// (nằm trong danh sách Thẩm định); tích Xác minh trên form Lark chỉ để cấp tài khoản app, không còn ra nhãn.
+	NTVerified   = "Đã thẩm định"
+	NTUnverified = "Chưa thẩm định"
 	NTFromPhoto  = "Từ ảnh CTV"
 )
 
@@ -85,6 +87,8 @@ type ContractorService struct {
 	aliasMu sync.Mutex
 	alias   map[string]string
 	aliasAt time.Time
+	// appraised: bản nhớ 1 phút của AppraisedKeys (nhãn Đã thẩm định)
+	appraised appraisedCache
 }
 
 // WithAccounts: mỗi lượt đồng bộ form, nhà thầu đã tích "Xác minh tham gia" tự có tài khoản app;
@@ -360,15 +364,9 @@ func mergeLinked(regs []repository.RegContractor, photo []repository.Contractor,
 				// cùng SĐT đăng ký nhiều lần: giữ lần mới nhất (List xếp mới trước); 1 lần tự đăng ký trong app / 1 lần
 				// được xác minh là đủ (nhà thầu đăng ký trong app có thêm dòng trên bảng Lark)
 				cur.FromApp = cur.FromApp || strings.HasPrefix(c.LarkRecord, appRecordPrefix)
-				if c.Verified {
-					cur.Status = NTVerified
-				}
 				continue
 			}
 			st := NTUnverified
-			if c.Verified {
-				st = NTVerified
-			}
 			// chưa điền cột Tên công ty / Cá nhân (góp ý 03/12/2026 và #63: các dòng chỉ có SĐT bị đẩy lên đầu danh sách):
 			// NoName, danh sách mặc định không hiện (lọc "Chưa có tên" mới thấy). Vẫn lưu trong bảng contractors để
 			// tạo / khoá tài khoản app theo cột Xác minh.
@@ -416,7 +414,7 @@ func mergeLinked(regs []repository.RegContractor, photo []repository.Contractor,
 			r.Merged = addMerged(r.Merged, MergedFrom{Key: pk, Name: collapseRepeat(p.Name), Phone: p.Phone, Total: p.Total, By: by})
 		}
 		r.Photo = true
-		if p.Appraised { // slide 16/12/2026: thẩm định viên đã tới thẩm định công trình -> Đã xác minh
+		if p.Appraised { // thẩm định viên đã tới thẩm định công trình -> Đã thẩm định
 			r.Status = NTVerified
 		}
 		r.Total += p.Total

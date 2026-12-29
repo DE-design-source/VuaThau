@@ -3,7 +3,7 @@
 //   - trích từ ảnh CTV chụp công trình (tên, SĐT trên bảng hiệu).
 // Bộ lọc công trình (góp ý 16/12/2026): có công trình CTV chụp, giai đoạn, loại công trình (theo các công trình của nhà thầu).
 // Slide 1 deck Mai (16/12/2026): Sắp xếp theo (mặc định nhiều công trình nhất) + bấm tiêu đề cột để xếp; lọc Số công trình;
-// cột Nguồn (Form / Ảnh CTV / App) tách khỏi Trạng thái (Đã / Chưa xác minh); máy chủ tự gộp tên biển hiệu trùng tên đăng ký.
+// cột Nguồn (Form / Ảnh CTV / App) tách khỏi Trạng thái (Đã / Chưa thẩm định: có công trình đã được thẩm định, slide 29/12/2026); máy chủ tự gộp tên biển hiệu trùng tên đăng ký.
 import { useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
@@ -11,7 +11,7 @@ import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import contractorApi from '@/api/contractorApi'
-import { Button, Filters, PageHead, PageState, Select } from '@/components/ui'
+import { APPRAISED, AppraisedBadge, Button, Filters, PageHead, PageState, Select } from '@/components/ui'
 import NtTabs from '@/components/ui/NtTabs'
 import { facet } from '@/utils/mapLayers'
 import { KINDS, stageSort } from '@/utils/mapFilter'
@@ -35,8 +35,8 @@ const HAS_OPTS = [
   { value: '0', label: 'Chưa có công trình' },
 ]
 const hasMin = (v) => (v === 'yes' ? 1 : v === 'no' ? 0 : Number(v) || 0)
-const VERIFIED = 'Đã xác minh'
-const STATUS_OPTS = [{ value: '', label: 'Tất cả' }, ...[VERIFIED, 'Chưa xác minh'].map((v) => ({ value: v, label: v }))]
+const VERIFIED = APPRAISED
+const STATUS_OPTS = [{ value: '', label: 'Tất cả' }, ...[VERIFIED, 'Chưa thẩm định'].map((v) => ({ value: v, label: v }))]
 // Nguồn: đăng ký form Lark / trích từ ảnh CTV / tự đăng ký trong app (1 nhà thầu có thể nhiều nguồn)
 const sourcesOf = (r) => [r.registered && !r.from_app && 'Form', r.photo && 'Ảnh CTV', r.from_app && 'App'].filter(Boolean)
 const SRC_OPTS = [{ value: '', label: 'Tất cả' }, ...['Form', 'Ảnh CTV', 'App'].map((v) => ({ value: v, label: v }))]
@@ -249,7 +249,7 @@ export default function ContractorListPage() {
                 <tr key={r.key} className="nt-row" onClick={() => nav(`/contractors/${encodeURIComponent(r.key)}`)}>
                   <td>
                     <span className="nt-who">
-                      <span className={`nt-av ${r.status === 'Đã xác minh' ? 'on' : ''}`}>{r.no_name ? '?' : initials(displayCompanyName(r.name))}</span>
+                      <span className={`nt-av ${r.status === VERIFIED ? 'on' : ''}`}>{r.no_name ? '?' : initials(displayCompanyName(r.name))}</span>
                       <span>
                         <b className="nt-name" title={r.name || undefined}>
                           {(r.no_name ? '' : displayCompanyName(r.name)) || r.phone || 'Chưa rõ tên'}
@@ -279,7 +279,7 @@ export default function ContractorListPage() {
                     ))}
                   </td>
                   <td>
-                    <span className={`badge tone-${r.status === VERIFIED ? 'ok' : 'draft'}`}>{r.status === VERIFIED ? VERIFIED : 'Chưa xác minh'}</span>
+                    <AppraisedBadge status={r.status} />
                   </td>
                   <td className="nowrap">{vnDate(r.updated)}</td>
                 </tr>
