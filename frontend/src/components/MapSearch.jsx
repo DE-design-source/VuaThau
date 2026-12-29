@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import mapApi from '@/api/mapApi'
 import { esc, isStale } from '@/utils/format'
+import Icon from '@/components/ui/Icon'
 
 const km = (m) => (m >= 1000 ? `${m / 1000} km` : `${m} m`)
 // ghim công trình khách: giọt nước đỏ, hình ngôi nhà trắng
@@ -17,6 +18,7 @@ const HOME_PIN =
  *  prog(): báo SiteMap lần di chuyển kế tiếp do máy (không phải người dùng kéo). */
 export default function MapSearch({ getMap, points, staleDays, place, onPlace, prog }) {
   const [map, setMap] = useState(null) // có sau khi SiteMap tạo xong bản đồ
+  const [open, setOpen] = useState(false) // hộp mặc định thu gọn cho bản đồ thoáng (góp ý 29/12/2026)
   const layer = useRef(null)
   const cur = useRef(place)
   const onPick = useRef(onPlace)
@@ -107,13 +109,27 @@ export default function MapSearch({ getMap, points, staleDays, place, onPlace, p
       if (p.last_at && isStale(p.last_at, staleDays)) stale++
     }
   }
+  if (!open)
+    return (
+      <div className="map-search headless" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="map-search-chip" aria-expanded="false" title={place.name} onClick={() => setOpen(true)}>
+          Công trình khách · <b>{count}</b>
+          <Icon name="down" size={14} />
+        </button>
+      </div>
+    )
   return (
     <div className="map-search headless" onClick={(e) => e.stopPropagation()}>
       <div className="map-search-pop">
         <div className="map-search-box">
-          <button type="button" className="map-search-x" aria-label="Bỏ lọc quanh địa điểm" onClick={() => onPlace(null)}>
-            ✕
-          </button>
+          <span className="map-search-acts">
+            <button type="button" className="map-search-x" aria-label="Thu gọn" aria-expanded="true" onClick={() => setOpen(false)}>
+              <Icon name="minus" size={14} />
+            </button>
+            <button type="button" className="map-search-x" aria-label="Bỏ lọc quanh địa điểm" onClick={() => onPlace(null)}>
+              ✕
+            </button>
+          </span>
           <div className="map-search-group">Công trình khách</div>
           <div className="map-search-name">{place.name}</div>
           <div className="map-search-count">
