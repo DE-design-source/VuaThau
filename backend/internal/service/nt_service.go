@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -958,6 +957,7 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 	meta := NTLogMeta{}
 	files := 0
 	dupLog, dupOnly := int64(0), true // các file trùng thuộc nhật ký nào (cùng 1 nhật ký: lần gửi trước đã lưu xong)
+	videoSkipped := false // có video bị bỏ (không nhận video nữa)
 	dupOf := func(sha string) {
 		if lid, e := s.repo.LogOfMedia(ctx, p.ID, sha); e != nil || lid == 0 || (dupLog != 0 && lid != dupLog) {
 			dupOnly = false
@@ -1022,6 +1022,13 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 		default:
 			continue
 		}
+		// Bỏ video (chốt 29/12/2026): không lưu video mới, đọc bỏ; app cũ gửi nốt video sau ảnh vẫn nhận trả lời thành công bên dưới.
+		if videoMime(part.Name, part.Mime) != "" {
+			_, _ = io.Copy(io.Discard, part.Body)
+			res.Skipped = append(res.Skipped, part.Name+": "+VideoOffMsg)
+			dupOnly, videoSkipped = false, true
+			continue
+		}
 		if err := start(); err != nil {
 			return nil, err
 		}
@@ -1030,34 +1037,6 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 			_, _ = io.Copy(io.Discard, part.Body)
 			res.Skipped = append(res.Skipped, fmt.Sprintf("%s: mỗi nhật ký tối đa %d ảnh / video", name, MaxLogFiles))
 			dupOnly = false
-			continue
-		}
-		if mime := videoMime(name, part.Mime); mime != "" {
-			br := bufio.NewReaderSize(part.Body, 64)
-			if head, _ := br.Peek(12); !looksLikeVideo(head) {
-				_, _ = io.Copy(io.Discard, br)
-				res.Skipped = append(res.Skipped, name+": không phải file video")
-				dupOnly = false
-				continue
-			}
-			sha, size, err := s.files.SaveVideo(br, MaxVideoBytes)
-			if errors.Is(err, storage.ErrTooBig) {
-				res.Skipped = append(res.Skipped, fmt.Sprintf("%s: video quá %dMB", name, MaxVideoBytes>>20))
-				dupOnly = false
-				continue
-			}
-			if err != nil {
-				return nil, fail(ErrInvalidInput, "Không đọc được video gửi lên, thử lại.")
-			}
-			if err := s.repo.AddMedia(ctx, &repository.NTMedia{LogID: log.ID, ProjectID: p.ID, Kind: "video", SHA256: sha, Mime: mime, Size: size}); err != nil {
-				if errors.Is(err, repository.ErrDuplicate) {
-					res.Skipped = append(res.Skipped, name+": video đã có trong dự án")
-					dupOf(sha)
-					continue
-				}
-				return nil, err
-			}
-			res.Videos++
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(part.Body, MaxFileBytes+1))
@@ -1099,8 +1078,12 @@ func (s *NTService) AddLog(ctx context.Context, u *model.User, id int64, next fu
 		res.Log, res.Message = into, fmt.Sprintf("Đã lưu ghi chú nhật ký %s.", p.Name)
 		return res, nil
 	}
+	if log == nil && into != nil && videoSkipped {
+		res.Log, res.Message = into, "Không nhận video nữa (chỉ nhận ảnh), nhật ký giữ nguyên."
+		return res, nil
+	}
 	if log == nil {
-		return nil, fail(ErrInvalidInput, "Chụp ít nhất 1 ảnh hoặc video cho nhật ký hôm nay.")
+		return nil, fail(ErrInvalidInput, "Chụp ít nhất 1 ảnh cho nhật ký hôm nay.")
 	}
 	if res.Photos+res.Videos == 0 {
 		if into == nil {

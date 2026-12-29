@@ -2,14 +2,17 @@ package tests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"vuathau/backend/internal/model"
+	"vuathau/backend/internal/service"
 )
 
 // Nhà thầu trên app (đợt 1, 23/11/2026): admin thêm nhà thầu -> nhà thầu vào app bằng SĐT, tạo dự án, chụp nhật ký
@@ -100,8 +103,15 @@ func TestNhaThau(t *testing.T) {
 		Videos int `json:"videos"`
 	}
 	decodeData(t, r, &lr)
-	if lr.Photos != 2 || lr.Videos != 1 {
-		t.Fatalf("nhật ký: %s", r.Raw)
+	if lr.Photos != 2 || lr.Videos != 0 || !strings.Contains(string(r.Raw), service.VideoOffMsg) {
+		t.Fatalf("nhật ký (video bị bỏ, ảnh vẫn nhận): %s", r.Raw)
+	}
+	// video cũ của nhật ký (từ trước khi bỏ video 29/12/2026): vẫn xem được
+	clip := fakeVideo(77, 2048)
+	if _, err := e.db.Exec(context.Background(), `INSERT INTO nt_media (log_id, project_id, kind, sha256, mime, size)
+		SELECT id, project_id, 'video', $2, 'video/mp4', $3 FROM nt_logs WHERE project_id = $1 ORDER BY id LIMIT 1`,
+		pid, e.videoFile(t, clip), len(clip)); err != nil {
+		t.Fatal(err)
 	}
 	// nhật ký thứ 2: file trước, ô chữ sau (vẫn nhận mô tả); ảnh trùng bị bỏ qua
 	r = e.upload(t, fmt.Sprintf("/api/v1/nt/projects/%d/logs", pid), tok, "files", [][]byte{photo(t, 7703), photo(t, 7701)},

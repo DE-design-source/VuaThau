@@ -186,33 +186,17 @@ function Photos({ ps, masked, onRemove, onRotate }) {
   )
 }
 
-/** Admin thêm ảnh / video vào hồ sơ (04/12/2026: có xoá thì có thêm; 10/12/2026: thêm cả video), vd CTV gửi bổ sung qua Zalo
+/** Admin thêm ảnh vào hồ sơ (04/12/2026: có xoá thì có thêm; bỏ video 29/12/2026), vd CTV gửi bổ sung qua Zalo
  *  hay thêm lại ảnh xoá nhầm. Ảnh admin thêm không bị đánh dấu trùng (23/12/2026), AI đọc ảnh mới; hồ sơ chờ duyệt / đã duyệt tự tính lại tiền
  *  (trừ tiền sửa tay), đã chi giữ nguyên. */
 function AddPhotos({ id, n, status, act, busy }) {
   const input = useRef(null)
   const send = (files) => {
     const imgs = files.filter((f) => !f.type.startsWith('video/'))
-    const vids = files.filter((f) => f.type.startsWith('video/'))
-    if (!files.length) return
+    if (!imgs.length) return
     act('add', async () => {
-      const says = [] // báo 1 lần: câu chính + lý do từng ảnh / video bị bỏ (gọi toast nhiều lần thì câu sau đè câu trước)
-      let sent = 0
-      for (const [list, call, what] of [
-        [imgs, houseApi.adminAddPhotos, 'Ảnh'],
-        [vids, houseApi.adminAddVideos, 'Video'],
-      ]) {
-        if (!list.length) continue
-        try {
-          const d = (await call(id, list))?.data ?? {}
-          says.push(d.message, ...(d.messages || []))
-          sent++
-        } catch (e) {
-          says.push(`${what} chưa thêm được: ${e.message}`)
-        }
-      }
-      if (!sent) throw new Error(says.join(' '))
-      return { data: { message: says } } // có phần đã lên máy chủ: tải lại trang để thấy
+      const d = (await houseApi.adminAddPhotos(id, imgs))?.data ?? {}
+      return { data: { message: [d.message, ...(d.messages || [])] } } // báo 1 lần: câu chính + lý do từng ảnh bị bỏ
     })
   }
   const money = status === 'cho_duyet' || status === 'da_duyet' ? ' Tiền hồ sơ tự tính lại.' : status === 'da_chi' ? ' Hồ sơ đã thanh toán: giữ nguyên tiền.' : ''

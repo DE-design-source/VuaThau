@@ -29,7 +29,8 @@ func (e *testEnv) postLog(t *testing.T, pid int64, tok string, fields [][2]strin
 	return e.send(t, req)
 }
 
-// Mạng yếu: app gửi ảnh trước (tạo nhật ký) rồi từng video với ô "log"; video đứt thì chỉ gửi lại video.
+// Mạng yếu: app (cũ) gửi ảnh trước (tạo nhật ký) rồi từng video với ô "log". Từ 29/12/2026 không nhận video:
+// trả lại đúng nhật ký đó (app không gửi lại mãi), không thêm video, nhật ký giữ nguyên.
 func TestNhaThauLogAppendVideo(t *testing.T) {
 	t.Parallel()
 	e := newTestEnv(t)
@@ -82,7 +83,7 @@ func TestNhaThauLogAppendVideo(t *testing.T) {
 	expectStatus(t, r, http.StatusCreated)
 	var added logRes
 	decodeData(t, r, &added)
-	if added.Log.ID != lid || added.Videos != 1 {
+	if added.Log.ID != lid || added.Videos != 0 {
 		t.Fatalf("thêm video vào nhật ký: %s", r.Raw)
 	}
 	// gửi lại đúng video đó (app không nhận được trả lời): vẫn trả nhật ký, không lỗi
@@ -105,7 +106,7 @@ func TestNhaThauLogAppendVideo(t *testing.T) {
 		} `json:"logs"`
 	}
 	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/nt/projects/%d", pid), tok, nil), &det)
-	if len(det.Logs) != 1 || det.Logs[0].ID != lid || len(det.Logs[0].Media) != 2 || det.Logs[0].Note != "Đổ bê tông sàn" {
+	if len(det.Logs) != 1 || det.Logs[0].ID != lid || len(det.Logs[0].Media) != 1 || det.Logs[0].Note != "Đổ bê tông sàn" {
 		t.Fatalf("nhật ký sau khi thêm video: %+v", det.Logs)
 	}
 }

@@ -86,9 +86,10 @@ func TestEditPhotosAfterSubmit(t *testing.T) {
 	if up.Added != 0 {
 		t.Fatalf("ảnh trùng vẫn nhận: %s", r.Raw)
 	}
-	// trong hạn: thêm rồi xoá video, xoá ảnh
+	// trong hạn: gửi video không thêm gì (bỏ video 29/12/2026); xoá video cũ, xoá ảnh
 	vpath := fmt.Sprintf("/api/v1/houses/%d/videos", id)
 	expectStatus(t, e.uploadVideos(t, vpath, ctv.AccessToken, []string{"a.mp4"}, [][]byte{fakeVideo(9730, 50_000)}), http.StatusOK)
+	e.oldVideo(t, id, fakeVideo(9731, 50_000), "video/mp4")
 	d = get(id)
 	if len(d.Videos) != 1 || len(d.Photos) != 5 {
 		t.Fatalf("sau thêm: %d ảnh, %d video", len(d.Photos), len(d.Videos))
@@ -97,8 +98,8 @@ func TestEditPhotosAfterSubmit(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodDelete, fmt.Sprintf("/api/v1/houses/%d/photos/%d", id, d.Photos[0].ID), ctv.AccessToken, nil), http.StatusOK)
 	var logs int
 	_ = e.db.QueryRow(ctx, `SELECT COUNT(*) FROM house_logs WHERE house_id = $1 AND action = 'CTV sửa ảnh sau khi gửi'`, id).Scan(&logs)
-	if logs != 4 {
-		t.Fatalf("lịch sử sửa ảnh: %d dòng, muốn 4", logs)
+	if logs != 3 { // thêm ảnh, xoá video cũ, xoá ảnh (gửi video không thêm gì nên không ghi)
+		t.Fatalf("lịch sử sửa ảnh: %d dòng, muốn 3", logs)
 	}
 	// thông tin công trình vẫn khoá
 	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/houses/%d", id), ctv.AccessToken, map[string]any{"address": "x"}), http.StatusForbidden)
@@ -117,7 +118,6 @@ func TestEditPhotosAfterSubmit(t *testing.T) {
 		t.Fatalf("câu báo hết hạn: %s", r.Raw)
 	}
 	expectStatus(t, e.do(t, http.MethodDelete, fmt.Sprintf("/api/v1/houses/%d/photos/%d", id, d.Photos[1].ID), ctv.AccessToken, nil), http.StatusForbidden)
-	expectStatus(t, e.uploadVideos(t, vpath, ctv.AccessToken, []string{"b.mp4"}, [][]byte{fakeVideo(9751, 50_000)}), http.StatusForbidden)
 	if d := get(id); d.EditUntil != nil || d.CanEditPhotos {
 		t.Fatalf("hết hạn: edit_until %v, can_edit_photos %v", d.EditUntil, d.CanEditPhotos)
 	}

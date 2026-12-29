@@ -399,7 +399,10 @@ func TestRADeletePhotoKeepsSharedFile(t *testing.T) {
 	decodeData(t, r, &cp)
 
 	shared, own, clip := photo(t, 67000), photo(t, 67001), fakeVideo(67, 64<<10)
-	expectStatus(t, e.postLog(t, cp.Project.ID, nt.AccessToken, [][2]string{{"note", "x"}}, []string{"a.jpg", "v.mp4"}, [][]byte{shared, clip}), http.StatusCreated)
+	expectStatus(t, e.postLog(t, cp.Project.ID, nt.AccessToken, [][2]string{{"note", "x"}}, []string{"a.jpg"}, [][]byte{shared}), http.StatusCreated)
+	// video cũ trong nhật ký nhà thầu (từ trước khi bỏ video 29/12/2026)
+	e.roExec(t, `INSERT INTO nt_media (project_id, kind, sha256, mime, size) VALUES ($1, 'video', $2, 'video/mp4', $3)`,
+		cp.Project.ID, e.videoFile(t, clip), len(clip))
 	r = e.upload(t, "/api/v1/houses", ctv.AccessToken, "files", [][]byte{shared, own}, map[string]string{"meta": cameraMeta(2, 10.80)})
 	var up uploadRes
 	decodeData(t, r, &up)

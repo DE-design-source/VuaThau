@@ -114,8 +114,9 @@ func TestInboxMergeLoose(t *testing.T) {
 	if n := count(`SELECT count(*) FROM photos p JOIN houses h ON h.id = p.house_id WHERE h.ext_id = 'log-merge-1'`); n != 7 {
 		t.Fatalf("hồ sơ chatbot có %d ảnh (muốn 5 + 2 ảnh lẻ gộp vào)", n)
 	}
-	if n := count(`SELECT count(*) FROM videos v JOIN houses h ON h.id = v.house_id WHERE h.ext_id = 'log-merge-1'`); n != 2 {
-		t.Fatalf("hồ sơ chatbot có %d video (muốn 2: video cùng đợt ảnh + video gửi riêng)", n)
+	// bỏ video (29/12/2026): tin có video chỉ lấy ảnh, video không kéo về
+	if n := count(`SELECT count(*) FROM videos`); n != 0 {
+		t.Fatalf("vẫn kéo %d video Messenger", n)
 	}
 	if n := count(`SELECT count(*) FROM house_logs l JOIN houses h ON h.id = l.house_id WHERE h.ext_id = 'log-merge-1' AND l.note LIKE 'Gộp 2 ảnh Messenger%'`); n != 1 {
 		t.Fatalf("lịch sử gộp: %d", n)

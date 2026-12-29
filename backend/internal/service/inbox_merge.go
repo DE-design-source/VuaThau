@@ -77,37 +77,15 @@ func (s *houseService) mergeLoose(ctx context.Context, ctv *model.User, shots []
 	return xid, s.repriceInbox(ctx, h, ok)
 }
 
-// looseVideos: video của đợt ảnh lẻ (UniInbox gửi từ 10/12/2026) gắn vào hồ sơ nhận ảnh công trình đầu đợt (target).
-// Không có hồ sơ đó (đợt chỉ có video, hoặc ảnh đều trùng): gắn vào hồ sơ chatbot của CTV ghi trong looseMergeWindow
-// nếu chỉ có đúng 1; không có hoặc nhiều hơn 1 thì chưa gắn (không đoán), lượt sau thử lại trong khoảng đọc lùi.
-func (s *houseService) looseVideos(ctx context.Context, ctv *model.User, msgs []inbox.PhotoMessage, target int64) error {
+// looseVideos: video của đợt ảnh lẻ không kéo về nữa (bỏ video 29/12/2026); có hồ sơ nhận ảnh đầu đợt thì đánh dấu
+// đã xử lý để lượt đọc sau khỏi xét lại.
+func (s *houseService) looseVideos(ctx context.Context, msgs []inbox.PhotoMessage, target int64) error {
 	keys := []string{}
 	for _, m := range msgs {
 		keys = append(keys, m.Videos...)
 	}
-	if len(keys) == 0 {
+	if len(keys) == 0 || target == 0 {
 		return nil
 	}
-	if target == 0 {
-		cands, err := s.houses.InboxNear(ctx, ctv.ID, msgs[0].SentAt.Add(-looseMergeWindow), msgs[len(msgs)-1].SentAt.Add(looseMergeWindow))
-		if err != nil || len(cands) != 1 {
-			return err
-		}
-		target = cands[0].ID
-	}
-	h, err := s.houses.Get(ctx, target)
-	if err != nil {
-		return err
-	}
-	n, err := s.inboxVideos(ctx, target, keys)
-	if err != nil {
-		return err
-	}
-	if err := s.inbox.state.MarkMedia(ctx, keys, target); err != nil {
-		return err
-	}
-	if n > 0 && h.Status == model.StatusPending {
-		return s.repriceInbox(ctx, h, 0)
-	}
-	return nil
+	return s.inbox.state.MarkMedia(ctx, keys, target)
 }

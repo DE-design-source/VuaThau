@@ -58,7 +58,6 @@ const DONE = [
   [/\/undo$/, () => 'Đã đưa hồ sơ về Chờ duyệt.'],
   [/\/photos\/\d+\/remove$/, () => 'Đã xoá ảnh.'],
   [/\/photos\/admin$/, () => 'Đã thêm ảnh.'],
-  [/\/videos\/admin$/, () => 'Đã thêm video.'],
   [/\/split$/, () => 'Đã tách ra hồ sơ mới.'],
   [/\/houses\/\d+\/info$/, () => 'Đã lưu thông tin công trình.'],
   [/\/houses\/\d+\/amount$/, () => 'Đã sửa số tiền.'],

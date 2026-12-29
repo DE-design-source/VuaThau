@@ -40,11 +40,6 @@ const houseApi = {
     for (const f of files) fd.append('files', f)
     return postForm(`/houses/${id}/photos/admin`, fd, { quiet: true }) // quiet: AddPhotos gộp kết quả ảnh + video, báo 1 lần
   },
-  adminAddVideos: (id, files) => {
-    const fd = new FormData()
-    for (const f of files) fd.append('files', f)
-    return axiosClient.post(`/houses/${id}/videos/admin`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600_000, quiet: true })
-  },
   split: (id, { photos, videos, address }) => axiosClient.post(`/houses/${id}/split`, { photos, videos, address }),
 
   /** Thẩm định viên: phiếu của mình { criteria: [{ key, label }], max_stars, scores: { key: 1..4 }, note, updated_at } */

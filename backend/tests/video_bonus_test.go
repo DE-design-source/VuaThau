@@ -9,15 +9,16 @@ import (
 	"vuathau/backend/internal/model"
 )
 
-// Hồ sơ có video được cộng thưởng (settings video_bonus, mặc định 10.000đ) khi đủ ảnh để được trả tiền.
-func TestVideoBonus(t *testing.T) {
+// Bỏ video (29/12/2026): hồ sơ mới không còn tiền video (không gửi được video); hồ sơ cũ đã có video giữ nguyên
+// thưởng video, kể cả khi admin đổi loại chụp. /config báo app thưởng video = 0.
+func TestVideoBonusOnlyOld(t *testing.T) {
 	t.Parallel()
 	e := newTestEnv(t)
 	ctv := e.register(t, "CTV có video")
 	admin := e.staff(t, model.RoleAdmin)
 	ctx := context.Background()
 
-	submit := func(seed uint64, n int, video bool) int64 {
+	submit := func(seed uint64, n int, old bool) int64 {
 		t.Helper()
 		files := make([][]byte, n)
 		for i := range files {
@@ -27,7 +28,9 @@ func TestVideoBonus(t *testing.T) {
 		expectStatus(t, r, http.StatusCreated)
 		var up uploadRes
 		decodeData(t, r, &up)
-		if video {
+		if old {
+			e.oldVideo(t, *up.HouseID, fakeVideo(seed, 50_000), "video/mp4") // video quay từ trước khi bỏ
+		} else {
 			r = e.uploadVideos(t, fmt.Sprintf("/api/v1/houses/%d/videos", *up.HouseID), ctv.AccessToken, []string{"quay.mp4"}, [][]byte{fakeVideo(seed, 50_000)})
 			expectStatus(t, r, http.StatusOK)
 		}
@@ -46,43 +49,31 @@ func TestVideoBonus(t *testing.T) {
 		return a
 	}
 
-	withVideo := submit(9700, 6, true)
-	noVideo := submit(9710, 6, false)
-	if a, b := amount(withVideo), amount(noVideo); a != 60000 || b != 50000 {
-		t.Fatalf("có video %d (muốn 60.000), không video %d (muốn 50.000)", a, b)
+	oldHouse := submit(9700, 6, true)
+	newHouse := submit(9710, 6, false)
+	if a, b := amount(oldHouse), amount(newHouse); a != 60000 || b != 50000 {
+		t.Fatalf("hồ sơ cũ có video %d (muốn 60.000), hồ sơ mới gửi video %d (muốn 50.000)", a, b)
 	}
 
-	// trang chi tiết: tiền + tiền theo loại chụp đều gồm thưởng
 	var d struct {
-		Pay        int64            `json:"pay"`
-		PayScope   map[string]int64 `json:"pay_scope"`
-		VideoBonus int64            `json:"video_bonus"`
+		Pay        int64 `json:"pay"`
+		VideoBonus int64 `json:"video_bonus"`
 	}
-	r := e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d", withVideo), admin.AccessToken, nil)
-	decodeData(t, r, &d)
-	if d.Pay != 60000 || d.PayScope[model.ScopeOut] != 45000 || d.PayScope[model.ScopeBoth] != 60000 || d.VideoBonus != 10000 {
-		t.Fatalf("chi tiết: %+v", d)
+	decodeData(t, e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/houses/%d", oldHouse), admin.AccessToken, nil), &d)
+	if d.Pay != 60000 || d.VideoBonus != 10000 {
+		t.Fatalf("chi tiết hồ sơ cũ: %+v", d)
 	}
-	// admin chọn chỉ chụp ngoài: 35.000 + 10.000
-	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/houses/%d/scope", withVideo), admin.AccessToken,
+	expectStatus(t, e.do(t, http.MethodPut, fmt.Sprintf("/api/v1/houses/%d/scope", oldHouse), admin.AccessToken,
 		map[string]string{"scope": model.ScopeOut}), http.StatusOK)
-	if a := amount(withVideo); a != 45000 {
-		t.Fatalf("chỉ ngoài có video: %d", a)
+	if a := amount(oldHouse); a != 45000 {
+		t.Fatalf("hồ sơ cũ chỉ chụp ngoài: %d (muốn 35.000 + 10.000)", a)
 	}
 
-	// đổi mức thưởng ở Cấu hình; /config cho app biết mức thưởng
-	r = e.do(t, http.MethodGet, "/api/v1/settings", admin.AccessToken, nil)
-	var st model.Settings
-	decodeData(t, r, &st)
-	st.VideoBonus = 20000
-	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/settings", admin.AccessToken, st), http.StatusOK)
 	var cfg struct {
 		VideoBonus int64 `json:"video_bonus"`
 	}
 	decodeData(t, e.do(t, http.MethodGet, "/api/v1/config", "", nil), &cfg)
-	if cfg.VideoBonus != 20000 {
+	if cfg.VideoBonus != 0 {
 		t.Fatalf("config video_bonus: %d", cfg.VideoBonus)
 	}
-	st.VideoBonus = -1
-	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/settings", admin.AccessToken, st), http.StatusBadRequest)
 }

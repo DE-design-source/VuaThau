@@ -333,12 +333,7 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 			return false, false, err
 		}
 	}
-	newVideos := 0
-	if len(l.Videos) > 0 { // video kéo về ở mọi trạng thái; hồ sơ đang chờ duyệt có thêm video thì tính lại tiền (thưởng video)
-		if newVideos, err = s.inboxVideos(ctx, hid, l.Videos); err != nil {
-			return false, false, err
-		}
-	}
+	// video Messenger: không kéo về nữa (bỏ video 29/12/2026)
 	if !created && h.Status != model.StatusPending && h.Status != model.StatusDraft {
 		return false, false, nil // admin đã xử lý: không đụng
 	}
@@ -367,9 +362,6 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 				}
 			}
 			return false, false, nil
-		}
-		if newVideos > 0 && h.Status == model.StatusPending {
-			return false, false, s.repriceInbox(ctx, h, 0)
 		}
 		return false, false, nil
 	}
@@ -421,11 +413,6 @@ func (s *houseService) syncOne(ctx context.Context, l inbox.Log) (added, rejecte
 		return s.finishInbox(ctx, l, hid, ok+have, addr, lat, lng)
 	}
 	if ok == 0 {
-		if newVideos > 0 && h.Status == model.StatusPending {
-			if err := s.repriceInbox(ctx, h, 0); err != nil {
-				return false, false, err
-			}
-		}
 		return false, false, nil // không có ảnh mới
 	}
 	if h.Status == model.StatusPending { // hồ sơ đang chờ duyệt có thêm ảnh: cập nhật số tiền theo ảnh đạt, giữ trạng thái
@@ -583,10 +570,7 @@ func (s *houseService) SyncInbox(ctx context.Context) (*SyncStatus, error) {
 	defer func() { x.runMu.Lock(); x.run = false; x.runMu.Unlock() }()
 
 	res := SyncStatus{Enabled: true, At: ptr(s.now())}
-	err := s.backfillVideos(ctx)
-	if err == nil {
-		err = s.inboxCTVsOnce(ctx)
-	}
+	err := s.inboxCTVsOnce(ctx)
 	if err == nil {
 		err = s.resyncOnce(ctx)
 	}

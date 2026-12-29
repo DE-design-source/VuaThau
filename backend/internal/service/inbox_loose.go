@@ -347,7 +347,7 @@ func (s *houseService) createLoose(ctx context.Context, msgs []inbox.PhotoMessag
 			rejected++
 		}
 	}
-	return added, rejected, s.looseVideos(ctx, ctv, msgs, target)
+	return added, rejected, s.looseVideos(ctx, msgs, target)
 }
 
 // looseHouse: ảnh 1 công trình -> hồ sơ chờ duyệt. Ảnh có toạ độ in trên ảnh lấy toạ độ đó làm vị trí; địa chỉ hồ sơ

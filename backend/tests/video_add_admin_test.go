@@ -9,9 +9,9 @@ import (
 	"vuathau/backend/internal/model"
 )
 
-// Admin thêm video vào hồ sơ đã gửi (10/12/2026): CTV không gọi được, file không phải video bị bỏ,
-// tiền hồ sơ chờ duyệt cộng thưởng video, ghi lịch sử.
-func TestAdminAddVideos(t *testing.T) {
+// Admin thêm video vào hồ sơ đã gửi: từ 29/12/2026 không nhận video nữa. CTV vẫn không gọi được; admin gọi
+// được 200 nhưng không thêm video, không ghi lịch sử, tiền hồ sơ giữ nguyên.
+func TestAdminAddVideosOff(t *testing.T) {
 	t.Parallel()
 	e := newTestEnv(t)
 	ctv := e.register(t, "CTV admin thêm video")
@@ -31,23 +31,22 @@ func TestAdminAddVideos(t *testing.T) {
 
 	expectStatus(t, e.uploadVideos(t, path, ctv.AccessToken, []string{"a.mp4"}, [][]byte{fakeVideo(9950, 50_000)}), http.StatusForbidden)
 
-	r := e.uploadVideos(t, path, admin.AccessToken, []string{"a.mp4", "rac.mp4"}, [][]byte{fakeVideo(9951, 50_000), make([]byte, 300_000)})
+	r := e.uploadVideos(t, path, admin.AccessToken, []string{"a.mp4"}, [][]byte{fakeVideo(9951, 50_000)})
 	expectStatus(t, r, http.StatusOK)
 	var res struct {
 		Added    int      `json:"added"`
 		Messages []string `json:"messages"`
 	}
 	decodeData(t, r, &res)
-	if res.Added != 1 || len(res.Messages) != 1 {
+	if res.Added != 0 || len(res.Messages) != 1 {
 		t.Fatalf("thêm video: %s", r.Raw)
 	}
-	var videos, logs int
-	_ = e.db.QueryRow(ctx, `SELECT COUNT(*) FROM videos WHERE house_id = $1`, id).Scan(&videos)
+	var logs int
 	_ = e.db.QueryRow(ctx, `SELECT COUNT(*) FROM house_logs WHERE house_id = $1 AND action = 'Admin thêm video'`, id).Scan(&logs)
-	if videos != 1 || logs != 1 {
-		t.Fatalf("video %d, lịch sử %d", videos, logs)
+	if n := e.countVideos(t, id); n != 0 || logs != 0 {
+		t.Fatalf("video %d, lịch sử %d", n, logs)
 	}
-	if a := amount(); a != before+model.DefaultSettings.VideoBonus {
-		t.Fatalf("tiền sau thêm video %d, muốn %d + thưởng %d", a, before, model.DefaultSettings.VideoBonus)
+	if a := amount(); a != before {
+		t.Fatalf("tiền đổi %d -> %d", before, a)
 	}
 }
