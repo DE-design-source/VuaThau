@@ -300,6 +300,20 @@ func (h *UserHandler) AppraisalTips(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"message": m, "tips": t})
 }
 
+// ReviewReasons handles PUT /api/v1/review-reasons (admin, người kiểm duyệt): {tra_lai: [...], tu_choi: [...]}
+func (h *UserHandler) ReviewReasons(w http.ResponseWriter, r *http.Request) {
+	var in map[string][]string
+	if !bodyOr400(w, r, &in) {
+		return
+	}
+	m, msg, err := h.svc.SaveReasons(r.Context(), me(r), in)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	ok(w, map[string]any{"message": msg, "reasons": m})
+}
+
 // CTV handles GET /api/v1/ctvs/{id}[?page=] (hồ sơ phân trang, kèm found / page / pages)
 func (h *UserHandler) CTV(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")

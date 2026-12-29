@@ -103,6 +103,7 @@ type UserService interface {
 	SaveKinds(ctx context.Context, by *model.User, kinds []string) ([]string, string, error)
 	// SaveTips: admin sửa câu mẫu ghi chú thẩm định (slide 31).
 	SaveTips(ctx context.Context, by *model.User, in model.AppraisalTips) (model.AppraisalTips, string, error)
+	SaveReasons(ctx context.Context, by *model.User, in map[string][]string) (map[string][]string, string, error)
 	// NormalizeRegions: đổi khu vực CTV lưu dạng tên ("TP HCM", "Đắk Lắk" NFD...) về mã tỉnh chuẩn (chạy lúc khởi động).
 	NormalizeRegions(ctx context.Context) (int, error)
 }
@@ -722,6 +723,23 @@ func (s *userService) SaveTips(ctx context.Context, by *model.User, in model.App
 	}
 	_ = s.logs.Add(ctx, by.ID, ActSettings, nil, nil, "Câu mẫu thẩm định: "+strings.Join(append(slices.Clone(t.Good), t.Care...), ", "))
 	return t, "Đã lưu câu mẫu.", nil
+}
+
+// SaveReasons: lý do mẫu trả lại / từ chối (góp ý 28/12/2026: thêm, sửa, xoá ngay ở trang duyệt). Mỗi nhóm tối đa 20 câu, 60 ký tự.
+func (s *userService) SaveReasons(ctx context.Context, by *model.User, in map[string][]string) (map[string][]string, string, error) {
+	out := map[string][]string{}
+	for k, group := range map[string]string{model.StatusReturned: "trả lại", model.StatusRejected: "từ chối"} {
+		list, err := cleanTips(in[k], group)
+		if err != nil {
+			return nil, "", err
+		}
+		out[k] = list
+	}
+	if err := s.settings.SaveReasons(ctx, out); err != nil {
+		return nil, "", err
+	}
+	_ = s.logs.Add(ctx, by.ID, ActSettings, nil, nil, "Lý do mẫu: trả lại "+strings.Join(out[model.StatusReturned], ", ")+"; từ chối "+strings.Join(out[model.StatusRejected], ", "))
+	return out, "Đã lưu lý do mẫu.", nil
 }
 
 func (s *userService) CTV(ctx context.Context, id int64, page int) (*CTVDetail, error) {

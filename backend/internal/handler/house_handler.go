@@ -640,6 +640,26 @@ func (h *HouseHandler) SetScope(w http.ResponseWriter, r *http.Request) {
 	msg(w, m)
 }
 
+// DupSaid handles POST /api/v1/houses/{id}/dup-said (admin, người kiểm duyệt): {said: khac | dot | ""}
+func (h *HouseHandler) DupSaid(w http.ResponseWriter, r *http.Request) {
+	id, valid := idOr400(w, r, "id")
+	if !valid {
+		return
+	}
+	var in struct {
+		Said string `json:"said"`
+	}
+	if !bodyOr400(w, r, &in) {
+		return
+	}
+	m, err := h.svc.SetDupSaid(r.Context(), me(r), id, in.Said)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	msg(w, m)
+}
+
 // RemovePhoto handles POST /api/v1/houses/{id}/photos/{pid}/remove (admin): {reason} -> xoá ảnh không đạt.
 func (h *HouseHandler) RemovePhoto(w http.ResponseWriter, r *http.Request) {
 	id, valid := idOr400(w, r, "id")

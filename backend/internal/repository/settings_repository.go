@@ -2,7 +2,10 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"vuathau/backend/internal/model"
@@ -17,6 +20,10 @@ type SettingsRepository interface {
 	// Tips: câu mẫu ghi chú thẩm định (migration 055), theo thứ tự.
 	Tips(ctx context.Context) (model.AppraisalTips, error)
 	SaveTips(ctx context.Context, t model.AppraisalTips) error
+	// Reasons: lý do mẫu khi trả lại / từ chối (admin sửa ngay ở trang duyệt), lưu ở sync_state khoá review_reasons.
+	// nil: admin chưa sửa lần nào (dùng danh sách mặc định).
+	Reasons(ctx context.Context) (map[string][]string, error)
+	SaveReasons(ctx context.Context, m map[string][]string) error
 }
 
 type settingsRepository struct {
@@ -145,4 +152,32 @@ func (r *settingsRepository) SaveTips(ctx context.Context, t model.AppraisalTips
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+const reasonsKey = "review_reasons"
+
+func (r *settingsRepository) Reasons(ctx context.Context) (map[string][]string, error) {
+	var v string
+	err := r.db.QueryRow(ctx, `SELECT v FROM sync_state WHERE k = $1`, reasonsKey).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && v == "") {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var m map[string][]string
+	if err := json.Unmarshal([]byte(v), &m); err != nil {
+		return nil, nil // hỏng: dùng mặc định
+	}
+	return m, nil
+}
+
+func (r *settingsRepository) SaveReasons(ctx context.Context, m map[string][]string) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(ctx, `INSERT INTO sync_state (k, v, at) VALUES ($1, $2, NOW())
+		ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v, at = NOW()`, reasonsKey, string(b))
+	return err
 }

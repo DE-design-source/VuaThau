@@ -175,6 +175,8 @@ type HouseDetail struct {
 	QueueNext *int64       `json:"queue_next"` // hồ sơ chờ duyệt kế tiếp theo thứ tự admin đang duyệt
 	QueuePos  int          `json:"queue_pos"`  // thứ tự hồ sơ này trong hàng chờ (từ 1; 0: không chờ duyệt), slide 28
 	Journal   []JournalSet `json:"journal"`    // nhật ký ảnh công trình: bộ ảnh đã duyệt cùng công trình, theo giai đoạn
+	// DupSaid: admin đã kết luận so sánh hồ sơ nghi trùng (dup_said.go); nil: chưa / đang có cảnh báo.
+	DupSaid *DupSaid `json:"dup_said"`
 }
 
 type ReviewResult struct {
@@ -254,6 +256,8 @@ type HouseService interface {
 	EditInfo(ctx context.Context, by *model.User, id int64, f model.HouseFields) (string, error)
 	SetAmount(ctx context.Context, by *model.User, id int64, amount int64, reason string) (string, error)
 	SetScope(ctx context.Context, by *model.User, id int64, scope string) (string, error)
+	// SetDupSaid: kết luận so sánh hồ sơ nghi trùng (khac | dot), "" = So sánh lại.
+	SetDupSaid(ctx context.Context, by *model.User, id int64, said string) (string, error)
 	// RemovePhoto: admin xoá 1 ảnh không đạt tiêu chuẩn khỏi hồ sơ (có lý do), tính lại tiền nếu chưa chi.
 	RemovePhoto(ctx context.Context, by *model.User, id, pid int64, reason string) (string, error)
 	RotatePhoto(ctx context.Context, by *model.User, id, pid int64, deg int) (string, error)
@@ -1343,6 +1347,7 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 		CanEditPhotos: u.Role == model.RoleCTV && model.MediaEditable(h.Status, h.SentAt, s.now())}
 	d.Videos = s.withSrc(vs)
 	d.MediaSig = repository.SigOf(ps, vs).String()
+	d.DupSaid = lastDupSaid(h, logs)
 	d.Steps = Steps(h, logs, m.Approved, st.PayMin)
 	if d.Journal, err = s.journal(ctx, u, h, st.DupRadiusM); err != nil {
 		return nil, err

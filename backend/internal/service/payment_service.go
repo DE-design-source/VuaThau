@@ -226,12 +226,19 @@ func (s *paymentService) Config(ctx context.Context, googleClientID string) (*Co
 	if err != nil {
 		return nil, err
 	}
+	reasons, err := s.settings.Reasons(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if reasons == nil {
+		reasons = Reasons
+	}
 	pay := make([]int64, model.MaxPhotos+1)
 	for n := range pay {
 		pay[n] = st.Amount(n)
 	}
 	return &Config{Statuses: model.Statuses, StatusOrder: model.StatusOrder, MinPhotos: st.MinPhotos, MaxPhotos: model.MaxPhotos,
-		PayMin: st.PayMin, Pay: pay, Stages: model.Stages, Banks: Banks, Reasons: Reasons, GoogleClientID: googleClientID, Provinces: province.All(),
+		PayMin: st.PayMin, Pay: pay, Stages: model.Stages, Banks: Banks, Reasons: reasons, GoogleClientID: googleClientID, Provinces: province.All(),
 		CTVKinds: kinds, VideoBonus: st.VideoBonus, Kinds: model.Kinds, AppraisalTips: tips}, nil
 }
 
