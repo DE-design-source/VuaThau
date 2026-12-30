@@ -8,7 +8,9 @@ import { displayCompanyName } from '@/utils/format'
 // Ảnh đã tải (id ảnh -> URL blob), dùng lại khi lọc / cuộn lại. Tải lỗi (mạng chập chờn): bỏ khỏi bộ nhớ, lần sau tải lại
 const cache = new Map()
 
-function CardImage({ id }) {
+// path: ảnh khác ảnh hồ sơ CTV (ảnh nhật ký nhà thầu /nt/photos/<id>, bản nhỏ size=small)
+function CardImage({ id: pid, path }) {
+  const id = path || pid
   const box = useRef(null)
   const [src, setSrc] = useState(() => (id && cache.get(id)?.url) || null)
   const [failed, setFailed] = useState(false)
@@ -19,7 +21,7 @@ function CardImage({ id }) {
     const load = () => {
       if (!cache.has(id)) {
         const entry = { url: null }
-        entry.p = getBlob(`/photos/${id}`, { size: 'thumb' }).then(
+        entry.p = getBlob(path || `/photos/${id}`, { size: path ? 'small' : 'thumb' }).then(
           (b) => (entry.url = URL.createObjectURL(b)),
           () => {
             if (cache.get(id) === entry) cache.delete(id)
@@ -48,7 +50,7 @@ function CardImage({ id }) {
       dead = true
       io.disconnect()
     }
-  }, [id, src, failed])
+  }, [id, path, src, failed])
   const again = (e) => {
     e.preventDefault() // nằm trong link của thẻ: không mở trang chi tiết
     e.stopPropagation()
@@ -99,7 +101,7 @@ function Go({ to, href, className, label, children }) {
 }
 
 /** id: khoá thẻ (trùng khoá ghim trên bản đồ); img: ảnh công khai (Dezon) thay cho ảnh hồ sơ cần đăng nhập; dz: thẻ Dezon. */
-export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, street, area, contractor, ctv, source, date, stale, dist, captures, on, onHover, onLocate }) {
+export default function SiteCard({ p, id = p.id, to, href, img, imgPath, dz, tag, ago, street, area, contractor, line, ctv, source, date, stale, dist, captures, on, onHover, onLocate }) {
   const ini = (ctv || '').trim().split(/\s+/).pop()?.[0]?.toUpperCase()
   return (
     <article className={`ex-card ${on ? 'on' : ''}`} onMouseEnter={() => onHover?.(id)} onMouseLeave={() => onHover?.(null)}>
@@ -110,7 +112,7 @@ export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, st
               <img src={img} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
             </div>
           ) : (
-            <CardImage id={p.cover_id} />
+            <CardImage id={p.cover_id} path={imgPath} />
           )}
         </Go>
         {/* góp ý 23/11/2026: nhãn thời gian (Hôm nay, Hôm qua...) góc trên trái, giai đoạn góc dưới trái */}
@@ -141,6 +143,8 @@ export default function SiteCard({ p, id = p.id, to, href, img, dz, tag, ago, st
           </div>
         )}
         {contractor && <div className="ex-line ex-ct">{displayCompanyName(contractor)}</div>}
+        {/* line: dòng chữ giữ nguyên (không viết hoa kiểu tên công ty) */}
+        {line && <div className="ex-line ex-ct">{line}</div>}
       </Go>
       <div className="ex-foot">
         {source ? (

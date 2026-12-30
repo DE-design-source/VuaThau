@@ -4077,7 +4077,7 @@ details.card > summary strong {
   .ex-body {
     grid-template-columns: minmax(0, 480px) minmax(360px, 1fr);
   }
-  .ex-grid {
+  .ex-body .ex-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -5304,6 +5304,42 @@ button.site-tip-ctv {
 }
 .nt-proj-head h2 {
   margin: 0;
+}
+/* Nhật ký nhà thầu tự ghi trên app (trang chi tiết nhà thầu, 30/12/2026) */
+.nt-logs {
+  padding: 0;
+}
+.nt-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--color-border);
+}
+.nt-log:first-child {
+  border-top: 0;
+}
+.nt-log-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-size: 13.5px;
+}
+.nt-log-note {
+  margin: 0;
+  white-space: pre-line;
+}
+.nt-log-media {
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  margin-top: 4px;
+}
+.nt-log-video {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #000;
 }
 .nt-tabs {
   display: flex;
@@ -7113,4 +7149,12 @@ html.no-scroll body {
 }
 .hp-nobank > span {
   color: var(--color-text);
+}
+
+/* Trang Nhà thầu: nhãn thẩm định + nhãn hoạt động trong cùng ô Trạng thái (30/12/2026) */
+.nt-status {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }

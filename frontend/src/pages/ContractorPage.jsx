@@ -2,20 +2,25 @@
 //   đầu trang: logo chữ tắt, tên, nhãn Đã thẩm định, liên hệ; số công trình / đang thi công / hoàn thành;
 //   hồ sơ năng lực (vai trò, kinh nghiệm, quy mô, giá trị, khu vực, lĩnh vực) từ form đăng ký;
 //   danh sách dự án CTV đã chụp: tab Tất cả / Đang thi công / Hoàn thành, lọc theo bước thi công.
-import { useState } from 'react'
+// 30/12/2026: có tài khoản app thì thêm trạng thái hoạt động, dòng thông tin tài khoản, dự án nhà thầu tự đăng
+// (chung lưới, bấm thẻ lọc nhật ký theo dự án đó) và mục Nhật ký.
+import { useEffect, useRef, useState } from 'react'
 import useAuth from '@/hooks/useAuth'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import contractorApi from '@/api/contractorApi'
-import { APPRAISED, AppraisedBadge, BackLink, Icon, PageState } from '@/components/ui'
+import { ActivityBadge, APPRAISED, AppraisedBadge, BackLink, Icon, PageState } from '@/components/ui'
 import SiteCard from '@/components/explore/SiteCard'
 import ContractorMerge from '@/components/explore/ContractorMerge'
+import ContractorLogs from '@/components/explore/ContractorLogs'
 import { cardProps } from '@/utils/siteTip'
-import { displayCompanyName, gmapUrl, initials, vnDate } from '@/utils/format'
+import { displayCompanyName, gmapUrl, initials, vnDate, vnTime } from '@/utils/format'
 
 const DONE = 'Bàn giao'
 const STEPS = ['Chuẩn bị mặt bằng', 'Ép cọc, đào móng', 'Thi công móng', 'Xây phần thô', 'Xây tường, đổ mái', 'Điện nước âm tường', 'Hoàn thiện', 'Bàn giao']
 const done = (p) => (p.stage || '').trim() === DONE
+// dự án nhà thầu tự đăng trong app
+const appDone = (p) => p.status === 'hoan_thanh'
 
 function Fact({ label, children }) {
   return (
@@ -34,16 +39,29 @@ export default function ContractorPage() {
   const { user } = useAuth()
   const [verifying, setVerifying] = useState(false)
   const [verifyMsg, setVerifyMsg] = useState('')
+  // ?du-an=<id>: bấm thẻ dự án tự đăng -> nhật ký chỉ của dự án đó, cuộn tới mục Nhật ký
+  const [sp, setSp] = useSearchParams()
+  const pick = Number(sp.get('du-an')) || 0
+  const logBox = useRef(null)
+  useEffect(() => {
+    if (pick && d) logBox.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [pick, d])
   if (!d) return <PageState err={err} retry={reload} />
   const pf = d.profile || {}
+  const acc = d.account
   const ps = d.projects || []
-  const nDone = ps.filter(done).length
+  const aps = d.app_projects || []
+  const nDone = ps.filter(done).length + aps.filter(appDone).length
+  const nAll = ps.length + aps.length
   const inTab = ps.filter((p) => (tab === 'all' ? true : tab === 'done' ? done(p) : !done(p)))
   const rows = step ? inTab.filter((p) => (p.stage || '').trim() === step) : inTab
+  // dự án tự đăng không có bước thi công: lọc theo bước thì ẩn
+  const appRows = step ? [] : aps.filter((p) => (tab === 'all' ? true : tab === 'done' ? appDone(p) : !appDone(p)))
+  const picked = aps.find((p) => p.id === pick)
   const tel = (d.phone || '').replace(/[^\d+]/g, '')
   const tabs = [
-    ['all', 'Tất cả', ps.length],
-    ['run', 'Đang thi công', ps.length - nDone],
+    ['all', 'Tất cả', nAll],
+    ['run', 'Đang thi công', nAll - nDone],
     ['done', 'Hoàn thành', nDone],
   ]
 
@@ -60,9 +78,11 @@ export default function ContractorPage() {
             <h1>{displayCompanyName(d.name) || d.phone || 'Nhà thầu'}</h1>
             <p className="nt-meta">
               <AppraisedBadge status={d.status} />
-              <span className="muted">Nguồn: {[d.registered && !d.from_app && 'Form', d.photo && 'Ảnh CTV', d.from_app && 'App'].filter(Boolean).join(', ')}</span>
+              <ActivityBadge activity={d.activity} />
+              <span className="muted">Nguồn: {[d.registered && !d.from_app && 'Form', d.photo && 'Ảnh CTV', (d.from_app || acc) && 'App'].filter(Boolean).join(', ')}</span>
               {d.kind && <span>{d.kind}</span>}
-              <span className="muted">{d.registered ? `Tham gia ${vnDate(d.joined).slice(3)}` : `CTV chụp từ ${vnDate(d.joined)}`}</span>
+              {/* chỉ có tài khoản app (thêm tay): tháng tạo tài khoản */}
+              <span className="muted">{d.registered || !d.photo ? `Tham gia ${vnDate(d.joined).slice(3)}` : `CTV chụp từ ${vnDate(d.joined)}`}</span>
             </p>
             {/* nhà thầu tự đăng ký trong app: admin / người kiểm duyệt xác minh ở đây (đăng ký qua form Lark thì tích trên Lark);
                 thẩm định viên chỉ xem */}
@@ -121,11 +141,11 @@ export default function ContractorPage() {
             </div>
             <div className="nt-stats">
               <div>
-                <b>{ps.length}</b>
+                <b>{nAll}</b>
                 <small>Công trình</small>
               </div>
               <div>
-                <b>{ps.length - nDone}</b>
+                <b>{nAll - nDone}</b>
                 <small>Đang thi công</small>
               </div>
               <div>
@@ -142,6 +162,15 @@ export default function ContractorPage() {
           <Fact label="Giá trị công trình">{d.value_range}</Fact>
           <Fact label="Khu vực thi công">{d.areas}</Fact>
         </div>
+        {acc && (
+          <div className="nt-facts">
+            <Fact label="Tài khoản app">{acc.locked ? 'Đã khoá' : 'Đang mở'}</Fact>
+            <Fact label="Mở app gần nhất">{acc.last_seen && `${vnTime(acc.last_seen)}${acc.app_version ? ` · bản ${acc.app_version}` : ''}`}</Fact>
+            <Fact label="Nhật ký gần nhất">{acc.last_log && vnTime(acc.last_log)}</Fact>
+            <Fact label="Dự án tự đăng">{String(acc.projects)}</Fact>
+            <Fact label="Nhật ký">{String(acc.logs)}</Fact>
+          </div>
+        )}
         {(pf.fields || []).length > 0 && (
           <div className="nt-fields">
             <small>Lĩnh vực thi công</small>
@@ -184,21 +213,38 @@ export default function ContractorPage() {
           )}
         </div>
       )}
-      {rows.length ? (
+      {rows.length + appRows.length ? (
         <div className="ex-grid">
+          {appRows.map((p) => (
+            <SiteCard
+              key={`app-${p.id}`}
+              p={{ id: `app-${p.id}` }}
+              to={`?du-an=${p.id}`}
+              img={p.cover ? undefined : p.cover_url}
+              imgPath={p.cover ? `/nt/photos/${p.cover}` : undefined}
+              tag={appDone(p) ? 'Hoàn thành' : 'Đang thi công'}
+              street={p.name}
+              area={p.address}
+              line={`${p.logs} nhật ký · ${p.photos} ảnh`}
+              source="Nhà thầu tự đăng"
+              date={vnDate(p.last_log || p.created_at)}
+              onLocate={p.lat != null ? () => window.open(gmapUrl(p.lat, p.lng), '_blank', 'noopener') : undefined}
+            />
+          ))}
           {rows.map((p) => (
             <SiteCard
               key={p.id}
               p={p}
               {...cardProps({ ...p, last_at: p.at }, { to: `/houses/${p.id}`, prov: p.province_name })}
-              contractor={`Mã HS-${String(p.id).padStart(5, '0')} · ${p.photos} ảnh`}
+              line={`Mã HS-${String(p.id).padStart(5, '0')} · ${p.photos} ảnh`}
               onLocate={() => p.lat != null && window.open(gmapUrl(p.lat, p.lng), '_blank', 'noopener')}
             />
           ))}
         </div>
       ) : (
-        <p className="muted">{ps.length ? 'Không có dự án theo bộ lọc.' : 'Chưa có công trình nào CTV chụp của nhà thầu này.'}</p>
+        <p className="muted">{nAll ? 'Không có dự án theo bộ lọc.' : 'Chưa có công trình nào CTV chụp của nhà thầu này.'}</p>
       )}
+      {acc && <ContractorLogs ref={logBox} logs={d.logs || []} project={picked} onClear={() => setSp({}, { replace: true })} />}
     </section>
   )
 }

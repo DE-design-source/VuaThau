@@ -1174,7 +1174,7 @@ func (s *NTService) Photo(ctx context.Context, u *model.User, id int64, small bo
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.mine(ctx, u, m.ProjectID); err != nil {
+	if err := s.viewable(ctx, u, m.ProjectID); err != nil {
 		return nil, err
 	}
 	b, err := s.files.ReadPhoto(m.SHA256, small)

@@ -1,6 +1,7 @@
 // Nhà thầu dùng app (/nha-thau-app, admin + sale): thêm tài khoản nhà thầu (đăng nhập app bằng SĐT), xem số dự án, nhật ký.
 // Nhà thầu tự đăng dự án + chụp nhật ký thi công trên app (đợt 1, 23/11/2026).
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import usePage from '@/hooks/usePage'
 import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
@@ -113,7 +114,15 @@ export default function NtPage() {
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <strong>{displayCompanyName(r.company) || r.name}</strong> {r.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
+                      {/* trang chi tiết nhà thầu (dự án, nhật ký, hoạt động): chỉ admin vào được, sale chỉ xem tên */}
+                      {role === 'admin' ? (
+                        <Link to={`/contractors/${encodeURIComponent(r.phone)}`}>
+                          <strong>{displayCompanyName(r.company) || r.name}</strong>
+                        </Link>
+                      ) : (
+                        <strong>{displayCompanyName(r.company) || r.name}</strong>
+                      )}{' '}
+                      {r.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
                       {r.company && <small className="muted d-block">{r.name}</small>}
                     </td>
                     <td className="nowrap">{r.phone}</td>

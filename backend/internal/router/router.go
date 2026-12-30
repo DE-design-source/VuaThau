@@ -123,7 +123,7 @@ func New(d Deps) http.Handler {
 		// báo cáo gửi chủ nhà: link công khai /bc/<mã> (mã có chữ ký), không cần đăng nhập
 		mux.HandleFunc("GET /api/v1/public/bc/{code}", nt.PublicReport)
 		mux.HandleFunc("GET /api/v1/public/bc/{code}/photos/{mid}", nt.PublicReportPhoto)
-		mux.Handle("GET /api/v1/nt/photos/{id}", role(nt.Photo, nth, model.RoleAdmin))
+		mux.Handle("GET /api/v1/nt/photos/{id}", role(nt.Photo, nth, model.RoleAdmin, kd, thamdinh))
 		mux.HandleFunc("GET /api/v1/nt/videos/{id}", nt.Video)
 		// Nhà thầu dùng app: sale được xem và thêm nhà thầu vào app (onboard), không gán SĐT phụ
 		mux.Handle("GET /api/v1/admin/nt", role(nt.Contractors, admin, sale))

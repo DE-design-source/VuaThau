@@ -128,6 +128,13 @@ export function AppraisedBadge({ status }) {
   )
 }
 
+/** Trạng thái hoạt động của nhà thầu dùng app (30/12/2026): theo lần mở app hoặc ghi nhật ký gần nhất (máy chủ tính). */
+const ACTIVITY_TONE = { 'Đang hoạt động': 'ok', 'Ít hoạt động': 'wait', 'Ngừng hoạt động': 'bad', 'Chưa dùng app': 'draft' }
+export function ActivityBadge({ activity }) {
+  if (!activity) return null
+  return <span className={`badge tone-${ACTIVITY_TONE[activity] || 'draft'}`}>{activity}</span>
+}
+
 export function Empty({ title, text }) {
   return (
     <div className="empty">
@@ -273,8 +280,9 @@ export function PhotoGrid({ ps, checks = true, info = true }) {
 }
 
 /** Xem ảnh lớn: at = vị trí ảnh đang xem (null: đóng), phím ← → Esc.
- *  info: false: chỉ biết id ảnh, không hiện dòng giờ chụp / vị trí. masked: bản đã che SĐT (như sale, CTV thấy). */
-export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = false }) {
+ *  info: false: chỉ biết id ảnh, không hiện dòng giờ chụp / vị trí. masked: bản đã che SĐT (như sale, CTV thấy).
+ *  pathOf(p): đường dẫn ảnh khác ảnh hồ sơ CTV (ảnh nhật ký nhà thầu: /nt/photos), không có bản gốc để phóng nét. */
+export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = false, pathOf = null }) {
   const p = at !== null ? ps[at] : null
   // độ phóng gắn với ảnh đang xem: sang ảnh khác là về cỡ vừa khung. hd: đã phóng từ 150%: tải thêm ảnh gốc cho nét
   // (khung xem dùng ảnh thu nhỏ cạnh dài 1568px). Chỉ admin, người kiểm duyệt: vai trò khác máy chủ trả bản đã che SĐT.
@@ -282,7 +290,7 @@ export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = f
   const [zs, setZs] = useState({ id: null, z: Z0, hd: false })
   const own = zs.id === p?.id
   const z = own ? zs.z : Z0
-  const hd = own && zs.hd && !masked && (role === 'admin' || role === 'kiemduyet')
+  const hd = own && zs.hd && !masked && !pathOf && (role === 'admin' || role === 'kiemduyet')
   const pid = p?.id
   const setZ = useCallback((f) => setZs((cur) => {
     const base = cur.id === pid ? cur : { z: Z0, hd: false }
@@ -337,7 +345,7 @@ export function Lightbox({ ps, at, setAt, checks = true, info = true, masked = f
             </Button>
           </div>
           <ZoomStage z={z} setZ={setZ} stageRef={stage} className="lightbox-img" onClick={(e) => e.stopPropagation()}>
-            <AuthImage key={p.id} path={photoPath(p, masked ? 'masked=1' : '')} alt={`Ảnh ${at + 1}`} />
+            <AuthImage key={p.id} path={pathOf ? pathOf(p) : photoPath(p, masked ? 'masked=1' : '')} alt={`Ảnh ${at + 1}`} />
             {hd && <AuthImage key={`hd-${p.id}`} path={photoPath(p, 'original=1')} alt={`Ảnh ${at + 1}, ảnh gốc`} className="zoom-hd" />}
           </ZoomStage>
           {info && (

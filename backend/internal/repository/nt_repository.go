@@ -143,6 +143,9 @@ type NTContractor struct {
 	LastLog   *time.Time `json:"last_log"`
 	CreatedAt time.Time  `json:"created_at"`
 	AltPhones []string   `json:"alt_phones"` // SĐT phụ: khớp thêm công trình CTV ghi số này
+	// LastSeen: lần mở app gần nhất trên các máy đăng nhập tài khoản này (bảng app_installs, ghi từ 18/12/2026); nil: chưa có
+	LastSeen   *time.Time `json:"last_seen"`
+	AppVersion string     `json:"app_version"` // phiên bản app trên máy mở gần nhất
 }
 
 type ntRepository struct{ db *pgxpool.Pool }
@@ -412,7 +415,9 @@ func (r *ntRepository) Contractors(ctx context.Context) ([]NTContractor, error) 
 	rows, err := r.db.Query(ctx, `SELECT u.id, u.username, u.name, COALESCE(pf.company, ''), u.locked, u.created_at, COALESCE(pf.alt_phones, '{}'),
 			(SELECT COUNT(*) FROM nt_projects p WHERE p.user_id = u.id AND p.deleted_at IS NULL),
 			(SELECT COUNT(*) FROM nt_logs l JOIN nt_projects p ON p.id = l.project_id WHERE p.user_id = u.id AND p.deleted_at IS NULL),
-			(SELECT MAX(l.taken_at) FROM nt_logs l JOIN nt_projects p ON p.id = l.project_id WHERE p.user_id = u.id AND p.deleted_at IS NULL)
+			(SELECT MAX(l.taken_at) FROM nt_logs l JOIN nt_projects p ON p.id = l.project_id WHERE p.user_id = u.id AND p.deleted_at IS NULL),
+			(SELECT MAX(i.last_seen) FROM app_installs i WHERE i.user_id = u.id),
+			COALESCE((SELECT i.app_version FROM app_installs i WHERE i.user_id = u.id ORDER BY i.last_seen DESC LIMIT 1), '')
 		FROM users u LEFT JOIN nt_profiles pf ON pf.user_id = u.id
 		WHERE u.role = 'nhathau' AND u.locked <> 2 ORDER BY u.id DESC`)
 	if err != nil {
@@ -422,7 +427,7 @@ func (r *ntRepository) Contractors(ctx context.Context) ([]NTContractor, error) 
 	out := []NTContractor{}
 	for rows.Next() {
 		var c NTContractor
-		if err := rows.Scan(&c.ID, &c.Phone, &c.Name, &c.Company, &c.Locked, &c.CreatedAt, &c.AltPhones, &c.Projects, &c.Logs, &c.LastLog); err != nil {
+		if err := rows.Scan(&c.ID, &c.Phone, &c.Name, &c.Company, &c.Locked, &c.CreatedAt, &c.AltPhones, &c.Projects, &c.Logs, &c.LastLog, &c.LastSeen, &c.AppVersion); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

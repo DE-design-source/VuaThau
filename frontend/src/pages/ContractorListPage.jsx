@@ -3,6 +3,7 @@
 //   - trích từ ảnh CTV chụp công trình (tên, SĐT trên bảng hiệu).
 // Bộ lọc công trình (góp ý 16/12/2026): có công trình CTV chụp, giai đoạn, loại công trình (theo các công trình của nhà thầu).
 // Slide 1 deck Mai (16/12/2026): Sắp xếp theo (mặc định nhiều công trình nhất) + bấm tiêu đề cột để xếp; lọc Số công trình;
+// 30/12/2026: gộp tài khoản app nhà thầu (Nguồn App khi có tài khoản), cột Hoạt động (lần mở app / ghi nhật ký gần nhất).
 // cột Nguồn (Form / Ảnh CTV / App) tách khỏi Trạng thái (Đã / Chưa thẩm định: có công trình đã được thẩm định, slide 29/12/2026); máy chủ tự gộp tên biển hiệu trùng tên đăng ký.
 import { useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -11,7 +12,7 @@ import useDraft from '@/hooks/useDraft'
 import useAct from '@/hooks/useAct'
 import useAuth from '@/hooks/useAuth'
 import contractorApi from '@/api/contractorApi'
-import { APPRAISED, AppraisedBadge, Button, Filters, PageHead, PageState, Select } from '@/components/ui'
+import { ActivityBadge, APPRAISED, AppraisedBadge, Button, Filters, PageHead, PageState, Select } from '@/components/ui'
 import NtTabs from '@/components/ui/NtTabs'
 import { facet } from '@/utils/mapLayers'
 import { KINDS, stageSort } from '@/utils/mapFilter'
@@ -37,13 +38,15 @@ const HAS_OPTS = [
 const hasMin = (v) => (v === 'yes' ? 1 : v === 'no' ? 0 : Number(v) || 0)
 const VERIFIED = APPRAISED
 const STATUS_OPTS = [{ value: '', label: 'Tất cả' }, ...[VERIFIED, 'Chưa thẩm định'].map((v) => ({ value: v, label: v }))]
-// Nguồn: đăng ký form Lark / trích từ ảnh CTV / tự đăng ký trong app (1 nhà thầu có thể nhiều nguồn)
-const sourcesOf = (r) => [r.registered && !r.from_app && 'Form', r.photo && 'Ảnh CTV', r.from_app && 'App'].filter(Boolean)
+// Nguồn: đăng ký form Lark / trích từ ảnh CTV / tự đăng ký hoặc có tài khoản trong app (1 nhà thầu có thể nhiều nguồn)
+const sourcesOf = (r) => [r.registered && !r.from_app && 'Form', r.photo && 'Ảnh CTV', (r.from_app || r.account) && 'App'].filter(Boolean)
 const SRC_OPTS = [{ value: '', label: 'Tất cả' }, ...['Form', 'Ảnh CTV', 'App'].map((v) => ({ value: v, label: v }))]
 const time = (s) => Date.parse(s) || 0
+// số công trình: CTV chụp + dự án nhà thầu tự đăng trong app (như trang chi tiết)
+const nProj = (r) => r.total + (r.account?.projects || 0)
 // Sắp xếp: số lớn / mới trước; tên A-Z. dir=asc đảo chiều.
 const SORTS = [
-  { value: 'total', label: 'Nhiều công trình nhất', get: (r) => r.total },
+  { value: 'total', label: 'Nhiều công trình nhất', get: nProj },
   { value: 'updated', label: 'Mới cập nhật', get: (r) => time(r.updated) },
   { value: 'rating', label: 'Độ phối hợp', get: (r) => r.rating || 0 },
   { value: 'joined', label: 'Mới tham gia', get: (r) => time(r.joined) },
@@ -148,7 +151,7 @@ export default function ContractorListPage() {
       (!f.status || (f.status === VERIFIED) === (r.status === VERIFIED)) &&
       (!f.src || sourcesOf(r).includes(f.src)) &&
       (!f.area || areaOf(r).includes(f.area)) &&
-      (!f.has || (hasMin(f.has) ? r.total >= hasMin(f.has) : r.total === 0)) &&
+      (!f.has || (hasMin(f.has) ? nProj(r) >= hasMin(f.has) : nProj(r) === 0)) &&
       (!f.stage || stagesOf(r).includes(f.stage)) &&
       (!f.kind || (r.kinds || []).includes(f.kind)) &&
       // ô tìm: tên công ty, người đại diện (contact), khu vực, vai trò; từ 4 số: SĐT
@@ -165,7 +168,7 @@ export default function ContractorListPage() {
       <NtTabs />
       <PageHead
         title="Nhà thầu"
-        sub={`${all.length} nhà thầu · ${reg} đăng ký qua form Vua Thầu, ${all.length - reg} trích từ ảnh CTV chụp công trình.${noName ? ` Ẩn ${noName} dòng chưa có tên công ty / cá nhân (lọc Tên nhà thầu để xem).` : ''}`}
+        sub={`${all.length} nhà thầu · ${reg} đăng ký qua form Vua Thầu, ${all.filter((r) => !r.registered && r.photo).length} trích từ ảnh CTV chụp công trình.${noName ? ` Ẩn ${noName} dòng chưa có tên công ty / cá nhân (lọc Tên nhà thầu để xem).` : ''}`}
       >
         {/* POST /contractors/sync chỉ admin: người kiểm duyệt / thẩm định viên không thấy nút (trước đây bấm thì báo lỗi quyền) */}
         {user?.role === 'admin' && (
@@ -255,7 +258,7 @@ export default function ContractorListPage() {
                           {(r.no_name ? '' : displayCompanyName(r.name)) || r.phone || 'Chưa rõ tên'}
                         </b>
                         <small className="muted">
-                          {r.kind || (r.registered ? 'Đăng ký' : 'Từ ảnh CTV')} · {r.registered ? `Tham gia ${month(r.joined)}` : `Chụp từ ${vnDate(r.joined)}`}
+                          {r.kind || (r.registered ? 'Đăng ký' : r.photo ? 'Từ ảnh CTV' : 'App')} · {r.registered || !r.photo ? `Tham gia ${month(r.joined)}` : `Chụp từ ${vnDate(r.joined)}`}
                         </small>
                       </span>
                     </span>
@@ -269,7 +272,7 @@ export default function ContractorListPage() {
                   <td>{r.exp || <span className="muted">—</span>}</td>
                   <td>{r.value_range || <span className="muted">—</span>}</td>
                   <td className="num">
-                    <b>{r.total}</b>
+                    <b>{nProj(r)}</b>
                   </td>
                   <td className="nt-srcs">
                     {sourcesOf(r).map((s) => (
@@ -279,7 +282,11 @@ export default function ContractorListPage() {
                     ))}
                   </td>
                   <td>
-                    <AppraisedBadge status={r.status} />
+                    {/* trạng thái hoạt động trên app (có tài khoản) xếp dưới nhãn thẩm định: bảng không thêm cột */}
+                    <span className="nt-status" title={r.last_active ? `Hoạt động gần nhất ${vnDate(r.last_active)}` : undefined}>
+                      <AppraisedBadge status={r.status} />
+                      <ActivityBadge activity={r.activity} />
+                    </span>
                   </td>
                   <td className="nowrap">{vnDate(r.updated)}</td>
                 </tr>

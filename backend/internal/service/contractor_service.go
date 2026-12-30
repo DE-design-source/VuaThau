@@ -47,6 +47,11 @@ type ContractorRow struct {
 	Merged  []MergedFrom `json:"merged,omitempty"`
 	Joined  time.Time    `json:"joined"`
 	Updated time.Time    `json:"updated"`
+	// Account: tài khoản app nhà thầu cùng SĐT (nil: chưa có); Activity: trạng thái hoạt động (NTActive...),
+	// LastActive: lần mở app hoặc ghi nhật ký gần nhất
+	Account    *repository.NTContractor `json:"account,omitempty"`
+	Activity   string                   `json:"activity,omitempty"`
+	LastActive *time.Time               `json:"last_active,omitempty"`
 }
 
 // MergedFrom: 1 nhóm ảnh CTV được gộp vào nhà thầu khác.
@@ -63,6 +68,9 @@ type ContractorDetail struct {
 	ContractorRow
 	Profile  *repository.RegContractor `json:"profile"` // nil: chỉ có từ ảnh CTV
 	Projects []repository.SaleProject  `json:"projects"`
+	// có tài khoản app: dự án nhà thầu tự đăng và nhật ký thi công (mới trước)
+	AppProjects []repository.NTProject `json:"app_projects"`
+	Logs        []NTAccountLog         `json:"logs"`
 }
 
 const (
@@ -89,6 +97,10 @@ type ContractorService struct {
 	aliasAt time.Time
 	// appraised: bản nhớ 1 phút của AppraisedKeys (nhãn Đã thẩm định)
 	appraised appraisedCache
+	// apps / appData: tài khoản app nhà thầu (WithApps); nil: không gộp
+	apps    func(ctx context.Context) ([]repository.NTContractor, error)
+	appData func(ctx context.Context, uid int64) ([]repository.NTProject, []NTAccountLog, error)
+	now     func() time.Time
 }
 
 // WithAccounts: mỗi lượt đồng bộ form, nhà thầu đã tích "Xác minh tham gia" tự có tài khoản app;
@@ -123,7 +135,7 @@ func (s *ContractorService) Pending(ctx context.Context, phone string) bool {
 }
 
 func NewContractorService(repo repository.ContractorRepository, houses repository.HouseRepository, src LarkCTVSource) *ContractorService {
-	return &ContractorService{repo: repo, houses: houses, lark: src}
+	return &ContractorService{repo: repo, houses: houses, lark: src, now: time.Now}
 }
 
 var nonDigit = regexp.MustCompile(`\D`)
@@ -320,6 +332,13 @@ func (s *ContractorService) rows(ctx context.Context) ([]ContractorRow, map[stri
 		}
 	} else {
 		log.Printf("tỉnh dự án nhà thầu app: %v", err)
+	}
+	if s.apps != nil {
+		accs, err := s.apps(ctx)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		out = attachAccounts(out, accs, s.now())
 	}
 	return out, raw, prof, nil
 }
@@ -524,7 +543,13 @@ func (s *ContractorService) Get(ctx context.Context, key string) (*ContractorDet
 		if r.Key != key {
 			continue
 		}
-		d := &ContractorDetail{ContractorRow: r, Profile: prof[key], Projects: []repository.SaleProject{}}
+		d := &ContractorDetail{ContractorRow: r, Profile: prof[key], Projects: []repository.SaleProject{},
+			AppProjects: []repository.NTProject{}, Logs: []NTAccountLog{}}
+		if r.Account != nil && s.appData != nil {
+			if d.AppProjects, d.Logs, err = s.appData(ctx, r.Account.ID); err != nil {
+				return nil, err
+			}
+		}
 		for _, rk := range raw[key] {
 			ps, _, err := s.houses.SaleProjects(ctx, repository.SaleFilter{Contractor: rk}, 500, 0)
 			if err != nil {

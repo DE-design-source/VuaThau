@@ -132,7 +132,7 @@ func run() error {
 	}
 	// tài khoản nhà thầu trên app; nhà thầu đã xác minh trên form Lark tự có tài khoản (mỗi lượt đồng bộ)
 	ntApp := service.NewNTService(repository.NewNTRepository(db), authRepo, files, logRepo, cfg.JWTSecret).WithGeo(geocoder)
-	ntSvc := service.NewContractorService(repository.NewContractorRepository(db), houseRepo, ntSrc).WithAccounts(ntApp.EnsureFromLark, ntApp.RevokeFromLark).WithUsers(authRepo)
+	ntSvc := service.NewContractorService(repository.NewContractorRepository(db), houseRepo, ntSrc).WithAccounts(ntApp.EnsureFromLark, ntApp.RevokeFromLark).WithUsers(authRepo).WithApps(ntApp.Contractors, ntApp.Account)
 	ntApp.WithAppraised(ntSvc.AppraisedKeys) // nhãn Đã thẩm định ở hồ sơ năng lực, báo cáo, Khám phá
 	dezonRepo := repository.NewDezonRepository(db)
 	// Khoá API hết tiền / hết hạn mức (Gemini, Claude, Vietmap): nhắc nạp tiền vào nhóm Lark báo sự cố máy chủ (19/12/2026)
