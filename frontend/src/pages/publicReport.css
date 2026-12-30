@@ -7,7 +7,7 @@
   --rp-muted: #64748b;
   --rp-line: #eef1f6;
   min-height: 100dvh;
-  padding-bottom: 84px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
   background: #f4f6fa;
   color: var(--rp-text);
   font-family: Manrope, 'Be Vietnam Pro', system-ui, sans-serif;
@@ -300,50 +300,6 @@
   font-size: 11px;
   line-height: 16px;
   color: #94a3b8;
-}
-
-/* nút cố định cuối trang */
-.rp-actions {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 5;
-  display: flex;
-  gap: 8px;
-  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
-  background: #fff;
-  border-top: 1px solid #e3e8f0;
-}
-.rp-actions a {
-  flex: 1;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 800;
-  text-decoration: none;
-}
-.rp-call {
-  border: 1.5px solid var(--rp-blue);
-  color: var(--rp-blue);
-  background: #fff;
-}
-.rp-zalo {
-  background: #0068ff;
-  color: #fff;
-}
-@media (min-width: 672px) {
-  .rp-actions {
-    left: 50%;
-    right: auto;
-    width: 640px;
-    transform: translateX(-50%);
-    box-sizing: border-box;
-  }
 }
 
 /* xem ảnh toàn màn hình */

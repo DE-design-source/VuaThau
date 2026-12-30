@@ -1,6 +1,6 @@
 // Báo cáo thi công gửi chủ nhà (/bc/:code, thiết kế "Báo cáo khách hàng (link chủ nhà)" 24/11/2026):
 // đầu trang công ty nhà thầu, cập nhật mới nhất (ảnh, hạng mục, lời nhà thầu, tiến độ), nhật ký trước đây,
-// nút Gọi nhà thầu / Nhắn Zalo. Bấm ảnh: xem toàn màn hình (thiết kế "Xem ảnh toàn màn hình").
+// (bỏ nút Gọi nhà thầu / Nhắn Zalo, góp ý 30/12/2026). Bấm ảnh: xem toàn màn hình (thiết kế "Xem ảnh toàn màn hình").
 // Không cần đăng nhập, không menu quản lý; xem trên điện thoại là chính.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -167,6 +167,22 @@ export default function PublicReportPage() {
   // vào từ trang khác trong web (hồ sơ năng lực -> dự án): quay lại trang đó; mở thẳng link (Zalo): sang hồ sơ năng lực
   const fromInside = useLocation().key !== 'default'
   const back = () => (fromInside ? navigate(-1) : navigate(r?.portfolio || '/'))
+  // góp ý 30/12/2026: quẹt tay từ phải sang trái trên trang thì về trước 1 trang (như nút <); bỏ qua khi đang cuộn dọc
+  const swipe = useRef(null)
+  const canBack = fromInside || !!r?.portfolio
+  const onTouchStart = (e) => {
+    const p = e.touches[0]
+    swipe.current = view || e.touches.length > 1 ? null : { x: p.clientX, y: p.clientY }
+  }
+  const onTouchEnd = (e) => {
+    const s0 = swipe.current
+    swipe.current = null
+    if (!s0 || !canBack) return
+    const p = e.changedTouches[0]
+    const dx = p.clientX - s0.x
+    const dy = p.clientY - s0.y
+    if (dx < -60 && Math.abs(dx) > 2 * Math.abs(dy)) back()
+  }
 
   useEffect(() => {
     if (r) document.title = `${r.project} · Báo cáo thi công`
@@ -182,13 +198,12 @@ export default function PublicReportPage() {
   const t = r.taken_at
   const latest = { photos: r.photos || [], takenAt: r.taken_at, gps: r.gps, address: r.log_address || r.address }
   const { cats, text } = splitNote(r.note)
-  const phone = (r.phone || '').replace(/\D/g, '')
   const done = r.status === 'hoan_thanh'
   return (
-    <main className="rp">
+    <main className="rp" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <header className="rp-top">
         {/* góp ý 25/11/2026: nút < về lại trang trước đó */}
-        {(fromInside || r.portfolio) && (
+        {canBack && (
           <button type="button" className="rp-back" onClick={back} aria-label={fromInside ? 'Quay lại trang trước' : 'Xem hồ sơ năng lực nhà thầu'} title={fromInside ? 'Quay lại' : 'Hồ sơ năng lực nhà thầu'}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 5l-7 7 7 7" />
@@ -264,23 +279,6 @@ export default function PublicReportPage() {
         <br />
         có xác minh thời gian &amp; vị trí GPS.
       </div>
-
-      {phone && (
-        <div className="rp-actions">
-          <a className="rp-call" href={`tel:${phone}`}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-              <path d="M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2" />
-            </svg>
-            Gọi nhà thầu
-          </a>
-          <a className="rp-zalo" href={`https://zalo.me/${phone}`} target="_blank" rel="noreferrer">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-              <path d="M21 12a8 8 0 0 1-12 7l-5 1 1-4a8 8 0 1 1 16-4z" />
-            </svg>
-            Nhắn Zalo
-          </a>
-        </div>
-      )}
 
       {view && <Viewer set={view.set} start={view.start} onClose={() => setView(null)} title={r.project} company={r.company} />}
     </main>
