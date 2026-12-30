@@ -47,6 +47,10 @@ func (s *houseService) CTVMap(ctx context.Context, u *model.User) (*CTVMap, erro
 		if !onVNMap(p.Lat, p.Lng, p.Approx, p.Address) { // ghim ngoài Việt Nam / sai tỉnh (map_vn.go)
 			continue
 		}
+		// hồ sơ admin từ chối không lên bản đồ nào, kể cả của chính CTV / thẩm định viên chụp (30/12/2026)
+		if p.Status == model.StatusRejected {
+			continue
+		}
 		last := p.At
 		in, ok := idx[p.ID]
 		if ok {
