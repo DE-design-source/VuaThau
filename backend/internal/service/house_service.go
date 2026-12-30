@@ -233,7 +233,7 @@ type HouseService interface {
 	SearchPlace(ctx context.Context, u *model.User, q string) (*PlaceSearch, error)
 	// CheckPhoto: kiểm 1 ảnh vừa chụp. fullSHA: sha256 của ảnh gốc khi app gửi bản thu nhỏ (mạng yếu); "" = f là ảnh gốc.
 	CheckPhoto(ctx context.Context, u *model.User, f Upload, meta, fullSHA string) (*CheckResult, error)
-	Create(ctx context.Context, u *model.User, files []Upload, meta, requestID string) (*UploadResult, error)
+	Create(ctx context.Context, u *model.User, files []Upload, meta, requestID string, of int64) (*UploadResult, error)
 	AddPhotos(ctx context.Context, u *model.User, id int64, files []Upload, meta string) (*UploadResult, error)
 	DeletePhoto(ctx context.Context, u *model.User, id, pid int64) (string, error)
 	Save(ctx context.Context, u *model.User, id int64, f model.HouseFields, submit bool) (string, bool, error)
@@ -1054,12 +1054,17 @@ func (s *houseService) uploadedMessage(ok int) string {
 }
 
 // Create: requestID (app gửi kèm, có thể rỗng) để nhận ra lần gửi lại của cùng lô tạo hồ sơ (createRetries).
-func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload, meta, requestID string) (*UploadResult, error) {
+// of: thẩm định viên chụp từ trang thẩm định công trình of (0: không chọn); CTV thường thì bỏ qua.
+func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload, meta, requestID string, of int64) (*UploadResult, error) {
 	if u.Role != model.RoleCTV {
 		return nil, ErrForbidden
 	}
 	if len(files) == 0 {
 		return nil, fail(ErrInvalidInput, "Chưa chọn ảnh nào.")
+	}
+	target, err := s.appraisalTarget(ctx, u, of)
+	if err != nil {
+		return nil, err
 	}
 	// gửi lại lô tạo hồ sơ sau khi hết giờ chờ (cùng request_id): trả hồ sơ đã tạo, không thêm ảnh
 	var finish func(int64)
@@ -1091,7 +1096,7 @@ func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload
 	// thẩm định viên (phiên thẩm định hoặc bật "vào ô nào cũng là thẩm định viên"): hồ sơ thẩm định, không AI, không tiền
 	how := saveDraft
 	if u.Appraises() {
-		if err := s.houses.MarkByAppraiser(ctx, hid); err != nil {
+		if err := s.houses.MarkByAppraiser(ctx, hid, target); err != nil {
 			_ = s.houses.Delete(keep, hid)
 			return nil, err
 		}

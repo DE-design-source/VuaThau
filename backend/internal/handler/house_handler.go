@@ -129,7 +129,9 @@ func (h *HouseHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !valid {
 		return
 	}
-	res, err := h.svc.Create(r.Context(), me(r), files, r.FormValue("meta"), r.FormValue("request_id"))
+	// appraised_house: thẩm định viên chụp từ trang thẩm định công trình (30/12/2026)
+	of, _ := strconv.ParseInt(r.FormValue("appraised_house"), 10, 64)
+	res, err := h.svc.Create(r.Context(), me(r), files, r.FormValue("meta"), r.FormValue("request_id"), of)
 	if err != nil {
 		writeServiceError(w, err)
 		return

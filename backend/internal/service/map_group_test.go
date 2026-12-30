@@ -11,13 +11,10 @@ import (
 func TestMapVisible(t *testing.T) {
 	rej := repository.MapPoint{Status: model.StatusRejected}
 	ok := repository.MapPoint{Status: "da_duyet"}
-	if mapVisible(rej, "") || mapVisible(rej, "da_duyet") {
-		t.Fatal("hồ sơ bị từ chối không được lên bản đồ")
+	if mapVisible(rej) {
+		t.Fatal("hồ sơ bị từ chối không được lên bản đồ, kể cả khi lọc Từ chối")
 	}
-	if !mapVisible(rej, model.StatusRejected) {
-		t.Fatal("lọc đúng trạng thái Từ chối thì vẫn hiện")
-	}
-	if !mapVisible(ok, "") {
+	if !mapVisible(ok) {
 		t.Fatal("hồ sơ đã duyệt phải hiện")
 	}
 }

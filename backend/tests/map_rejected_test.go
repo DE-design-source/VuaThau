@@ -56,4 +56,14 @@ func TestRejectedNotOnMaps(t *testing.T) {
 			t.Fatalf("%s thiếu hồ sơ chờ duyệt %d", path, keep)
 		}
 	}
+
+	// bản đồ admin: bỏ luôn lọc Từ chối (30/12/2026), lọc ?status=tu_choi cũng không ra
+	for _, path := range []string{"/api/v1/map", "/api/v1/map?status=tu_choi"} {
+		decodeData(t, e.do(t, http.MethodGet, path, admin.AccessToken, nil), &sm)
+		for _, p := range sm.Points {
+			if p.ID == gone {
+				t.Fatalf("%s còn hồ sơ bị từ chối", path)
+			}
+		}
+	}
 }

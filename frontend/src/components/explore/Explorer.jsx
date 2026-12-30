@@ -211,7 +211,7 @@ export default function Explorer({ points: allPoints, noPos = NONE, scopes = NON
         return Object.entries(statuses || {})
           .filter(([k]) => k !== 'nhap' && k !== 'tu_choi') // hồ sơ bị từ chối không lên bản đồ (góp ý #77)
           .map(([k, st]) => ({ value: k, label: st.label, count: c.get(k) || 0 }))
-          .concat(f.status.filter((v) => !statuses?.[v] || v === 'nhap' || v === 'tu_choi').map((v) => ({ value: v, label: statuses?.[v]?.label || 'Trạng thái khác', count: c.get(v) || 0 })))
+          .concat(f.status.filter((v) => (!statuses?.[v] || v === 'nhap') && v !== 'tu_choi').map((v) => ({ value: v, label: statuses?.[v]?.label || 'Trạng thái khác', count: c.get(v) || 0 })))
       })()
     : NONE
   const shotOpts = (() => {

@@ -89,7 +89,7 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 	sites := make([]sitePos, 0, len(all))
 	pool := make([]repository.MapPoint, 0, len(all))
 	for _, p := range all {
-		if !mapVisible(p, q.Status) {
+		if !mapVisible(p) {
 			continue
 		}
 		sites = append(sites, sitePos{p.Lat, p.Lng})
@@ -132,7 +132,7 @@ func (s *houseService) Map(ctx context.Context, q OverviewQuery) (*MapData, erro
 		// chưa có toạ độ: không đủ để biết cùng công trình, mỗi hồ sơ 1 thẻ
 		for _, p := range rest {
 			p.ContractorKey = ntKeyOf(p.ContractorKey)
-			if mapVisible(p, q.Status) && inContractor(p) && inProv(p) {
+			if mapVisible(p) && inContractor(p) && inProv(p) {
 				res.NoPos = append(res.NoPos, MapNoPos{MapPoint: p})
 			}
 		}

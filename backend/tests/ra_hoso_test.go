@@ -247,7 +247,7 @@ func TestRACreateInterrupted(t *testing.T) {
 		err error
 	}
 	create := func(ctx context.Context, fs []service.Upload) res {
-		r, err := e.house.Create(ctx, &u, fs, cameraMeta(2, 10.80), "req-ra")
+		r, err := e.house.Create(ctx, &u, fs, cameraMeta(2, 10.80), "req-ra", 0)
 		return res{r, err}
 	}
 	one, two := make(chan res, 1), make(chan res, 1)
@@ -282,13 +282,13 @@ func TestRACreateFailedThenRetry(t *testing.T) {
 	e := newTestEnv(t)
 	u := e.register(t, "CTV lỗi file").User
 	bad := []service.Upload{{Name: "1", Data: photo(t, 64100)}, service.LazyUpload("2", func() ([]byte, error) { return nil, errors.New("hỏng") })}
-	if _, err := e.house.Create(context.Background(), &u, bad, "", "req-x"); err == nil {
+	if _, err := e.house.Create(context.Background(), &u, bad, "", "req-x", 0); err == nil {
 		t.Fatal("phải báo lỗi")
 	}
 	if n := roOne[int](t, e, `SELECT count(*) FROM houses`); n != 0 {
 		t.Fatalf("còn %d nháp mồ côi", n)
 	}
-	r, err := e.house.Create(context.Background(), &u, []service.Upload{{Name: "1", Data: photo(t, 64100)}}, cameraMeta(1, 10.64), "req-x")
+	r, err := e.house.Create(context.Background(), &u, []service.Upload{{Name: "1", Data: photo(t, 64100)}}, cameraMeta(1, 10.64), "req-x", 0)
 	if err != nil || r.HouseID == nil {
 		t.Fatalf("gửi lại: %+v %v", r, err)
 	}

@@ -17,9 +17,9 @@ import (
 // Chỉ là hiển thị: không đổi hồ sơ, tiền, chặn trùng.
 
 // mapVisible: hồ sơ bị từ chối không lên bản đồ admin (góp ý #77, 10/12/2026: thẻ đầu danh sách mở ra hồ sơ "Từ chối"),
-// cả ghim, thẻ và các số đếm; chỉ hiện khi lọc đúng trạng thái Từ chối.
-func mapVisible(p repository.MapPoint, status string) bool {
-	return p.Status != model.StatusRejected || status == model.StatusRejected
+// cả ghim, thẻ và các số đếm. Từ 30/12/2026 bỏ luôn lọc trạng thái Từ chối: không có cách nào hiện lại.
+func mapVisible(p repository.MapPoint) bool {
+	return p.Status != model.StatusRejected
 }
 
 // sameAddrM: 2 hồ sơ cùng CTV, cùng địa chỉ, có GPS: cách nhau tới đây vẫn là 1 công trình (GPS điện thoại lệch).

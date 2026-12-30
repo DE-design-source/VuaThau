@@ -67,6 +67,8 @@ type SalePhoto struct {
 type SaleProjectDetail struct {
 	*repository.SaleProject
 	PhotoList []SalePhoto `json:"photo_list"`
+	// AppraiserPhotos: ảnh thẩm định viên chụp tại công trình (hồ sơ thẩm định gắn vào công trình này)
+	AppraiserPhotos []SalePhoto `json:"appraiser_photos"`
 }
 
 func provinceName(code string) string {
@@ -265,6 +267,9 @@ func (s *houseService) SaleProject(ctx context.Context, id int64, approved bool)
 			t = ph.AITime
 		}
 		d.PhotoList = append(d.PhotoList, SalePhoto{ID: ph.ID, Time: t, Lat: ph.Lat, Lng: ph.Lng})
+	}
+	if d.AppraiserPhotos, err = s.appraiserPhotos(ctx, id); err != nil {
+		return nil, err
 	}
 	return d, nil
 }

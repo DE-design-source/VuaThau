@@ -95,7 +95,8 @@ type CTVSites struct {
 type HouseRepository interface {
 	NoMapPos(ctx context.Context, now time.Time, limit int) ([]MapPosTodo, error)
 	SetMapPos(ctx context.Context, id int64, lat, lng *float64, src, q string, at time.Time) error
-	MarkByAppraiser(ctx context.Context, id int64) error
+	MarkByAppraiser(ctx context.Context, id int64, of *int64) error
+	AppraiserHousesOf(ctx context.Context, of int64) ([]int64, error)
 	FinishAppraiser(ctx context.Context, id int64, of *int64) error
 	SiteCandidates(ctx context.Context, exclude int64, since time.Time) ([]SiteCandidate, error)
 	MarkDuplicate(ctx context.Context, id, of int64, note string) error
@@ -244,15 +245,34 @@ func (r *houseRepository) Create(ctx context.Context, ctvID int64) (int64, error
 	return id, err
 }
 
-// MarkByAppraiser: hồ sơ nháp vừa tạo là của thẩm định viên tự chụp (migration 059).
-func (r *houseRepository) MarkByAppraiser(ctx context.Context, id int64) error {
-	_, err := r.db.Exec(ctx, `UPDATE houses SET by_appraiser = TRUE WHERE id = $1`, id)
+// MarkByAppraiser: hồ sơ nháp vừa tạo là của thẩm định viên tự chụp (migration 059); of: công trình thẩm định viên
+// chọn trong mục Thẩm định (nil: chụp từ màn chụp chung, lúc nộp tìm theo vị trí ảnh).
+func (r *houseRepository) MarkByAppraiser(ctx context.Context, id int64, of *int64) error {
+	_, err := r.db.Exec(ctx, `UPDATE houses SET by_appraiser = TRUE, appraised_house = $2 WHERE id = $1`, id, of)
 	return err
+}
+
+// AppraiserHousesOf: hồ sơ thẩm định đã nộp của công trình (hồ sơ CTV) of, cũ trước.
+func (r *houseRepository) AppraiserHousesOf(ctx context.Context, of int64) ([]int64, error) {
+	rows, err := r.db.Query(ctx, `SELECT id FROM houses WHERE appraised_house = $1 AND by_appraiser AND status = 'da_duyet' ORDER BY id`, of)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // FinishAppraiser: hồ sơ thẩm định viên vừa nộp (đang Chờ duyệt) -> ghi nhận luôn: Đã duyệt, 0đ, gắn hồ sơ CTV cùng công trình.
 func (r *houseRepository) FinishAppraiser(ctx context.Context, id int64, of *int64) error {
-	_, err := r.db.Exec(ctx, `UPDATE houses SET status = 'da_duyet', amount = 0, appraised_house = $2
+	_, err := r.db.Exec(ctx, `UPDATE houses SET status = 'da_duyet', amount = 0, appraised_house = COALESCE(appraised_house, $2)
 		WHERE id = $1 AND by_appraiser AND status = 'cho_duyet'`, id, of)
 	return err
 }
