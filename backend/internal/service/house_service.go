@@ -882,6 +882,9 @@ const (
 	saveDraft  saveHow = iota // CTV nộp vào hồ sơ nháp / trả lại
 	saveDirect                // đồng bộ Messenger: hồ sơ ở mọi trạng thái
 	saveAdmin                 // admin thêm ảnh: như saveDirect, nhận lại cả ảnh admin đã xoá (thêm lại khi xoá nhầm)
+	// saveAppraiser: hồ sơ thẩm định viên tự chụp (30/12/2026): nhận cả ảnh chọn từ thư viện, không chặn ảnh gần giống,
+	// không đánh dấu trùng ảnh hồ sơ khác (chụp lại đúng công trình CTV đã chụp); vẫn chặn cùng file đã nộp ở hồ sơ khác
+	saveAppraiser
 )
 
 func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte, m Meta, how saveHow) (string, error) {
@@ -941,7 +944,7 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 	}
 	// Admin thêm ảnh: thêm tự do, không đánh dấu trùng ảnh hồ sơ khác (góp ý 23/12/2026); ảnh vẫn tính tiền.
 	var dup *int64
-	if how != saveAdmin {
+	if how != saveAdmin && how != saveAppraiser {
 		d, err := s.dupHouse(ctx, dh)
 		if err != nil {
 			return "", err
@@ -962,7 +965,7 @@ func (s *houseService) savePhoto(ctx context.Context, houseID int64, data []byte
 		p.Lat, p.Lng = m.Lat, m.Lng
 	}
 	insert := s.photos.Insert
-	if how == saveDraft {
+	if how == saveDraft || how == saveAppraiser {
 		insert = func(ctx context.Context, p *model.Photo) error { return s.photos.InsertDraft(ctx, p, model.MaxPhotos) }
 	}
 	if err := insert(ctx, p); err != nil {
@@ -1085,7 +1088,16 @@ func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload
 	if err != nil {
 		return nil, err
 	}
-	ok, msgs, err := s.takeFiles(ctx, hid, files, ParseMetas(meta), saveDraft)
+	// thẩm định viên (phiên thẩm định hoặc bật "vào ô nào cũng là thẩm định viên"): hồ sơ thẩm định, không AI, không tiền
+	how := saveDraft
+	if u.Appraises() {
+		if err := s.houses.MarkByAppraiser(ctx, hid); err != nil {
+			_ = s.houses.Delete(keep, hid)
+			return nil, err
+		}
+		how = saveAppraiser
+	}
+	ok, msgs, err := s.takeFiles(ctx, hid, files, ParseMetas(meta), how)
 	if err != nil || ok == 0 {
 		if e := s.houses.Delete(keep, hid); e != nil {
 			log.Printf("dọn hồ sơ #%d tạo dở: %v", hid, e)
@@ -1097,7 +1109,9 @@ func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload
 	}
 	s.note(ctx, u, ActCreate, hid, "")
 	made = hid
-	s.startAI(hid, nil)
+	if how != saveAppraiser {
+		s.startAI(hid, nil)
+	}
 	return &UploadResult{Message: s.uploadedMessage(ok), Messages: msgs, HouseID: ptr(hid), Added: ok}, nil
 }
 
@@ -1120,7 +1134,11 @@ func (s *houseService) AddPhotos(ctx context.Context, u *model.User, id int64, f
 	if err != nil {
 		return nil, err
 	}
-	ok, msgs, err := s.takeFiles(ctx, id, files, ParseMetas(meta), saveDraft)
+	how := saveDraft
+	if h.ByAppraiser {
+		how = saveAppraiser
+	}
+	ok, msgs, err := s.takeFiles(ctx, id, files, ParseMetas(meta), how)
 	if err != nil {
 		return nil, err
 	}
@@ -1130,7 +1148,7 @@ func (s *houseService) AddPhotos(ctx context.Context, u *model.User, id int64, f
 			msg += " Tiền hồ sơ" + strings.TrimPrefix(money, ", tiền") + "."
 		}
 	}
-	if ok > 0 {
+	if ok > 0 && !h.ByAppraiser {
 		s.startAIAdded(ctx, h, before)
 	}
 	return &UploadResult{Message: msg, Messages: msgs, HouseID: ptr(id), Added: ok}, nil
@@ -1197,6 +1215,9 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	}
 	if !submit {
 		return "Đã lưu nháp.", false, nil
+	}
+	if h.ByAppraiser {
+		return s.submitAppraiser(ctx, u, h)
 	}
 	if h.AIState == model.AIReading {
 		return "AI đang kiểm tra ảnh, đợi vài giây rồi bấm \"Gửi duyệt\".", false, nil

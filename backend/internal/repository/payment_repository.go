@@ -14,7 +14,8 @@ import (
 
 // Payable: hồ sơ đã duyệt được vào phiếu chi (bảng houses đặt tên h). Hồ sơ Messenger còn nhãn "Chờ phân loại" (chưa
 // điền địa chỉ, nhà thầu) không được trả, kể cả hồ sơ đã duyệt trước khi có quy tắc này (slide Mai 19/12/2026 mục 3).
-const Payable = `h.dup NOT LIKE '` + model.LooseLabel + `%'`
+// hồ sơ thẩm định viên tự chụp (by_appraiser) không tính tiền CTV: không vào phiếu chi
+const Payable = `h.dup NOT LIKE '` + model.LooseLabel + `%' AND NOT h.by_appraiser`
 
 type showTestKey struct{}
 

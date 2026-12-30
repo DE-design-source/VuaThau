@@ -148,6 +148,10 @@ type House struct {
 	SubmittedAt       *time.Time        `json:"submitted_at"`
 	SentAt            *time.Time        `json:"-"`        // lúc gửi duyệt gần nhất từ app (cửa sổ sửa ảnh, xem MediaEditUntil)
 	LastSentAt        *time.Time        `json:"-"`        // lần CTV gửi duyệt gần nhất, không bị xoá khi admin xử lý (migration 047)
+	// ByAppraiser: hồ sơ thẩm định viên tự chụp (migration 059): nộp là ghi nhận, 0đ, không AI;
+	// AppraisedHouse: hồ sơ CTV cùng công trình được gắn (nil: không tìm thấy)
+	ByAppraiser    bool   `json:"by_appraiser"`
+	AppraisedHouse *int64 `json:"appraised_house,omitempty"`
 	Province          string            `json:"province"` // mã tỉnh mới (34 tỉnh, từ 1/7/2025), vd VN79
 	Scope             string            `json:"scope"`    // loại chụp admin chọn: ngoai | trong_ngoai ('' = theo AI / hồ sơ cũ)
 	ScopeAI           string            `json:"scope_ai"` // AI gợi ý từ ảnh: ngoai | trong_ngoai ('' = chưa có)

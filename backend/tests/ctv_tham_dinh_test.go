@@ -292,12 +292,16 @@ func TestThamDinhVienKhongBiChanTrung(t *testing.T) {
 	if !saved.Submitted {
 		t.Fatalf("thẩm định viên phải gửi được công trình đã có người chụp: %s", r.Raw)
 	}
-	var dup string
-	if err := e.db.QueryRow(context.Background(), `SELECT dup FROM houses WHERE id = $1`, h2).Scan(&dup); err != nil {
+	// 30/12/2026: phiên thẩm định -> hồ sơ thẩm định: ghi nhận luôn (Đã duyệt, 0đ), gắn với hồ sơ CTV cùng công trình
+	var status string
+	var amount int64
+	var of *int64
+	if err := e.db.QueryRow(context.Background(), `SELECT status, amount, appraised_house FROM houses WHERE id = $1 AND by_appraiser`, h2).
+		Scan(&status, &amount, &of); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(dup, fmt.Sprintf("HS-%05d", h1)) {
-		t.Fatalf("hồ sơ thẩm định viên phải ghi trùng với HS-%05d, được %q", h1, dup)
+	if status != model.StatusApproved || amount != 0 || of == nil || *of != h1 {
+		t.Fatalf("hồ sơ thẩm định viên: status %s, %dđ, gắn %v (muốn HS-%05d)", status, amount, of, h1)
 	}
 }
 

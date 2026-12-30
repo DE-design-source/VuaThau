@@ -95,6 +95,8 @@ type CTVSites struct {
 type HouseRepository interface {
 	NoMapPos(ctx context.Context, now time.Time, limit int) ([]MapPosTodo, error)
 	SetMapPos(ctx context.Context, id int64, lat, lng *float64, src, q string, at time.Time) error
+	MarkByAppraiser(ctx context.Context, id int64) error
+	FinishAppraiser(ctx context.Context, id int64, of *int64) error
 	SiteCandidates(ctx context.Context, exclude int64, since time.Time) ([]SiteCandidate, error)
 	MarkDuplicate(ctx context.Context, id, of int64, note string) error
 	CreateInbox(ctx context.Context, ctvID int64, extID string, created time.Time) (int64, bool, error)
@@ -215,7 +217,7 @@ func NewHouseRepository(db *pgxpool.Pool) HouseRepository {
 
 const houseCols = `h.id, h.ctv_id, u.name, u.username, COALESCE(u.inbox_info->>'phone', ''), u.bank, h.status, h.address, h.lat, h.lng, h.contractor_name,
 	h.contractor_phone, h.floors, h.stage, h.note, h.dup, h.amount, h.ai_state, h.ai_json, h.batch_id, h.drive, h.created_at,
-	h.source, h.dup_of, h.submitted_at, COALESCE(h.province, ''), h.scope, h.scope_ai, h.kind, h.ward, h.sent_at, h.last_sent_at, u.bank_reminded_at`
+	h.source, h.dup_of, h.submitted_at, COALESCE(h.province, ''), h.scope, h.scope_ai, h.kind, h.ward, h.sent_at, h.last_sent_at, u.bank_reminded_at, h.by_appraiser, h.appraised_house`
 
 const houseFrom = ` FROM houses h JOIN users u ON u.id = h.ctv_id `
 
@@ -223,7 +225,7 @@ func scanHouse(row pgx.Row) (*model.House, error) {
 	var h model.House
 	err := row.Scan(&h.ID, &h.CTVID, &h.CTVName, &h.CTVLogin, &h.CTVInboxTel, &h.CTVBank, &h.Status, &h.Address, &h.Lat, &h.Lng,
 		&h.ContractorName, &h.ContractorPhone, &h.Floors, &h.Stage, &h.Note, &h.Dup, &h.Amount, &h.AIState, &h.AIJSON,
-		&h.BatchID, &h.Drive, &h.CreatedAt, &h.Source, &h.DupOf, &h.SubmittedAt, &h.Province, &h.Scope, &h.ScopeAI, &h.Kind, &h.Ward, &h.SentAt, &h.LastSentAt, &h.CTVBankRemindedAt)
+		&h.BatchID, &h.Drive, &h.CreatedAt, &h.Source, &h.DupOf, &h.SubmittedAt, &h.Province, &h.Scope, &h.ScopeAI, &h.Kind, &h.Ward, &h.SentAt, &h.LastSentAt, &h.CTVBankRemindedAt, &h.ByAppraiser, &h.AppraisedHouse)
 	if err == nil {
 		if p := province.ByCode(h.Province); p != nil {
 			h.ProvinceName = p.Name
@@ -240,6 +242,19 @@ func (r *houseRepository) Create(ctx context.Context, ctvID int64) (int64, error
 	var id int64
 	err := r.db.QueryRow(ctx, `INSERT INTO houses (ctv_id) VALUES ($1) RETURNING id`, ctvID).Scan(&id)
 	return id, err
+}
+
+// MarkByAppraiser: hồ sơ nháp vừa tạo là của thẩm định viên tự chụp (migration 059).
+func (r *houseRepository) MarkByAppraiser(ctx context.Context, id int64) error {
+	_, err := r.db.Exec(ctx, `UPDATE houses SET by_appraiser = TRUE WHERE id = $1`, id)
+	return err
+}
+
+// FinishAppraiser: hồ sơ thẩm định viên vừa nộp (đang Chờ duyệt) -> ghi nhận luôn: Đã duyệt, 0đ, gắn hồ sơ CTV cùng công trình.
+func (r *houseRepository) FinishAppraiser(ctx context.Context, id int64, of *int64) error {
+	_, err := r.db.Exec(ctx, `UPDATE houses SET status = 'da_duyet', amount = 0, appraised_house = $2
+		WHERE id = $1 AND by_appraiser AND status = 'cho_duyet'`, id, of)
+	return err
 }
 
 func (r *houseRepository) Delete(ctx context.Context, id int64) error {
@@ -540,7 +555,7 @@ func (r *houseRepository) Submit(ctx context.Context, id int64, amount int64, la
 func (r *houseRepository) SiteCandidates(ctx context.Context, exclude int64, since time.Time) ([]SiteCandidate, error) {
 	rows, err := r.db.Query(ctx, `SELECT h.id, h.ctv_id, u.name, h.lat, h.lng, h.contractor_phone, h.submitted_at
 		FROM houses h JOIN users u ON u.id = h.ctv_id
-		WHERE h.id <> $1 AND h.submitted_at >= $2 AND h.status NOT IN ('nhap', 'tu_choi') ORDER BY h.submitted_at`, exclude, since)
+		WHERE h.id <> $1 AND h.submitted_at >= $2 AND h.status NOT IN ('nhap', 'tu_choi') AND NOT h.by_appraiser ORDER BY h.submitted_at`, exclude, since)
 	if err != nil {
 		return nil, err
 	}

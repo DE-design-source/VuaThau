@@ -179,6 +179,13 @@ func FillFor(h *model.House, ps []model.Photo, now time.Time) int { return fillF
 // nhất (House.AgeRef, cùng mốc Save đã dùng tính tiền lúc gửi): ảnh đạt lúc gửi thì vẫn đạt, không thành "quá cũ" (0 ảnh
 // đạt, 0đ) chỉ vì hôm nay đã qua MaxAgeDays; hồ sơ gửi lại thì không tính theo lần gửi đầu (tiền khác tiền đã lưu).
 func fillFor(h *model.House, ps []model.Photo, now time.Time) int {
+	// hồ sơ thẩm định viên tự chụp: nhận cả ảnh có sẵn trong máy, không kiểm giờ chụp / vị trí / tuổi ảnh
+	if h.ByAppraiser {
+		for i := range ps {
+			ps[i].Problems = nil
+		}
+		return len(ps)
+	}
 	ageAt := now
 	if at := h.AgeRef(); !model.Editable(h.Status) && at != nil {
 		ageAt = *at
