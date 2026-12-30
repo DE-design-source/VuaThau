@@ -64,9 +64,11 @@ func (s *houseService) Price(ctx context.Context, by *model.User, id int64) (*Ho
 	if calc != base {
 		p.Lines = append(p.Lines, PriceLine{Label: fmt.Sprintf("Chỉ chụp bên ngoài: tối đa %s", Money(st.PriceOut)), Amount: calc - base, Group: "more"})
 	}
-	if withVideo := st.WithVideo(calc, len(vs)); withVideo != calc {
-		p.Lines = append(p.Lines, PriceLine{Label: "Có video công trình", Amount: withVideo - calc, Group: "more"})
-		calc = withVideo
+	// bỏ thưởng video (30/12/2026); hồ sơ đã duyệt / đã thanh toán có video giữ tiền cũ (chỉ trừ hồ sơ chờ duyệt):
+	// vẫn ghi dòng thưởng như lúc duyệt, không báo chênh lệch
+	if (h.Status == model.StatusApproved || h.Status == model.StatusPaid) && calc > 0 && len(vs) > 0 && h.Amount == calc+st.VideoBonus {
+		p.Lines = append(p.Lines, PriceLine{Label: "Có video công trình", Amount: st.VideoBonus, Group: "more"})
+		calc += st.VideoBonus
 	}
 	p.Amount = h.Amount
 	if h.Status == model.StatusRejected {

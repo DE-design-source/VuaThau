@@ -16,8 +16,7 @@ func TestWithPrices(t *testing.T) {
 		t.Fatalf("bảng giá rỗng: %+v", got)
 	}
 	st := now.WithPrices(&snap)
-	if st.AmountFor(6, ScopeBoth) != 50000 || st.AmountFor(5, ScopeBoth) != 35000 || st.AmountFor(6, ScopeOut) != 35000 ||
-		st.WithVideo(50000, 1) != 60000 {
+	if st.AmountFor(6, ScopeBoth) != 50000 || st.AmountFor(5, ScopeBoth) != 35000 || st.AmountFor(6, ScopeOut) != 35000 {
 		t.Fatalf("giá cũ: %+v", st)
 	}
 	if st.DupDays != now.DupDays || st.PayMin != now.PayMin {

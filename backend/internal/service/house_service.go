@@ -727,13 +727,10 @@ func (s *houseService) CheckPhoto(ctx context.Context, u *model.User, f Upload, 
 	return &CheckResult{Problems: PhotoProblems(&p, s.now()), AI: aiOK}, nil
 }
 
-// priceOf: tiền 1 hồ sơ: theo số ảnh đạt + loại chụp, cộng thưởng nếu có video.
-func (s *houseService) priceOf(ctx context.Context, st model.Settings, hid int64, valid int, scope string) (int64, error) {
-	vs, err := s.photos.Videos(ctx, hid)
-	if err != nil {
-		return 0, err
-	}
-	return st.WithVideo(st.AmountFor(valid, scope), len(vs)), nil
+// priceOf: tiền 1 hồ sơ: theo số ảnh đạt + loại chụp. Không còn thưởng video, kể cả hồ sơ cũ có video (chị Phương
+// 30/12/2026: 5 ảnh 35.000đ, trên 5 ảnh chỉ chụp ngoài 35.000đ, chụp trong + ngoài 50.000đ).
+func (s *houseService) priceOf(_ context.Context, st model.Settings, _ int64, valid int, scope string) (int64, error) {
+	return st.AmountFor(valid, scope), nil
 }
 
 // priceSettings: cấu hình để tính tiền hồ sơ h: hồ sơ đã gửi duyệt tính theo bảng giá lúc gửi (houses.prices, trang
@@ -1258,7 +1255,7 @@ func (s *houseService) Save(ctx context.Context, u *model.User, id int64, f mode
 	if err != nil {
 		return "", false, err
 	}
-	amount := st.WithVideo(st.AmountFor(valid, h.EffScope()), len(vs))
+	amount := st.AmountFor(valid, h.EffScope())
 	// lưu bảng giá đang áp dụng (trước khi gửi: hồ sơ vẫn là nháp nên chưa dùng tới; gửi lỗi thì lần gửi sau ghi đè)
 	if err := s.houses.SetPrices(ctx, id, st.Prices()); err != nil {
 		return "", false, err
@@ -1337,12 +1334,12 @@ func (s *houseService) Detail(ctx context.Context, u *model.User, id int64, desc
 	if err != nil {
 		return nil, err
 	}
-	d := &HouseDetail{House: h, Photos: ps, Logs: logs, Valid: valid, Pay: pr.WithVideo(pr.AmountFor(valid, h.EffScope()), len(vs)), QueueLeft: left, QueueNext: next, QueuePos: pos,
+	d := &HouseDetail{House: h, Photos: ps, Logs: logs, Valid: valid, Pay: pr.AmountFor(valid, h.EffScope()), QueueLeft: left, QueueNext: next, QueuePos: pos,
 		PayScope: map[string]int64{
-			model.ScopeOut:  pr.WithVideo(pr.AmountFor(valid, model.ScopeOut), len(vs)),
-			model.ScopeBoth: pr.WithVideo(pr.AmountFor(valid, model.ScopeBoth), len(vs)),
+			model.ScopeOut:  pr.AmountFor(valid, model.ScopeOut),
+			model.ScopeBoth: pr.AmountFor(valid, model.ScopeBoth),
 		},
-		VideoBonus: pr.VideoBonus,
+		VideoBonus: 0, // bỏ thưởng video (30/12/2026); giữ trường cho web / app cũ
 		Editable:   u.Role == model.RoleCTV && model.Editable(h.Status), Todo: []string{}, BadFields: []string{},
 		Issues: []Issue{}, AIFields: []string{}, EditUntil: s.editUntil(h),
 		CanEditPhotos: u.Role == model.RoleCTV && model.MediaEditable(h.Status, h.SentAt, s.now())}
@@ -1891,7 +1888,7 @@ func (s *houseService) undoReturned(ctx context.Context, by *model.User, h *mode
 	if err != nil {
 		return "", err
 	}
-	amount := st.WithVideo(st.AmountFor(fillFor(&pend, ps, s.now()), h.EffScope()), len(vs))
+	amount := st.AmountFor(fillFor(&pend, ps, s.now()), h.EffScope())
 	money := ""
 	if amount != h.Amount {
 		hand, err := s.handPriced(ctx, h.ID)

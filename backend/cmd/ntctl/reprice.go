@@ -13,7 +13,7 @@ import (
 	"vuathau/backend/internal/service"
 )
 
-// reprice: tính lại tiền hồ sơ đang chờ duyệt theo đúng luật của máy chủ (ảnh đạt, loại chụp, thưởng video),
+// reprice: tính lại tiền hồ sơ đang chờ duyệt theo đúng luật của máy chủ (ảnh đạt, loại chụp; không còn thưởng video từ 30/12/2026),
 // dùng sau khi sửa dữ liệu bằng tay (vd gỡ ảnh gộp nhầm). Hồ sơ không ở trạng thái chờ duyệt: bỏ qua.
 // Ghi lịch sử hồ sơ khi tiền đổi; note: lý do ghi kèm.
 //
@@ -52,7 +52,7 @@ func reprice(ctx context.Context, pool *pgxpool.Pool, note string, args []string
 		}
 		hst := st.WithPrices(p)
 		valid := service.FillFor(h, ps, time.Now()) // tuổi ảnh tính tới lúc gửi duyệt, như trang chi tiết
-		amount := hst.WithVideo(hst.AmountFor(valid, h.EffScope()), len(vs))
+		amount := hst.AmountFor(valid, h.EffScope())
 		fmt.Printf("#%d: %d ảnh (%d đạt), %d video: %s -> %s\n", id, len(ps), valid, len(vs), service.Money(h.Amount), service.Money(amount))
 		if amount == h.Amount {
 			continue

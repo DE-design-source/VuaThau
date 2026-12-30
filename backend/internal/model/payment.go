@@ -138,14 +138,6 @@ func (s Settings) WithPrices(p *PriceSet) Settings {
 	return s
 }
 
-// WithVideo: tiền hồ sơ cộng thưởng video (chỉ khi hồ sơ được trả tiền và có video).
-func (s Settings) WithVideo(amount int64, videos int) int64 {
-	if amount > 0 && videos > 0 {
-		return amount + s.VideoBonus
-	}
-	return amount
-}
-
 // AmountFor: tiền 1 hồ sơ theo số ảnh hợp lệ và loại chụp (chỉ ngoài: không quá PriceOut).
 func (s Settings) AmountFor(valid int, scope string) int64 {
 	a := s.Amount(valid)
