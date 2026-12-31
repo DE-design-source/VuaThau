@@ -87,8 +87,6 @@ type UserRepository interface {
 	SetLocked(ctx context.Context, id int64, locked int) error
 	// SetAppraiser bật / tắt quyền thẩm định của 1 CTV (ErrNotFound: không phải CTV).
 	SetAppraiser(ctx context.Context, id int64, on bool) error
-	// SetAppraiseAlways: vào ô nào cũng là thẩm định viên (ErrNotFound: không phải CTV).
-	SetAppraiseAlways(ctx context.Context, id int64, on bool) error
 	// Anonymize: CTV tự xoá tài khoản. Xoá tên, SĐT, email, Google, ngân hàng; hồ sơ, phiếu chi giữ lại.
 	Anonymize(ctx context.Context, id int64, hash string) error
 
@@ -160,12 +158,12 @@ func NewUserRepository(db *pgxpool.Pool) UserRepository {
 }
 
 const userCols = `id, username, name, role, COALESCE(email, ''), bank, locked, COALESCE(google_sub, ''), token_version,
-	password_hash, created_at, updated_at, appraiser, appraise_always`
+	password_hash, created_at, updated_at, appraiser`
 
 func scanUser(row pgx.Row) (*model.User, error) {
 	var u model.User
 	err := row.Scan(&u.ID, &u.Username, &u.Name, &u.Role, &u.Email, &u.Bank, &u.Locked, &u.GoogleSub, &u.TokenVersion,
-		&u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.Appraiser, &u.AppraiseAlways)
+		&u.PasswordHash, &u.CreatedAt, &u.UpdatedAt, &u.Appraiser)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -238,10 +236,6 @@ func (r *userRepository) SetLocked(ctx context.Context, id int64, locked int) er
 
 func (r *userRepository) SetAppraiser(ctx context.Context, id int64, on bool) error {
 	return r.exec(ctx, `UPDATE users SET appraiser = $2, updated_at = NOW() WHERE id = $1 AND role = 'ctv'`, id, on)
-}
-
-func (r *userRepository) SetAppraiseAlways(ctx context.Context, id int64, on bool) error {
-	return r.exec(ctx, `UPDATE users SET appraise_always = $2, updated_at = NOW() WHERE id = $1 AND role = 'ctv'`, id, on)
 }
 
 func (r *userRepository) Anonymize(ctx context.Context, id int64, hash string) error {

@@ -244,7 +244,6 @@ func New(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/admin/activity", role(u.Activity, admin))
 	mux.Handle("POST /api/v1/users/{id}/lock", role(u.Lock, admin, kd))
 	mux.Handle("PUT /api/v1/ctvs/{id}/appraiser", role(u.Appraiser, admin, kd))
-	mux.Handle("PUT /api/v1/ctvs/{id}/appraise-always", role(u.AppraiseAlways, admin, kd))
 	mux.Handle("POST /api/v1/users/{id}/password", role(u.ResetPassword, admin))
 	// Cấu hình: người kiểm duyệt sửa giá hồ sơ, quy tắc AI duyệt ảnh
 	mux.Handle("GET /api/v1/settings", role(p.Settings, admin, kd))

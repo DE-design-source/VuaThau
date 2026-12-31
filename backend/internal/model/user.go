@@ -40,8 +40,6 @@ type User struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 	// Appraiser: CTV có quyền thẩm định (góp ý 16/12/2026: thẩm định viên = CTV + chức năng thẩm định trên app)
 	Appraiser bool `json:"appraiser"`
-	// AppraiseAlways: vào app bằng ô Cộng tác viên vẫn là thẩm định viên (góp ý 29/12/2026, admin bật riêng từng người)
-	AppraiseAlways bool `json:"appraise_always"`
 }
 
 // IsStaff: nhân viên xử lý hồ sơ, tiền CTV (admin, kế toán, người kiểm duyệt).

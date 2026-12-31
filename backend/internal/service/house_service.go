@@ -1093,7 +1093,7 @@ func (s *houseService) Create(ctx context.Context, u *model.User, files []Upload
 	if err != nil {
 		return nil, err
 	}
-	// thẩm định viên (phiên thẩm định hoặc bật "vào ô nào cũng là thẩm định viên"): hồ sơ thẩm định, không AI, không tiền
+	// thẩm định viên (phiên thẩm định: ô Thẩm định viên trên app, web thẩm định): hồ sơ thẩm định, không AI, không tiền
 	how := saveDraft
 	if u.Appraises() {
 		if err := s.houses.MarkByAppraiser(ctx, hid, target); err != nil {

@@ -85,8 +85,9 @@ func Session(lookup UserLookup, roles ...string) func(http.Handler) http.Handler
 				web := *u
 				web.Role = model.RoleThamDinh
 				u = &web
-			} else if u.Role == model.RoleCTV && u.Appraiser && !u.AppraiseAlways && r.Header.Get(AppRoleHeader) != model.RoleThamDinh {
-				// AppraiseAlways (góp ý 29/12/2026): admin bật riêng, ô Cộng tác viên vẫn giữ quyền thẩm định
+			} else if u.Role == model.RoleCTV && u.Appraiser && r.Header.Get(AppRoleHeader) != model.RoleThamDinh {
+				// Đăng nhập ô nào vào đúng vai trò ô đó (góp ý 31/12/2026): chỉ ô Thẩm định viên mới có quyền thẩm định;
+				// bỏ "vào ô nào cũng là thẩm định viên" (29/12/2026)
 				ctv := *u
 				ctv.Appraiser = false
 				u = &ctv
