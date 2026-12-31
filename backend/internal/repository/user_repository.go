@@ -239,14 +239,15 @@ func (r *userRepository) SetAppraiser(ctx context.Context, id int64, on bool) er
 }
 
 func (r *userRepository) Anonymize(ctx context.Context, id int64, hash string) error {
-	// ghi dấu SĐT đã xoá (deleted_phones, migration 028) trước khi đổi tên đăng nhập: đồng bộ Lark không tạo lại
+	// ghi dấu SĐT đã xoá (deleted_phones, migration 028) trước khi đổi tên đăng nhập: đồng bộ Lark không tạo lại;
+	// dấu theo vai trò ("ctv:<SĐT>", 31/12/2026): xoá tài khoản CTV không chặn tài khoản nhà thầu cùng số
 	// CTV ghép Messenger: gỡ ghép để hồ sơ gửi sau này không vào tài khoản đã xoá, ghi dấu cả mã khách để đọc lùi
 	// bản ghi cũ không tạo lại tài khoản (DeletedSince)
 	// nhà thầu: bỏ SĐT phụ (công trình CTV ghi số đó không còn hiện cho tài khoản đã xoá)
 	// nhà thầu: xoá tên công ty, nhãn in ảnh; dòng tự đăng ký trong app (contractors "app-<SĐT>") bỏ tên, SĐT, ghi chú
 	return r.exec(ctx, `
 		WITH mark AS (
-			INSERT INTO deleted_phones (phone_hash) SELECT encode(sha256(convert_to(k, 'UTF8')), 'hex')
+			INSERT INTO deleted_phones (phone_hash) SELECT encode(sha256(convert_to(role || ':' || k, 'UTF8')), 'hex')
 			FROM users, unnest(ARRAY[username, inbox_contact]) k WHERE id = $1 AND k IS NOT NULL
 			ON CONFLICT (phone_hash) DO UPDATE SET deleted_at = NOW()
 		), alt AS (
@@ -254,7 +255,8 @@ func (r *userRepository) Anonymize(ctx context.Context, id int64, hash string) e
 		), reg AS (
 			UPDATE contractors SET name = $6, contact = '', phone = '', email = '', note = '', verified = false,
 				lark_record = 'xoa-u' || id_of.id, updated_at = NOW()
-			FROM (SELECT id, username FROM users WHERE id = $1) id_of WHERE lark_record = 'app-' || id_of.username
+			FROM (SELECT id, username, role FROM users WHERE id = $1) id_of
+			WHERE lark_record = 'app-' || id_of.username AND id_of.role = 'nhathau'
 		)
 		UPDATE users SET name = CASE WHEN role = 'nhathau' THEN $6 ELSE $2 END, username = $3, email = NULL, google_sub = NULL,
 			bank = '', inbox_contact = NULL, inbox_info = NULL, inbox_at = NULL, note = '', region = '',

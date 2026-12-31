@@ -255,8 +255,21 @@ func TestContractorLarkAccounts(t *testing.T) {
 	if pd.Registered || !pd.NTPending {
 		t.Fatalf("chưa xác minh: %s", r.Raw)
 	}
-	// SĐT của CTV: vẫn là CTV
-	expectStatus(t, phoneLogin(ctvPhone), http.StatusConflict)
+	// SĐT của CTV điền form nhà thầu: có thêm tài khoản nhà thầu riêng (1 SĐT nhiều vai trò, 31/12/2026), CTV giữ nguyên
+	r = phoneLogin(ctvPhone)
+	expectStatus(t, r, http.StatusOK)
+	var both struct {
+		User model.User `json:"user"`
+	}
+	decodeData(t, r, &both)
+	if both.User.Role != model.RoleNhaThau || both.User.ID == ctv.User.ID {
+		t.Fatalf("số CTV ở ô Nhà thầu: %s", r.Raw)
+	}
+	r = e.do(t, http.MethodPost, "/api/v1/auth/phone", "", map[string]string{"phone": ctvPhone, "as": "ctv"})
+	decodeData(t, r, &both)
+	if both.User.ID != ctv.User.ID {
+		t.Fatalf("số CTV ở ô CTV: %s", r.Raw)
+	}
 
 	// nhà thầu tự sửa tên công ty; đồng bộ lại không ghi đè, không tạo trùng
 	expectStatus(t, e.do(t, http.MethodPut, "/api/v1/nt/profile", lg.AccessToken, map[string]any{"company": "Smartcons Việt Nam"}), http.StatusOK)

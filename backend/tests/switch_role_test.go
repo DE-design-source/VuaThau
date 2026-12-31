@@ -2,6 +2,7 @@ package tests
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"vuathau/backend/internal/model"
@@ -50,8 +51,12 @@ func TestSwitchRole(t *testing.T) {
 		t.Fatalf("hồ sơ công ty: %s", hr.Raw)
 	}
 	expectStatus(t, e.do(t, http.MethodGet, "/api/v1/ctv/home", nt.AccessToken, nil), http.StatusForbidden)
-	// đăng nhập bằng SĐT: giờ là nhà thầu
-	expectStatus(t, e.do(t, http.MethodPost, "/api/v1/auth/phone", "", map[string]string{"phone": phone, "as": model.RoleCTV}), http.StatusConflict)
+	// đăng nhập bằng SĐT: giờ là nhà thầu; ô CTV không còn tài khoản CTV -> mời đăng ký (1 SĐT nhiều vai trò, 31/12/2026)
+	r0 := e.do(t, http.MethodPost, "/api/v1/auth/phone", "", map[string]string{"phone": phone, "as": model.RoleCTV})
+	expectStatus(t, r0, http.StatusOK)
+	if !strings.Contains(string(r0.Raw), `"registered":false`) {
+		t.Fatalf("ô CTV sau khi đổi sang nhà thầu: %s", r0.Raw)
+	}
 	ntLogin(t, e, phone)
 
 	// nhà thầu -> CTV: vào lại màn CTV

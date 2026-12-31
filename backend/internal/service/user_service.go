@@ -350,8 +350,8 @@ func (s *userService) addAppraiser(ctx context.Context, by *model.User, raw, nam
 	if !ValidPhone(phone) || name == "" {
 		return nil, "", fail(ErrInvalidInput, "Chưa thêm: thẩm định viên cần họ tên và SĐT hợp lệ (10 số, bắt đầu bằng 0).")
 	}
-	if old, err := s.auth.FindByLogin(ctx, phone); err == nil {
-		if old.Role != model.RoleCTV || old.Locked == model.LockedDeleted {
+	if old, err := s.auth.FindByLoginRole(ctx, phone, model.RoleCTV); err == nil {
+		if old.Locked == model.LockedDeleted {
 			return nil, "", fail(ErrConflict, "SĐT %s đã được dùng cho một tài khoản khác (%s).", phone, roleLabel[old.Role])
 		}
 		if err := s.repo.SetAppraiser(ctx, old.ID, true); err != nil {
@@ -403,7 +403,7 @@ func (s *userService) AddCTV(ctx context.Context, by *model.User, in AddCTVInput
 	u := &model.User{Username: phone, Name: name, Role: model.RoleCTV, PasswordHash: hash, Bank: bank}
 	if err := s.auth.CreateUser(ctx, u); err != nil {
 		if errors.Is(err, repository.ErrDuplicate) {
-			if old, e := s.auth.FindByLogin(ctx, phone); e == nil && old.Role == model.RoleCTV {
+			if old, e := s.auth.FindByLoginRole(ctx, phone, model.RoleCTV); e == nil {
 				return nil, "", fail(ErrConflict, "SĐT %s đã có tài khoản CTV %s. Mở trang CTV đó để đặt mật khẩu mới.", phone, old.Name)
 			}
 			return nil, "", fail(ErrConflict, "SĐT %s đã được dùng cho một tài khoản khác.", phone)
@@ -642,7 +642,7 @@ func (s *userService) SetCTVLogin(ctx context.Context, by *model.User, id int64,
 	if p == u.Username {
 		return "SĐT không đổi.", nil
 	}
-	if other, err := s.auth.FindByLogin(ctx, p); err == nil && other.ID != id {
+	if other, err := s.auth.FindByLoginRole(ctx, p, u.Role); err == nil && other.ID != id {
 		return "", fail(ErrConflict, "SĐT %s đã là tài khoản của %s.", p, other.Name)
 	} else if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return "", err

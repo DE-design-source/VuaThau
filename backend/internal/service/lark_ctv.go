@@ -67,13 +67,13 @@ func (s *userService) SyncLarkCTVs(ctx context.Context) (created, approved int, 
 		}
 		job := lark.Text(col(r.Fields, "cong viec kinh nghiem"))
 		note := strings.TrimSpace(fmt.Sprintf("Form tuyển CTV (Lark)%s", map[bool]string{true: ": " + job, false: ""}[job != ""]))
-		u, err := s.auth.FindByLogin(ctx, phone)
+		u, err := s.auth.FindByLoginRole(ctx, phone, model.RoleCTV)
 		if err != nil && !errors.Is(err, repository.ErrNotFound) {
 			return created, approved, err
 		}
 		if u == nil {
 			// CTV đã tự xoá tài khoản: không tạo lại từ form (họ tự đăng ký lại trong app nếu muốn)
-			if gone, err := s.auth.PhoneDeleted(ctx, phone); err != nil {
+			if gone, err := s.auth.PhoneDeleted(ctx, phone, model.RoleCTV); err != nil {
 				return created, approved, err
 			} else if gone {
 				continue

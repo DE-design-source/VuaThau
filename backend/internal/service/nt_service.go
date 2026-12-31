@@ -318,7 +318,7 @@ func (s *NTService) SetAltPhones(ctx context.Context, by *model.User, uid int64,
 	if phone == "" {
 		return nil, fail(ErrNotFound, "Không tìm thấy nhà thầu.")
 	}
-	u, err := s.auth.FindByLogin(ctx, phone)
+	u, err := s.auth.FindByLoginRole(ctx, phone, model.RoleNhaThau)
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +334,8 @@ func (s *NTService) SetAltPhones(ctx context.Context, by *model.User, uid int64,
 		if p == u.Username || slices.Contains(out, p) {
 			continue
 		}
-		if other, err := s.auth.FindByLogin(ctx, p); err == nil {
+		// chỉ chặn số đăng nhập của nhà thầu khác; trùng số đăng nhập CTV được (31/12/2026: số phụ chỉ để ghép công trình)
+		if other, err := s.auth.FindByLoginRole(ctx, p, model.RoleNhaThau); err == nil && other.ID != u.ID {
 			return nil, fail(ErrConflict, "SĐT %s là số đăng nhập của %s.", p, other.Name)
 		} else if !errors.Is(err, repository.ErrNotFound) {
 			return nil, err
@@ -1230,11 +1231,8 @@ func (s *NTService) EnsureFromLark(ctx context.Context, c *repository.RegContrac
 	if person == "" && !nameLater {
 		return false, nil
 	}
-	u, err := s.auth.FindByLogin(ctx, phone)
+	u, err := s.auth.FindByLoginRole(ctx, phone, model.RoleNhaThau)
 	if err == nil {
-		if u.Role != model.RoleNhaThau {
-			return false, nil
-		}
 		// gắn dòng Lark (để lần sau bỏ tích thì khoá được); bị khoá vì bỏ tích trước đó mà nay tích lại: mở lại
 		if c.LarkRecord != "" {
 			if err := s.repo.SetLarkRecord(ctx, u.ID, c.LarkRecord); err != nil {
@@ -1271,7 +1269,7 @@ func (s *NTService) EnsureFromLark(ctx context.Context, c *repository.RegContrac
 		return false, err
 	}
 	// nhà thầu đã tự xoá tài khoản: không tạo lại từ form Lark
-	if gone, err := s.auth.PhoneDeleted(ctx, phone); err != nil || gone {
+	if gone, err := s.auth.PhoneDeleted(ctx, phone, model.RoleNhaThau); err != nil || gone {
 		return false, err
 	}
 	hash, err := hashPassword(randomSecret())
@@ -1303,7 +1301,7 @@ func (s *NTService) RevokeFromLark(ctx context.Context, phone string) (bool, err
 	if !ValidPhone(phone) {
 		return false, nil
 	}
-	u, err := s.auth.FindByLogin(ctx, phone)
+	u, err := s.auth.FindByLoginRole(ctx, phone, model.RoleNhaThau)
 	if errors.Is(err, repository.ErrNotFound) {
 		return false, nil
 	}
@@ -1336,7 +1334,7 @@ func (s *NTService) AddContractor(ctx context.Context, by *model.User, in NTAddI
 	if !ValidMobile(phone) || name == "" {
 		return "", fail(ErrInvalidInput, "Cần SĐT đúng (10 số) và tên người liên hệ.")
 	}
-	if old, err := s.auth.FindByLogin(ctx, phone); err == nil {
+	if old, err := s.auth.FindByLoginRole(ctx, phone, model.RoleNhaThau); err == nil {
 		return "", fail(ErrConflict, "SĐT %s đã là tài khoản của %s.", phone, old.Name)
 	} else if !errors.Is(err, repository.ErrNotFound) {
 		return "", err

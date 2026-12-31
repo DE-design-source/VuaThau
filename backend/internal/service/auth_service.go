@@ -49,6 +49,8 @@ type PhoneResult struct {
 	Phone      string `json:"phone"`
 	// NTPending: chọn "Nhà thầu", SĐT đã đăng ký form nhà thầu nhưng Vua Thầu chưa xác minh
 	NTPending bool `json:"nt_pending,omitempty"`
+	// Name: chưa có tài khoản ở vai trò này nhưng SĐT đã có tài khoản vai trò khác: tên để app điền sẵn khi đăng ký
+	Name string `json:"name,omitempty"`
 }
 
 type LoginInput struct {
@@ -224,21 +226,40 @@ func (s *authService) Login(ctx context.Context, in LoginInput) (*AuthResult, er
 	return s.Issue(u)
 }
 
-// PhoneLogin: SĐT có tài khoản CTV thì vào luôn; chưa có thì báo app sang Đăng ký. Tài khoản nhân viên vẫn dùng mật khẩu.
+// PhoneLogin: SĐT có tài khoản ở vai trò của ô đã chọn thì vào luôn; chưa có thì báo app sang Đăng ký (1 SĐT có thể có
+// cả tài khoản CTV lẫn nhà thầu, 31/12/2026: ô nào vào đúng tài khoản của ô đó). Tài khoản nhân viên vẫn dùng mật khẩu.
 // Ai biết SĐT cũng vào được, nên CTV không tự đổi ngân hàng khi đã có (UserService.UpdateBank), phải nhờ admin.
 func (s *authService) PhoneLogin(ctx context.Context, raw, as string) (*PhoneResult, error) {
 	phone := normPhone(raw)
 	if !ValidPhone(phone) {
 		return nil, fail(ErrInvalidInput, "Số điện thoại chưa đúng, nhập 10 số, ví dụ 0912345678.")
 	}
-	u, err := s.repo.FindByLogin(ctx, phone)
-	if errors.Is(err, repository.ErrNotFound) && as == model.RoleThamDinh {
-		// thẩm định viên: admin bật quyền trên tài khoản CTV có sẵn, không tự đăng ký
-		return nil, fail(ErrNotFound, "Số này chưa có tài khoản thẩm định. Liên hệ admin Vua Thầu.")
+	role := model.RoleCTV // ô Cộng tác viên, ô Thẩm định viên (CTV có quyền thẩm định)
+	if as == model.RoleNhaThau {
+		role = model.RoleNhaThau
+	}
+	var u *model.User
+	var err error
+	if as == "" { // app cũ chưa có ô vai trò: tài khoản nào của số này cũng được
+		u, err = s.repo.FindByLogin(ctx, phone)
+	} else {
+		u, err = s.repo.FindByLoginRole(ctx, phone, role)
 	}
 	if errors.Is(err, repository.ErrNotFound) {
-		// nhà thầu không tự đăng ký trong app (admin thêm / form đăng ký nhà thầu): app hiện nút Đăng ký nhà thầu
-		return &PhoneResult{Registered: false, Phone: phone}, nil
+		other, e := s.repo.FindByLogin(ctx, phone)
+		if e == nil && other.Role != model.RoleCTV && other.Role != model.RoleNhaThau {
+			return nil, fail(ErrForbidden, "Tài khoản nhân viên đăng nhập trên web bằng mật khẩu.")
+		}
+		if as == model.RoleThamDinh {
+			// thẩm định viên: admin bật quyền trên tài khoản CTV có sẵn, không tự đăng ký
+			return nil, fail(ErrNotFound, "Số này chưa có tài khoản thẩm định. Liên hệ admin Vua Thầu.")
+		}
+		// chưa có tài khoản ở vai trò này: app sang Đăng ký đúng vai trò; số đã có tài khoản vai trò khác thì điền sẵn tên
+		res := &PhoneResult{Registered: false, Phone: phone}
+		if e == nil && other.Locked != model.LockedDeleted {
+			res.Name = other.Name
+		}
+		return res, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("find user: %w", err)
@@ -246,12 +267,7 @@ func (s *authService) PhoneLogin(ctx context.Context, raw, as string) (*PhoneRes
 	if u.Role != model.RoleCTV && u.Role != model.RoleNhaThau { // CTV và nhà thầu vào app bằng SĐT
 		return nil, fail(ErrForbidden, "Tài khoản nhân viên đăng nhập trên web bằng mật khẩu.")
 	}
-	// chọn nhầm vai trò ở màn đăng nhập: báo rõ, không vào nhầm giao diện
 	switch {
-	case as == model.RoleNhaThau && u.Role == model.RoleCTV:
-		return nil, fail(ErrConflict, "Số %s là tài khoản cộng tác viên. Chọn \"Cộng tác viên\" để đăng nhập.", phone)
-	case (as == model.RoleCTV || as == model.RoleThamDinh) && u.Role == model.RoleNhaThau:
-		return nil, fail(ErrConflict, "Số %s là tài khoản nhà thầu. Chọn \"Nhà thầu\" để đăng nhập.", phone)
 	case as == model.RoleThamDinh && !u.Appraises():
 		// ô Thẩm định (16/12/2026): đăng nhập SĐT như CTV, chỉ CTV đã được admin bật quyền thẩm định
 		return nil, fail(ErrConflict, "Số %s chưa được bật quyền thẩm định. Liên hệ admin Vua Thầu hoặc chọn \"Cộng tác viên\" để đăng nhập.", phone)
@@ -278,11 +294,14 @@ func (s *authService) Register(ctx context.Context, in RegisterInput) (*AuthResu
 			return nil, fail(ErrInvalidInput, "Phiên Google đã hết hạn, bấm \"Đăng ký bằng Google\" lại nhé.")
 		}
 		if u, err := s.repo.FindByGoogle(ctx, g.Sub); err == nil {
-			return s.signIn(u, "") // Google này đã đăng ký rồi: vào luôn
+			if u.Role == model.RoleCTV {
+				return s.signIn(u, "") // Google này đã đăng ký CTV rồi: vào luôn
+			}
+			g = nil // Google đã gắn với tài khoản nhà thầu: tạo CTV không gắn Google (mỗi Google 1 tài khoản)
 		}
-		// SĐT đã có tài khoản: không tự gắn Google này vào (chưa có gì chứng minh người gửi là chủ số đó,
+		// SĐT đã có tài khoản CTV: không tự gắn Google này vào (chưa có gì chứng minh người gửi là chủ số đó,
 		// gắn rồi là người lạ vào được mãi bằng Google của họ). Chủ số vào bằng SĐT như cũ.
-		if _, err := s.repo.FindByLogin(ctx, phone); err == nil {
+		if _, err := s.repo.FindByLoginRole(ctx, phone, model.RoleCTV); err == nil {
 			return nil, fail(ErrConflict, "Số điện thoại này đã có tài khoản. Quay lại, nhập SĐT để đăng nhập.")
 		}
 	}
@@ -313,7 +332,7 @@ func (s *authService) Register(ctx context.Context, in RegisterInput) (*AuthResu
 	if err := s.repo.CreateUser(ctx, u); err != nil {
 		if errors.Is(err, repository.ErrDuplicate) {
 			// trùng SĐT, hoặc email / tài khoản Google đã gắn với số khác (trước đây báo nhầm là trùng SĐT)
-			if _, e := s.repo.FindByLogin(ctx, phone); e != nil && g != nil {
+			if _, e := s.repo.FindByLoginRole(ctx, phone, model.RoleCTV); e != nil && g != nil {
 				return nil, fail(ErrConflict, "Tài khoản Google này đã dùng cho số điện thoại khác. Đăng nhập bằng số đó, hoặc đăng ký bằng SĐT không dùng Google.")
 			}
 			return nil, fail(ErrConflict, "Số điện thoại này đã có tài khoản.")
@@ -401,8 +420,9 @@ func (s *authService) Issue(u *model.User) (*AuthResult, error) {
 	return &AuthResult{User: u, AccessToken: tok, ExpiresIn: int64(s.jwtExpiry.Seconds())}, nil
 }
 
-// SwitchRole: chuyển tài khoản giữa CTV và nhà thầu. Mỗi SĐT là 1 tài khoản: đổi vai trò của chính tài khoản đó, hồ sơ
-// CTV / dự án nhà thầu vẫn giữ, chuyển lại là thấy. Trả token mới (cùng phiên) kèm người dùng đã đổi vai trò.
+// SwitchRole: chuyển tài khoản giữa CTV và nhà thầu. SĐT đã có tài khoản vai trò kia (31/12/2026: 1 SĐT nhiều vai trò)
+// thì vào tài khoản đó; chưa có thì đổi vai trò của chính tài khoản này như trước (hồ sơ CTV / dự án nhà thầu vẫn giữ,
+// chuyển lại là thấy). Trả token mới (cùng phiên) kèm người dùng sau khi chuyển.
 func (s *authService) SwitchRole(ctx context.Context, u *model.User, in SwitchRoleInput) (*AuthResult, error) {
 	if u == nil || (u.Role != model.RoleCTV && u.Role != model.RoleNhaThau) {
 		return nil, fail(ErrForbidden, "Chỉ tài khoản cộng tác viên hoặc nhà thầu mới chuyển đổi được.")
@@ -414,6 +434,11 @@ func (s *authService) SwitchRole(ctx context.Context, u *model.User, in SwitchRo
 	}
 	if to == u.Role {
 		return nil, fail(ErrConflict, "Bạn đang dùng tài khoản %s rồi.", label[to])
+	}
+	if other, err := s.repo.FindByLoginRole(ctx, u.Username, to); err == nil && other.Locked == model.LockedNone {
+		return s.signIn(other, fmt.Sprintf("Đã chuyển sang tài khoản %s.", label[to]))
+	} else if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return nil, err
 	}
 	nu, busy, err := s.repo.SwitchRole(ctx, u.ID, u.Role, to, truncate(in.Company, 200))
 	if busy > 0 {

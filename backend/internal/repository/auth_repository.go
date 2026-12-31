@@ -16,15 +16,19 @@ var spacesRE = regexp.MustCompile(`[\s.\-]`)
 
 type AuthRepository interface {
 	CreateUser(ctx context.Context, u *model.User) error
-	// FindByLogin: theo tên đăng nhập (SĐT của CTV, SĐT hoặc tên của nhân viên).
+	// FindByLogin: theo tên đăng nhập (SĐT của CTV, SĐT hoặc tên của nhân viên). 1 SĐT có thể có cả tài khoản CTV lẫn
+	// nhà thầu (31/12/2026): trả nhân viên trước, rồi CTV, rồi nhà thầu. Việc theo vai trò dùng FindByLoginRole.
 	FindByLogin(ctx context.Context, login string) (*model.User, error)
+	// FindByLoginRole: tài khoản của SĐT ở đúng vai trò (ctv / nhathau).
+	FindByLoginRole(ctx context.Context, login, role string) (*model.User, error)
 	FindByGoogle(ctx context.Context, sub string) (*model.User, error)
-	// PhoneDeleted: SĐT này từng có tài khoản tự xoá (đồng bộ Lark không tự tạo lại)
-	PhoneDeleted(ctx context.Context, phone string) (bool, error)
-	// DeletedSince: SĐT hoặc mã khách Messenger nào trong keys có tài khoản tự xoá từ lúc at trở đi
-	DeletedSince(ctx context.Context, at time.Time, keys ...string) (bool, error)
-	// ForgetDeletedPhone: chủ số tự đăng ký lại trong app: bỏ dấu đã xoá để tạo được tài khoản mới
-	ForgetDeletedPhone(ctx context.Context, phone string) error
+	// PhoneDeleted: SĐT này từng có tài khoản vai trò role tự xoá (đồng bộ Lark không tự tạo lại). Dấu cũ (trước
+	// 31/12/2026, không ghi vai trò) tính cho mọi vai trò.
+	PhoneDeleted(ctx context.Context, phone, role string) (bool, error)
+	// DeletedSince: SĐT hoặc mã khách Messenger nào trong keys có tài khoản vai trò role tự xoá từ lúc at trở đi
+	DeletedSince(ctx context.Context, at time.Time, role string, keys ...string) (bool, error)
+	// ForgetDeletedPhone: chủ số tự đăng ký lại vai trò role trong app: bỏ dấu đã xoá để tạo được tài khoản mới
+	ForgetDeletedPhone(ctx context.Context, phone, role string) error
 	LinkGoogle(ctx context.Context, id int64, sub, email string) error
 	// SetInfo: khu vực / loại / ghi chú của CTV mới đăng ký (tổ đội: loại "Tổ đội", công ty + hạng mục ở ghi chú)
 	SetInfo(ctx context.Context, id int64, region, kind, note string) error
@@ -66,24 +70,34 @@ func (r *authRepository) CreateUser(ctx context.Context, u *model.User) error {
 }
 
 func (r *authRepository) FindByLogin(ctx context.Context, login string) (*model.User, error) {
-	return scanUser(r.db.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE username = $1`, login))
+	return scanUser(r.db.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE username = $1
+		ORDER BY CASE role WHEN 'ctv' THEN 2 WHEN 'nhathau' THEN 3 ELSE 1 END LIMIT 1`, login))
 }
 
-func (r *authRepository) PhoneDeleted(ctx context.Context, phone string) (bool, error) {
+func (r *authRepository) FindByLoginRole(ctx context.Context, login, role string) (*model.User, error) {
+	return scanUser(r.db.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE username = $1 AND role = $2`, login, role))
+}
+
+// deletedKeys: dấu đã xoá của khoá k: sha256("<vai trò>:k") (từ 31/12/2026) hoặc sha256(k) (dấu cũ, mọi vai trò).
+const deletedKeys = `SELECT encode(sha256(convert_to(x, 'UTF8')), 'hex') FROM unnest($1::text[]) k,
+	unnest(ARRAY[k, $2::text || ':' || k]) x WHERE k <> ''`
+
+func (r *authRepository) PhoneDeleted(ctx context.Context, phone, role string) (bool, error) {
 	var ok bool
-	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_phones WHERE phone_hash = encode(sha256(convert_to($1::text, 'UTF8')), 'hex'))`, phone).Scan(&ok)
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_phones WHERE phone_hash IN (`+deletedKeys+`))`,
+		[]string{phone}, role).Scan(&ok)
 	return ok, err
 }
 
-func (r *authRepository) DeletedSince(ctx context.Context, at time.Time, keys ...string) (bool, error) {
+func (r *authRepository) DeletedSince(ctx context.Context, at time.Time, role string, keys ...string) (bool, error) {
 	var ok bool
-	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_phones WHERE deleted_at >= $1
-		AND phone_hash IN (SELECT encode(sha256(convert_to(k, 'UTF8')), 'hex') FROM unnest($2::text[]) k WHERE k <> ''))`, at, keys).Scan(&ok)
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_phones WHERE deleted_at >= $3
+		AND phone_hash IN (`+deletedKeys+`))`, keys, role, at).Scan(&ok)
 	return ok, err
 }
 
-func (r *authRepository) ForgetDeletedPhone(ctx context.Context, phone string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM deleted_phones WHERE phone_hash = encode(sha256(convert_to($1::text, 'UTF8')), 'hex')`, phone)
+func (r *authRepository) ForgetDeletedPhone(ctx context.Context, phone, role string) error {
+	_, err := r.db.Exec(ctx, `DELETE FROM deleted_phones WHERE phone_hash IN (`+deletedKeys+`)`, []string{phone}, role)
 	return err
 }
 

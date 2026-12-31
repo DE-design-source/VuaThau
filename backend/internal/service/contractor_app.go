@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"vuathau/backend/internal/model"
 	"vuathau/backend/internal/province"
 	"vuathau/backend/internal/repository"
 )
@@ -58,7 +59,8 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 		return "", fail(ErrInvalidInput, "Cần họ tên, số điện thoại đúng (10 số) và tên công ty.")
 	}
 	if s.users != nil {
-		if _, err := s.users.FindByLogin(ctx, phone); err == nil {
+		// chỉ chặn khi số đã có tài khoản nhà thầu; số đang là CTV vẫn đăng ký nhà thầu được (31/12/2026)
+		if _, err := s.users.FindByLoginRole(ctx, phone, model.RoleNhaThau); err == nil {
 			return "", fail(ErrConflict, "Số %s đã có tài khoản. Quay lại, nhập số này để đăng nhập.", phone)
 		} else if !errors.Is(err, repository.ErrNotFound) {
 			return "", err
@@ -97,7 +99,7 @@ func (s *ContractorService) RegisterFromApp(ctx context.Context, in NTRegisterIn
 	// vào app ngay: tạo tài khoản nhà thầu (mã gắn "app-<SĐT>": lượt đồng bộ Lark không khoá).
 	// SĐT từng tự xoá tài khoản: EnsureFromLark bỏ qua số đó, nên bỏ dấu trước (chính chủ số đang đăng ký lại).
 	if s.users != nil {
-		if err := s.users.ForgetDeletedPhone(ctx, phone); err != nil {
+		if err := s.users.ForgetDeletedPhone(ctx, phone, model.RoleNhaThau); err != nil {
 			return "", err
 		}
 	}

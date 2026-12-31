@@ -253,7 +253,7 @@ func (s *houseService) inboxCTV(ctx context.Context, c inbox.Contact, at time.Ti
 	}
 	phone := normPhone(c.Phone)
 	if ValidPhone(phone) {
-		u, err := x.auth.FindByLogin(ctx, phone)
+		u, err := x.auth.FindByLoginRole(ctx, phone, model.RoleCTV)
 		switch {
 		case err == nil && u.Role == model.RoleCTV:
 			if err := x.users.SetInboxContact(ctx, u.ID, c.ID); err != nil && !errors.Is(err, repository.ErrDuplicate) {
@@ -271,7 +271,7 @@ func (s *houseService) inboxCTV(ctx context.Context, c inbox.Contact, at time.Ti
 	if !create {
 		return nil, nil
 	}
-	if gone, err := x.auth.DeletedSince(ctx, at, c.ID, phone); err != nil || gone {
+	if gone, err := x.auth.DeletedSince(ctx, at, model.RoleCTV, c.ID, phone); err != nil || gone {
 		return nil, err
 	}
 	login := phone
@@ -788,7 +788,7 @@ func (s *houseService) refreshContacts(ctx context.Context) error {
 			}
 		}
 		if p := normPhone(ci.Phone); strings.HasPrefix(u.Login, "mess_") && ValidPhone(p) {
-			if _, err := x.auth.FindByLogin(ctx, p); errors.Is(err, repository.ErrNotFound) {
+			if _, err := x.auth.FindByLoginRole(ctx, p, model.RoleCTV); errors.Is(err, repository.ErrNotFound) {
 				if err := x.users.SetLogin(ctx, u.ID, p); err != nil && !errors.Is(err, repository.ErrDuplicate) {
 					return err
 				}

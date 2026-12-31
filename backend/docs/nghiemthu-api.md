@@ -161,7 +161,8 @@ gắn Google vào tài khoản cũ (không cần ngân hàng). SĐT trùng mà s
 Body `{role: "ctv" | "nhathau", company?: "Tên công ty"}` → như đăng nhập: `{user, access_token, expires_in, message}`;
 app chuyển sang màn hình của `user.role` mới.
 
-- Mỗi SĐT là 1 tài khoản: API đổi vai trò của chính tài khoản đó. Hồ sơ CTV, phiếu chi, dự án nhà thầu vẫn gắn với
+- Từ 31/12/2026 một SĐT có thể có tài khoản CTV và tài khoản nhà thầu riêng. Số đã có tài khoản vai trò kia (chưa khoá):
+  đăng nhập vào tài khoản đó, message "Đã chuyển sang tài khoản ...". Chưa có thì như cũ: API đổi vai trò của chính tài khoản đó. Hồ sơ CTV, phiếu chi, dự án nhà thầu vẫn gắn với
   tài khoản, chuyển lại là thấy.
 - Sang nhà thầu lần đầu: tạo hồ sơ công ty (đã xác minh) với `company` (bỏ trống được, sửa sau ở `PUT /nt/profile`).
   Đã có hồ sơ công ty thì giữ nguyên.
@@ -397,4 +398,4 @@ SĐT đã là CTV thì bật quyền cho CTV đó (SĐT của tài khoản khác
 | `GET /sale/projects`, `GET /sale/projects/{id}` | + CTV có quyền | CTV không có quyền: 403. SĐT nhà thầu che; `appraised`: mình đã lưu phiếu |
 | `GET /photos/{pid}` | + CTV có quyền | ảnh hồ sơ đang hiện trên bản đồ (bản che SĐT) |
 | `GET`, `PUT /houses/{id}/appraisal` | CTV có quyền (và `thamdinh` cũ) | CTV không có quyền: 403 |
-| `POST /auth/phone` `{phone, as:"thamdinh"}` | ô Thẩm định (app, web) | CTV có quyền: đăng nhập như CTV; CTV chưa bật: 409; số chưa có tài khoản: 404 (không sang đăng ký); nhà thầu: 409 |
+| `POST /auth/phone` `{phone, as:"thamdinh"}` | ô Thẩm định (app, web) | CTV có quyền: đăng nhập như CTV; CTV chưa bật: 409; số chưa có tài khoản CTV (kể cả số chỉ là nhà thầu): 404 (không sang đăng ký) |
