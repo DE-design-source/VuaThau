@@ -12,7 +12,7 @@ import ctvApi from '@/api/ctvApi'
 import accountingApi from '@/api/accountingApi'
 import { ownerMatches } from '@/utils/bank'
 import { BankTags, Button, HouseTable, LoadErr, PageState, Pager, Pill, Select } from '@/components/ui'
-import { money, vnDate, vnTime } from '@/utils/format'
+import { ROLE_LABEL, money, vnDate, vnTime } from '@/utils/format'
 import { isMasked } from '@/utils/privacy'
 import AdjustBox from './parts/AdjustBox'
 import ComplaintBox from './parts/ComplaintBox'
@@ -215,6 +215,7 @@ export default function CtvPage() {
                     {editable && <BankEdit key={ctv.bank} id={ctv.id} bank={bank} names={[ctv.name, d.inbox?.name]} act={act} busy={busy} />}
                   </div>
                   {editable && <LoginBox key={ctv.username} ctv={ctv} loginPhone={d.login_phone} inboxPhone={d.inbox?.phone} act={act} busy={busy} />}
+                  {admin && d.same_phone?.length > 0 && <SamePhone rows={d.same_phone} />}
                 </>
               )}
               {cur === 'adj' && <AdjustBox key={`adj${adjHouse?.n || 0}`} house={adjHouse?.id} houses={houses} ctvId={ctv.id} adjs={d.adjustments || []} act={act} busy={busy} editable={admin} />}
@@ -330,6 +331,26 @@ function LoginBox({ ctv, loginPhone, inboxPhone, act, busy }) {
         </label>
       </form>
       <p className="muted">CTV mở app, nhập SĐT này là vào, không cần mật khẩu.</p>
+    </div>
+  )
+}
+
+/** Tài khoản khác dùng cùng SĐT đăng nhập (1 SĐT nhiều vai trò, 31/12/2026): nhà thầu mở trang nhà thầu, nhân viên chỉ hiện tên. */
+function SamePhone({ rows }) {
+  return (
+    <div className="stack tight">
+      <span className="hd-label">Tài khoản khác cùng SĐT</span>
+      <ul className="cp-same">
+        {rows.map((a) => (
+          <li key={a.id}>
+            {a.role === 'nhathau' ? <Link to={`/contractors/${encodeURIComponent(a.phone)}`}>{a.name}</Link> : a.role === 'ctv' ? <Link to={`/ctvs/${a.id}`}>{a.name}</Link> : <b>{a.name}</b>}
+            <span className="muted">
+              {ROLE_LABEL[a.role] || a.role} · {a.phone}
+            </span>
+            {a.locked === 1 && <Pill tone="bad">Đã khoá</Pill>}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

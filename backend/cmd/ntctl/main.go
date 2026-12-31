@@ -143,9 +143,10 @@ func addUser(ctx context.Context, pool *pgxpool.Pool, login, name, role, pw stri
 	if err != nil {
 		fail(err)
 	}
-	// Đã có thì đổi mật khẩu, vai trò, tên (và mở khoá): dùng để lấy lại quyền admin
+	// Đã có tài khoản nhân viên cùng tên đăng nhập thì đổi mật khẩu, vai trò, tên (và mở khoá): dùng để lấy lại quyền admin.
+	// Khớp chỉ mục users_username_role_key (migration 060: 1 SĐT có thể có tài khoản CTV, nhà thầu, nhân viên riêng).
 	_, err = pool.Exec(ctx, `INSERT INTO users (username, name, role, password_hash) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (username) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, password_hash = EXCLUDED.password_hash,
+		ON CONFLICT (username, (CASE WHEN role IN ('ctv', 'nhathau') THEN role ELSE 'staff' END)) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, password_hash = EXCLUDED.password_hash,
 			locked = 0, token_version = users.token_version + 1`, login, strings.TrimSpace(name), role, string(hash))
 	if err != nil {
 		fail(err)

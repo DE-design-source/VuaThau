@@ -52,6 +52,17 @@ type CTVDetail struct {
 	LoginPhone bool `json:"login_phone"`
 	// Phone: SĐT gọi được (tên đăng nhập nếu là SĐT, không thì SĐT bên Messenger); "" nếu chưa có. Không là mã "mess_...".
 	Phone string `json:"phone"`
+	// SamePhone: tài khoản khác cùng SĐT đăng nhập (nhà thầu, nhân viên); chỉ admin / người kiểm duyệt nhận, xem HideSamePhone
+	SamePhone []PhoneAccount `json:"same_phone,omitempty"`
+}
+
+// PhoneAccount: 1 tài khoản dùng cùng SĐT (tab Tài khoản ở trang CTV).
+type PhoneAccount struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Role   string `json:"role"`
+	Phone  string `json:"phone"`
+	Locked int    `json:"locked"`
 }
 
 type AddStaffInput struct {
@@ -791,6 +802,15 @@ func (s *userService) CTV(ctx context.Context, id int64, page int) (*CTVDetail, 
 	}
 	d.LoginPhone = ValidPhone(u.Username)
 	d.Phone = ctvPhone(u.Username, inboxTel(info))
+	if d.LoginPhone {
+		same, err := s.repo.SamePhone(ctx, u.Username, u.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range same {
+			d.SamePhone = append(d.SamePhone, PhoneAccount{ID: o.ID, Name: o.Name, Role: o.Role, Phone: o.Username, Locked: o.Locked})
+		}
+	}
 	return d, nil
 }
 

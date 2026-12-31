@@ -81,6 +81,13 @@ func SaleCTVDetail(u *model.User, d *CTVDetail) {
 	d.Inbox, d.InboxAt = nil, nil
 }
 
+// HideSamePhone: tài khoản cùng SĐT chỉ admin / người kiểm duyệt xem (sửa được tài khoản CTV).
+func HideSamePhone(u *model.User, d *CTVDetail) {
+	if d != nil && (u == nil || (u.Role != model.RoleAdmin && u.Role != model.RoleKiemDuyet)) {
+		d.SamePhone = nil
+	}
+}
+
 // ---------- Nhật ký thao tác (trang 10): admin xem theo người, theo ngày ----------
 
 const activityLimit = 500

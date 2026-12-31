@@ -80,6 +80,25 @@
   margin: 0;
   font-size: 13.5px;
 }
+.cp-same {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+}
+.cp-same a {
+  font-weight: 600;
+  color: #1554c9;
+  text-decoration: none;
+}
+.cp-same li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
 /* các khối cũ (khu vực, tài khoản, cộng / trừ, thắc mắc, quyền) nằm trong tab: bỏ khung thẻ, tên tab thay tiêu đề */
 .cp-pane .card {
   padding: 0;

@@ -93,6 +93,8 @@ type UserRepository interface {
 	ListStaff(ctx context.Context, roles []string) ([]model.User, error)
 	// ListAppraisers: CTV có quyền thẩm định (trang Nhân viên)
 	ListAppraisers(ctx context.Context) ([]model.User, error)
+	// SamePhone: các tài khoản khác (mọi vai trò) cùng tên đăng nhập login, trừ tài khoản except (1 SĐT nhiều vai trò)
+	SamePhone(ctx context.Context, login string, except int64) ([]model.User, error)
 	ListCTVs(ctx context.Context, f CTVFilter, limit, offset int) ([]CTVRow, int, error)
 	// CTVFacets: số CTV theo khu vực (mã tỉnh, '' = chưa rõ) và theo chức năng, cho ô lọc.
 	CTVFacets(ctx context.Context) (regions, kinds map[string]int, err error)
@@ -267,6 +269,10 @@ func (r *userRepository) Anonymize(ctx context.Context, id int64, hash string) e
 
 func (r *userRepository) ListStaff(ctx context.Context, roles []string) ([]model.User, error) {
 	return r.many(ctx, `SELECT `+userCols+` FROM users WHERE role = ANY($1) ORDER BY role, name`, roles)
+}
+
+func (r *userRepository) SamePhone(ctx context.Context, login string, except int64) ([]model.User, error) {
+	return r.many(ctx, `SELECT `+userCols+` FROM users WHERE username = $1 AND id <> $2 ORDER BY id`, login, except)
 }
 
 func (r *userRepository) ListAppraisers(ctx context.Context) ([]model.User, error) {

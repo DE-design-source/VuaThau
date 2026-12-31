@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -115,5 +116,50 @@ func TestCTVXoaGiuHoSoNhaThauCungSo(t *testing.T) {
 	expectStatus(t, e.do(t, http.MethodDelete, "/api/v1/me", ctv.AccessToken, nil), http.StatusOK)
 	if count() != 1 {
 		t.Fatal("CTV tự xoá đã xoá luôn hồ sơ nhà thầu cùng số")
+	}
+}
+
+// Tab Tài khoản ở trang CTV: admin / người kiểm duyệt thấy các tài khoản khác cùng SĐT; kế toán, sale không nhận.
+func TestCTVTaiKhoanCungSo(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	ctv := e.register(t, "Anh Tư")
+	phone := ctv.User.Username
+	reg := map[string]any{"name": "Anh Tư", "phone": phone, "company": "Cty Anh Tư", "province": "Hà Nội"}
+	r := e.do(t, http.MethodPost, "/api/v1/auth/register-nt", "", reg)
+	expectStatus(t, r, http.StatusCreated)
+	var nt authData
+	decodeData(t, r, &nt)
+	type detail struct {
+		SamePhone []struct {
+			ID    int64  `json:"id"`
+			Role  string `json:"role"`
+			Phone string `json:"phone"`
+		} `json:"same_phone"`
+	}
+	get := func(role string) detail {
+		t.Helper()
+		r := e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/ctvs/%d", ctv.User.ID), e.staff(t, role).AccessToken, nil)
+		expectStatus(t, r, http.StatusOK)
+		var d detail
+		decodeData(t, r, &d)
+		return d
+	}
+	for _, role := range []string{model.RoleAdmin, model.RoleKiemDuyet} {
+		d := get(role)
+		if len(d.SamePhone) != 1 || d.SamePhone[0].ID != nt.User.ID || d.SamePhone[0].Role != model.RoleNhaThau || d.SamePhone[0].Phone != phone {
+			t.Fatalf("%s: tài khoản cùng SĐT %+v", role, d.SamePhone)
+		}
+	}
+	if d := get(model.RoleKetoan); d.SamePhone != nil {
+		t.Fatalf("kế toán nhận tài khoản cùng SĐT: %+v", d.SamePhone)
+	}
+	// CTV chỉ có 1 tài khoản: không có danh sách
+	solo := e.register(t, "Anh Năm")
+	r = e.do(t, http.MethodGet, fmt.Sprintf("/api/v1/ctvs/%d", solo.User.ID), e.staff(t, model.RoleAdmin).AccessToken, nil)
+	var d detail
+	decodeData(t, r, &d)
+	if d.SamePhone != nil {
+		t.Fatalf("CTV 1 tài khoản: %+v", d.SamePhone)
 	}
 }
